@@ -7,11 +7,11 @@ CI does not run them. `.github/workflows/ci.yml` has no iOS job, so these are so
 ## What you need
 
 - Xcode and a booted iOS simulator. The generated target builds for phone and iPad (`TARGETED_DEVICE_FAMILY` is `1,2`).
-- The `xcodeproj` Ruby gem, required by `create-project.rb`.
+- The `xcodeproj` Ruby gem, required by `create_project.rb`.
 - The dev app installed on that simulator as `io.github.hdoria.metis.mobile.dev`. Build it with `pnpm mobile:ios`.
 - Metro on port 8081 for every test that loads a JavaScript bundle. Start it with `pnpm mobile:start`.
 
-There is no Xcode project checked in. `create-project.rb <directory>` writes one on demand: a UI test bundle target named `TabletPanelGestureTests` at iOS 15.1, Swift 5.0, bundle id `io.github.hdoria.metis.mobile.tablet-gesture-tests`, code signing off, plus a matching scheme. It globs every `*Tests.swift` sitting next to it, so a new file joins the target the moment you save it. No project file to edit, no merge conflicts over one.
+There is no Xcode project checked in. `create_project.rb <directory>` writes one on demand: a UI test bundle target named `TabletPanelGestureTests` at iOS 15.1, Swift 5.0, bundle id `io.github.hdoria.metis.mobile.tablet-gesture-tests`, code signing off, plus a matching scheme. It globs every `*Tests.swift` sitting next to it, so a new file joins the target the moment you save it. No project file to edit, no merge conflicts over one.
 
 ## Run the interaction suite
 

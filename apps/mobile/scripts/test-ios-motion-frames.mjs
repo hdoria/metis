@@ -24,6 +24,8 @@ if (!process.env.EXPO_PUBLIC_METIS_MOTION_BUILD_ID) {
 const output = resolve(
 	requestedOutput ?? join(tmpdir(), "metis-motion-frame-qa"),
 );
+const appBundleIdentifier =
+	process.env.METIS_MOTION_APP_BUNDLE_ID ?? "io.github.hdoria.metis.mobile.dev";
 const project = join(output, "project");
 const metroLogPath = process.env.METIS_MOTION_LOG_PATH;
 if (!metroLogPath)
@@ -35,18 +37,19 @@ run("xcrun", [
 	"simctl",
 	"get_app_container",
 	device,
-	"io.github.hdoria.metis.mobile.dev",
+	appBundleIdentifier,
 	"app",
-]);
-run("ruby", [
-	fileURLToPath(
-		new URL("../native-ui-tests/create-project.rb", import.meta.url),
-	),
-	project,
 ]);
 const motionSearch =
 	process.env.METIS_MOTION_SEARCH ??
 	"?source=fixture&phoneState=list&editorMode=wysiwyg&layoutProbe=1&qaRun=motion-frames";
+process.env.METIS_MOTION_SEARCH = motionSearch;
+run("ruby", [
+	fileURLToPath(
+		new URL("../native-ui-tests/create_project.rb", import.meta.url),
+	),
+	project,
+]);
 const logStartOffset = statSync(metroLogPath).size;
 const focusedCheck = process.env.METIS_MOTION_CHECK;
 run(
@@ -99,7 +102,7 @@ const xcodebuildArgs = [
 								]
 							: focusedCheck === "organize-swipe"
 								? [
-										"-only-testing:TabletPanelGestureTests/MobileMotionFrameTests/testOrganizeFullSwipeShowsOnlyFullWidthCheckBeforeCollapse",
+										"-only-testing:TabletPanelGestureTests/MobileOrganizeRevealFrameTests/testOrganizeFullSwipeShowsOnlyFullWidthCheckBeforeCollapse",
 									]
 								: [
 										"-only-testing:TabletPanelGestureTests/MobileMotionFrameTests/testListChromeEditorReturnSidebarCloseAndOrganizeSwipeAreReachable",
@@ -108,15 +111,6 @@ const xcodebuildArgs = [
 	"CODE_SIGNING_ALLOWED=NO",
 ];
 run("xcodebuild", [...xcodebuildArgs, "build-for-testing"]);
-run("xcrun", [
-	"simctl",
-	"launch",
-	"--terminate-running-process",
-	device,
-	"io.github.hdoria.metis.mobile.dev",
-	"--metis-mobile-search",
-	motionSearch,
-]);
 const resultBundle = join(output, `motion-${Date.now()}.xcresult`);
 const nativeTests = run(
 	"xcodebuild",
