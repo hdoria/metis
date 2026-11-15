@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "pnpm install --frozen-lockfile",
+  "buildCommand": "pnpm --filter @metis/landing build",
+  "outputDirectory": "site/landing/dist",
+  "redirects": [
+    {
+      "source": "/updates/:channel(stable|alpha)/latest.json",
+      "destination": "https://github.com/hdoria/metis/releases/latest/download/latest.json",
+      "permanent": false
+    },
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "www.metisapp.com.br" }],
+      "destination": "https://metisapp.com.br/:path*",
+      "permanent": true
+    }
+  ]
+}

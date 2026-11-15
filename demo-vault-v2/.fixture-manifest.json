@@ -1,0 +1,70 @@
+{
+  "name": "Métis QA fixture",
+  "purpose": "Small Sumi Advocacia vault for native QA and developer flows. The public Getting Started vault lives elsewhere.",
+  "large_fixture": {
+    "generator": "python3 scripts/generate_demo_vault.py",
+    "default_output": "generated-fixtures/demo-vault-large"
+  },
+  "scenarios": [
+    {
+      "id": "exact-match-search",
+      "reason": "Quick Open ranks the exact title 'Legal Writing' above notes whose titles start with it.",
+      "files": [
+        "topic-legal-writing.md",
+        "legal-writing-for-clients-vs-judges.md",
+        "legal-writing-weekly-review.md"
+      ]
+    },
+    {
+      "id": "relationship-rendering",
+      "reason": "Wikilink-valued keys show up in the inspector's relationships section, while plain keys stay properties.",
+      "files": [
+        "responsibility-deadline-control.md",
+        "measure-on-time-filings.md",
+        "measure-billable-hours.md",
+        "procedure-weekly-deadline-review.md",
+        "procedure-new-client-intake.md",
+        "project-lins-estate.md",
+        "26q1.md",
+        "person-bianca-torres.md"
+      ]
+    },
+    {
+      "id": "project-navigation",
+      "reason": "Three quarters, four matters and one saved view give keyboard QA a short path through typed notes.",
+      "files": [
+        "26q1.md",
+        "26q2.md",
+        "26q3.md",
+        "project-lins-estate.md",
+        "project-vale-norte-contract.md",
+        "project-aurora-labor-defense.md",
+        "project-metis-intake.md",
+        "views/active-projects.yml"
+      ]
+    },
+    {
+      "id": "attachment-rendering",
+      "reason": "One note embeds a real PNG so image and block QA run against a file on disk.",
+      "files": [
+        "sumi-qa-reference.md",
+        "attachments/sumi-reference.png"
+      ]
+    },
+    {
+      "id": "rtl-mixed-direction",
+      "reason": "An Arabic contract clause, its Portuguese version and two mixed lines exercise BiDi in the rich and raw editors.",
+      "files": [
+        "rtl-mixed-direction-qa.md"
+      ]
+    },
+    {
+      "id": "spreadsheet-rendering",
+      "reason": "Sheet notes with frozen rows, column widths, bold and italic cells, absolute references and SUM formulas.",
+      "files": [
+        "sumi-caseload-plan.md",
+        "metis-sheet-prototype-sample.md"
+      ]
+    }
+  ]
+}

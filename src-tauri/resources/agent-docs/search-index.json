@@ -1,0 +1,624 @@
+[
+  {
+    "title": "Docs",
+    "path": "pages/docs.md",
+    "url": "/docs",
+    "section": "docs",
+    "headings": []
+  },
+  {
+    "title": "First launch",
+    "path": "pages/start/first-launch.md",
+    "url": "/start/first-launch",
+    "section": "start",
+    "headings": [
+      "The three doors",
+      "Where things end up",
+      "The AI screen",
+      "If a vault disappears"
+    ]
+  },
+  {
+    "title": "The starter vault",
+    "path": "pages/start/getting-started-vault.md",
+    "url": "/start/getting-started-vault",
+    "section": "start",
+    "headings": [
+      "What happens when you create it",
+      "What is inside",
+      "When you are done with it"
+    ]
+  },
+  {
+    "title": "Install Métis",
+    "path": "pages/start/install.md",
+    "url": "/start/install",
+    "section": "start",
+    "headings": [
+      "Build it yourself",
+      "Then what"
+    ]
+  },
+  {
+    "title": "Open or create a vault",
+    "path": "pages/start/open-or-create-vault.md",
+    "url": "/start/open-or-create-vault",
+    "section": "start",
+    "headings": [
+      "What Métis does with the folder",
+      "Git, if you want it",
+      "Two vaults side by side"
+    ]
+  },
+  {
+    "title": "AI",
+    "path": "pages/concepts/ai.md",
+    "url": "/concepts/ai",
+    "section": "concepts",
+    "headings": [
+      "Local agents",
+      "Permission mode",
+      "Model selection",
+      "What the agent receives",
+      "Model providers",
+      "MCP for outside tools"
+    ]
+  },
+  {
+    "title": "Editor",
+    "path": "pages/concepts/editor.md",
+    "url": "/concepts/editor",
+    "section": "concepts",
+    "headings": [
+      "Writing",
+      "Long notes",
+      "HTML blocks",
+      "Raw source"
+    ]
+  },
+  {
+    "title": "Files and media",
+    "path": "pages/concepts/files-and-media.md",
+    "url": "/concepts/files-and-media",
+    "section": "concepts",
+    "headings": [
+      "What opens inside Métis",
+      "Getting files in",
+      "Diagrams and boards kept as text",
+      "Keeping the lists clean"
+    ]
+  },
+  {
+    "title": "Git",
+    "path": "pages/concepts/git.md",
+    "url": "/concepts/git",
+    "section": "concepts",
+    "headings": [
+      "Switching it on",
+      "Which git binary runs",
+      "The vault is the content boundary",
+      "What Git powers in the UI",
+      "Commands never wait for a prompt",
+      "Commit author",
+      "Where the cache lives"
+    ]
+  },
+  {
+    "title": "Inbox",
+    "path": "pages/concepts/inbox.md",
+    "url": "/concepts/inbox",
+    "section": "concepts",
+    "headings": [
+      "What you see",
+      "Processing a note",
+      "If you do not want it"
+    ]
+  },
+  {
+    "title": "Notes",
+    "path": "pages/concepts/notes.md",
+    "url": "/concepts/notes",
+    "section": "concepts",
+    "headings": [
+      "The filename is the identity",
+      "The title is what you read",
+      "Links",
+      "Sheet notes"
+    ]
+  },
+  {
+    "title": "Properties",
+    "path": "pages/concepts/properties.md",
+    "url": "/concepts/properties",
+    "section": "concepts",
+    "headings": [
+      "The panel",
+      "Fields Métis writes for itself",
+      "Quick adds",
+      "Using a property somewhere else",
+      "Colliding keys"
+    ]
+  },
+  {
+    "title": "Relationships",
+    "path": "pages/concepts/relationships.md",
+    "url": "/concepts/relationships",
+    "section": "concepts",
+    "headings": [
+      "The three Métis knows by name",
+      "Inverses come for free",
+      "Body links are a different thing",
+      "Neighborhood"
+    ]
+  },
+  {
+    "title": "Spreadsheets",
+    "path": "pages/concepts/spreadsheets.md",
+    "url": "/concepts/spreadsheets",
+    "section": "concepts",
+    "headings": [
+      "Why the grid lives in CSV",
+      "One note, one grid",
+      "IronCalc does the arithmetic",
+      "Cells can hold links",
+      "Where to go from here"
+    ]
+  },
+  {
+    "title": "Types",
+    "path": "pages/concepts/types.md",
+    "url": "/concepts/types",
+    "section": "concepts",
+    "headings": [
+      "Type definitions",
+      "What a new note starts with",
+      "Body template",
+      "Property defaults",
+      "Why I group by type"
+    ]
+  },
+  {
+    "title": "Vaults",
+    "path": "pages/concepts/vaults.md",
+    "url": "/concepts/vaults",
+    "section": "concepts",
+    "headings": [
+      "What lives in the folder",
+      "What lives outside it",
+      "Why I keep it this way",
+      "More than one vault"
+    ]
+  },
+  {
+    "title": "Build custom views",
+    "path": "pages/guides/build-custom-views.md",
+    "url": "/guides/build-custom-views",
+    "section": "guides",
+    "headings": [
+      "Write the question first",
+      "Create one in the app",
+      "The file",
+      "Fields you can filter on",
+      "Dates that keep moving"
+    ]
+  },
+  {
+    "title": "Capture a note",
+    "path": "pages/guides/capture-a-note.md",
+    "url": "/guides/capture-a-note",
+    "section": "guides",
+    "headings": [
+      "Press the shortcut and type",
+      "What a real capture looks like",
+      "Variations worth knowing",
+      "Structure now or structure later"
+    ]
+  },
+  {
+    "title": "Commit and push",
+    "path": "pages/guides/commit-and-push.md",
+    "url": "/guides/commit-and-push",
+    "section": "guides",
+    "headings": [
+      "AutoGit",
+      "Pulls happen on their own",
+      "Committing by hand",
+      "When a push bounces"
+    ]
+  },
+  {
+    "title": "Set up AI models",
+    "path": "pages/guides/configure-ai-models.md",
+    "url": "/guides/configure-ai-models",
+    "section": "guides",
+    "headings": [
+      "Example: Claude for the whole firm",
+      "Providers",
+      "Three places for a key",
+      "When the test fails"
+    ]
+  },
+  {
+    "title": "Add a Git remote",
+    "path": "pages/guides/connect-a-git-remote.md",
+    "url": "/guides/connect-a-git-remote",
+    "section": "guides",
+    "headings": [
+      "Connect it",
+      "What Métis checks before pushing",
+      "Logging in",
+      "Afterwards"
+    ]
+  },
+  {
+    "title": "Create types",
+    "path": "pages/guides/create-types.md",
+    "url": "/guides/create-types",
+    "section": "guides",
+    "headings": [
+      "Create one",
+      "Shape how it behaves",
+      "What a new Matter starts with",
+      "Facts",
+      "Strategy",
+      "How many types Sumi Advocacia actually needs"
+    ]
+  },
+  {
+    "title": "Manage display preferences",
+    "path": "pages/guides/manage-display-preferences.md",
+    "url": "/guides/manage-display-preferences",
+    "section": "guides",
+    "headings": [
+      "Language and dates",
+      "Theme",
+      "How much fits on screen",
+      "Type names in the sidebar",
+      "Which files appear"
+    ]
+  },
+  {
+    "title": "Organize the Inbox",
+    "path": "pages/guides/organize-inbox.md",
+    "url": "/guides/organize-inbox",
+    "section": "guides",
+    "headings": [
+      "What lands in the Inbox",
+      "Mark a note organized",
+      "What Bianca does to each note",
+      "Stop at useful",
+      "Turning the Inbox off"
+    ]
+  },
+  {
+    "title": "Ask the AI",
+    "path": "pages/guides/use-ai-panel.md",
+    "url": "/guides/use-ai-panel",
+    "section": "guides",
+    "headings": [
+      "Asking without leaving the note",
+      "The controls at the top",
+      "Reading the answer",
+      "When the target does not answer",
+      "Check the files afterwards"
+    ]
+  },
+  {
+    "title": "Use the command palette",
+    "path": "pages/guides/use-command-palette.md",
+    "url": "/guides/use-command-palette",
+    "section": "guides",
+    "headings": [
+      "How the matching works",
+      "Only what is available",
+      "The ones worth memorizing",
+      "Asking the agent instead",
+      "Quick Open is a different palette"
+    ]
+  },
+  {
+    "title": "Use HTML Blocks",
+    "path": "pages/guides/use-html-blocks.md",
+    "url": "/guides/use-html-blocks",
+    "section": "guides",
+    "headings": [
+      "A card for the Aurora matter",
+      "Height",
+      "What the sandbox removes",
+      "Scripts"
+    ]
+  },
+  {
+    "title": "Use media previews",
+    "path": "pages/guides/use-media-previews.md",
+    "url": "/guides/use-media-previews",
+    "section": "guides",
+    "headings": [
+      "What previews and what does not",
+      "HTML files open sandboxed",
+      "Images you paste into notes",
+      "Pasting from a web page",
+      "Which files show up in All Notes"
+    ]
+  },
+  {
+    "title": "Use The Rich Editor",
+    "path": "pages/guides/use-rich-editor.md",
+    "url": "/guides/use-rich-editor",
+    "section": "guides",
+    "headings": [
+      "Writing a matter note",
+      "What the file keeps",
+      "Callouts",
+      "Arabic next to Portuguese",
+      "Working on whole blocks",
+      "Raw mode"
+    ]
+  },
+  {
+    "title": "Use Spreadsheets",
+    "path": "pages/guides/use-spreadsheets.md",
+    "url": "/guides/use-spreadsheets",
+    "section": "guides",
+    "headings": [
+      "What the file looks like",
+      "Moving around",
+      "Matters as links",
+      "Formulas that read other notes",
+      "The right-click menu"
+    ]
+  },
+  {
+    "title": "Navigate a note by heading",
+    "path": "pages/guides/use-table-of-contents.md",
+    "url": "/guides/use-table-of-contents",
+    "section": "guides",
+    "headings": [
+      "Open and close it",
+      "What it shows",
+      "Write headings worth navigating",
+      "Inputs",
+      "Court calendar check",
+      "Reassignments",
+      "Helena",
+      "Bianca",
+      "Output: Monday summary"
+    ]
+  },
+  {
+    "title": "Use wikilinks",
+    "path": "pages/guides/use-wikilinks.md",
+    "url": "/guides/use-wikilinks",
+    "section": "guides",
+    "headings": [
+      "Let autocomplete pick the target",
+      "Links in frontmatter are relationships",
+      "Body or frontmatter",
+      "Renames keep the links"
+    ]
+  },
+  {
+    "title": "Vault templates",
+    "path": "pages/templates/vault-templates.md",
+    "url": "/templates/vault-templates",
+    "section": "templates",
+    "headings": [
+      "What Métis ships",
+      "What is inside the Getting Started vault",
+      "The conventions a template should follow",
+      "Designing one: Sumi Advocacia",
+      "Facts",
+      "Strategy",
+      "Before you hand a template to anyone"
+    ]
+  },
+  {
+    "title": "Contributing",
+    "path": "pages/reference/contribute.md",
+    "url": "/reference/contribute",
+    "section": "reference",
+    "headings": [
+      "Bugs",
+      "Feature requests",
+      "Code",
+      "The diagnostics bundle"
+    ]
+  },
+  {
+    "title": "Editing these docs",
+    "path": "pages/reference/docs-maintenance.md",
+    "url": "/reference/docs-maintenance",
+    "section": "reference",
+    "headings": [
+      "Commands",
+      "What to update when",
+      "Writing rules"
+    ]
+  },
+  {
+    "title": "Files on disk",
+    "path": "pages/reference/file-layout.md",
+    "url": "/reference/file-layout",
+    "section": "reference",
+    "headings": [
+      "Folders",
+      "Notes that are not plain notes",
+      "Git and the cache"
+    ]
+  },
+  {
+    "title": "Frontmatter keys",
+    "path": "pages/reference/frontmatter-fields.md",
+    "url": "/reference/frontmatter-fields",
+    "section": "reference",
+    "headings": [
+      "Content keys",
+      "System keys",
+      "Custom properties"
+    ]
+  },
+  {
+    "title": "Keyboard shortcuts",
+    "path": "pages/reference/keyboard-shortcuts.md",
+    "url": "/reference/keyboard-shortcuts",
+    "section": "reference",
+    "headings": [
+      "Files and notes",
+      "Finding and moving around",
+      "Layout and view",
+      "Editing",
+      "Block selection",
+      "Spreadsheets",
+      "Multi-select in the note list"
+    ]
+  },
+  {
+    "title": "Releases and updates",
+    "path": "pages/reference/release-channels.md",
+    "url": "/reference/release-channels",
+    "section": "reference",
+    "headings": [
+      "What the release pipeline produces",
+      "How an installed copy checks",
+      "The channel setting",
+      "Public downloads"
+    ]
+  },
+  {
+    "title": "Spreadsheet File Format",
+    "path": "pages/reference/spreadsheet-format.md",
+    "url": "/reference/spreadsheet-format",
+    "section": "reference",
+    "headings": [
+      "Example: Sumi caseload plan",
+      "Body",
+      "What makes it a sheet",
+      "Vault references inside formulas",
+      "The `_sheet` block",
+      "Whole grid",
+      "Column and row sizes",
+      "Cells",
+      "Number formats",
+      "Styles that arrive as Markdown",
+      "Writing sheet files from code"
+    ]
+  },
+  {
+    "title": "Spreadsheet Formulas",
+    "path": "pages/reference/spreadsheet-functions.md",
+    "url": "/reference/spreadsheet-functions",
+    "section": "reference",
+    "headings": [
+      "Syntax in one paragraph",
+      "Formulas from the caseload plan",
+      "Vault references",
+      "Autocomplete",
+      "The catalog",
+      "IronCalc documentation"
+    ]
+  },
+  {
+    "title": "Platforms",
+    "path": "pages/reference/supported-platforms.md",
+    "url": "/reference/supported-platforms",
+    "section": "reference",
+    "headings": [
+      "Desktop",
+      "Mobile",
+      "Reporting a platform problem"
+    ]
+  },
+  {
+    "title": "Vault Expressions",
+    "path": "pages/reference/vault-expressions.md",
+    "url": "/reference/vault-expressions",
+    "section": "reference",
+    "headings": [
+      "Targets",
+      "Helpers",
+      "Output",
+      "json() for scripts",
+      "In sheet formulas"
+    ]
+  },
+  {
+    "title": "View filters",
+    "path": "pages/reference/view-filters.md",
+    "url": "/reference/view-filters",
+    "section": "reference",
+    "headings": [
+      "Top-level keys",
+      "Groups",
+      "Operators",
+      "Fields",
+      "Dates",
+      "Wikilinks",
+      "Regex",
+      "Sorting"
+    ]
+  },
+  {
+    "title": "Agent not detected",
+    "path": "pages/troubleshooting/ai-agent-not-found.md",
+    "url": "/troubleshooting/ai-agent-not-found",
+    "section": "troubleshooting",
+    "headings": [
+      "The symptom",
+      "Check the agent first",
+      "When it works in your shell and not in Métis",
+      "Installed, detected, still refusing",
+      "Recovery"
+    ]
+  },
+  {
+    "title": "Git asks for credentials",
+    "path": "pages/troubleshooting/git-auth.md",
+    "url": "/troubleshooting/git-auth",
+    "section": "troubleshooting",
+    "headings": [
+      "The symptom",
+      "Why the terminal is not a fair test",
+      "What counts as an auth error",
+      "Fixes that survive a non-interactive shell",
+      "If Git config looks different inside Métis",
+      "Recovery"
+    ]
+  },
+  {
+    "title": "Model provider errors",
+    "path": "pages/troubleshooting/model-provider-connection.md",
+    "url": "/troubleshooting/model-provider-connection",
+    "section": "troubleshooting",
+    "headings": [
+      "The symptom",
+      "Read the message",
+      "Fix it by field",
+      "After the fix"
+    ]
+  },
+  {
+    "title": "Merge conflicts",
+    "path": "pages/troubleshooting/sync-conflicts.md",
+    "url": "/troubleshooting/sync-conflicts",
+    "section": "troubleshooting",
+    "headings": [
+      "The symptom",
+      "Resolve it",
+      "When a conflict is hopeless",
+      "On mobile",
+      "Making them rarer"
+    ]
+  },
+  {
+    "title": "Vault won't open",
+    "path": "pages/troubleshooting/vault-not-loading.md",
+    "url": "/troubleshooting/vault-not-loading",
+    "section": "troubleshooting",
+    "headings": [
+      "\"Vault not found\" on launch",
+      "The vault opens but notes are missing",
+      "The vault opens but dates and history are wrong",
+      "Recovery, in order"
+    ]
+  }
+]

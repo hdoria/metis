@@ -1,0 +1,884 @@
+[
+  {
+    "path": "26q1.md",
+    "filename": "26q1.md",
+    "title": "Q1 2026",
+    "isA": "Quarter",
+    "aliases": [
+      "[[Q1 2026]]"
+    ],
+    "status": "Done",
+    "fileSize": 385,
+    "snippet": "First quarter with the estate practice running on its own checklist. Bianca closed the Lins inventory before the March filing window. project-lins-estate wrappe...",
+    "relationships": {
+      "has": [
+        "[[project-lins-estate]]"
+      ],
+      "Type": [
+        "[[quarter]]"
+      ]
+    },
+    "wordCount": 40,
+    "outgoingLinks": [
+      "project-lins-estate"
+    ],
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "26q2.md",
+    "filename": "26q2.md",
+    "title": "Q2 2026",
+    "isA": "Quarter",
+    "aliases": [
+      "[[Q2 2026]]"
+    ],
+    "status": "Done",
+    "fileSize": 222,
+    "snippet": "Contracts quarter. Rafael spent most of it on the Vale Norte supply dispute and settled it before trial.",
+    "relationships": {
+      "Type": [
+        "[[quarter]]"
+      ],
+      "has": [
+        "[[project-vale-norte-contract]]"
+      ]
+    },
+    "wordCount": 18,
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "26q3.md",
+    "filename": "26q3.md",
+    "title": "Q3 2026",
+    "isA": "Quarter",
+    "aliases": [
+      "[[Q3 2026]]"
+    ],
+    "status": "Active",
+    "fileSize": 248,
+    "snippet": "Two things in flight: the Padaria Aurora hearing and the switch to Métis for new client intake.",
+    "relationships": {
+      "has": [
+        "[[project-aurora-labor-defense]]",
+        "[[project-metis-intake]]"
+      ],
+      "Type": [
+        "[[quarter]]"
+      ]
+    },
+    "wordCount": 17,
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "area-litigation.md",
+    "filename": "area-litigation.md",
+    "title": "Litigation",
+    "isA": "Area",
+    "aliases": [
+      "[[Litigation]]"
+    ],
+    "fileSize": 288,
+    "snippet": "Every matter that can end in front of a judge. The area holds one responsibility with its own measures and procedures, so the inspector has a real relationship ...",
+    "relationships": {
+      "has": [
+        "[[responsibility-deadline-control]]"
+      ],
+      "Type": [
+        "[[area]]"
+      ]
+    },
+    "wordCount": 31,
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "attachments/sumi-reference.png",
+    "filename": "sumi-reference.png",
+    "title": "sumi-reference.png",
+    "fileSize": 973131,
+    "snippet": "",
+    "wordCount": 0,
+    "hasH1": false,
+    "fileKind": "binary"
+  },
+  {
+    "path": "event-partners-meeting-2026-03-02.md",
+    "filename": "event-partners-meeting-2026-03-02.md",
+    "title": "Partners Meeting 2026-03-02",
+    "isA": "Event",
+    "belongsTo": [
+      "[[project-lins-estate]]"
+    ],
+    "relatedTo": [
+      "[[person-helena-sumi]]",
+      "[[person-rafael-okada]]"
+    ],
+    "fileSize": 319,
+    "snippet": "Helena and Rafael closed out the Lins inventory, agreed on fees for the Vale Norte dispute and asked Lívia for an intake proposal by April.",
+    "relationships": {
+      "belongs_to": [
+        "[[project-lins-estate]]"
+      ],
+      "Type": [
+        "[[event]]"
+      ],
+      "related_to": [
+        "[[person-helena-sumi]]",
+        "[[person-rafael-okada]]"
+      ]
+    },
+    "wordCount": 25,
+    "properties": {
+      "date": "2026-03-02"
+    },
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "legal-writing-for-clients-vs-judges.md",
+    "filename": "legal-writing-for-clients-vs-judges.md",
+    "title": "Legal Writing for Clients vs. Judges",
+    "isA": "Note",
+    "status": "Published",
+    "fileSize": 296,
+    "snippet": "A judge wants the request on page one. A client wants to know what happens next and what it costs. This note gives the \"Legal Writing\" search a prefix match bel...",
+    "relationships": {
+      "topics": [
+        "[[topic-legal-writing]]"
+      ],
+      "Type": [
+        "[[note]]"
+      ]
+    },
+    "wordCount": 34,
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "legal-writing-weekly-review.md",
+    "filename": "legal-writing-weekly-review.md",
+    "title": "Legal Writing Weekly Review",
+    "isA": "Note",
+    "status": "Active",
+    "fileSize": 214,
+    "snippet": "Friday, 30 minutes: Helena picks one filing from the week and the team rewrites its first paragraph together.",
+    "relationships": {
+      "Type": [
+        "[[note]]"
+      ],
+      "topics": [
+        "[[topic-legal-writing]]"
+      ]
+    },
+    "wordCount": 18,
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "measure-billable-hours.md",
+    "filename": "measure-billable-hours.md",
+    "title": "Billable Hours per Month",
+    "isA": "Measure",
+    "aliases": [
+      "[[Billable Hours per Month]]"
+    ],
+    "belongsTo": [
+      "[[responsibility-deadline-control]]"
+    ],
+    "fileSize": 300,
+    "snippet": "Hours billed on litigation matters each month. We read it next to on-time filings to see when deadline work is eating the billable time.",
+    "relationships": {
+      "Type": [
+        "[[measure]]"
+      ],
+      "belongs_to": [
+        "[[responsibility-deadline-control]]"
+      ]
+    },
+    "wordCount": 24,
+    "properties": {
+      "unit": "hours/month"
+    },
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "measure-on-time-filings.md",
+    "filename": "measure-on-time-filings.md",
+    "title": "On-Time Filings",
+    "isA": "Measure",
+    "aliases": [
+      "[[On-Time Filings]]"
+    ],
+    "belongsTo": [
+      "[[responsibility-deadline-control]]"
+    ],
+    "fileSize": 256,
+    "snippet": "Share of court filings submitted before the last day of the deadline. Anything under 100 gets discussed on Monday.",
+    "relationships": {
+      "Type": [
+        "[[measure]]"
+      ],
+      "belongs_to": [
+        "[[responsibility-deadline-control]]"
+      ]
+    },
+    "wordCount": 19,
+    "properties": {
+      "unit": "percent"
+    },
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "metis-sheet-prototype-sample.md",
+    "filename": "metis-sheet-prototype-sample.md",
+    "title": "Metis Sheet Prototype Sample",
+    "isA": "Note",
+    "fileSize": 518,
+    "snippet": "Line,April,May,June,Quarter Retainers,42000,43500,45500,=SUM(B2:D2) Hourly fees,61000,58500,66000,=SUM(B3:D3) Office costs,88000,89500,91000,=SUM(B4:D4) Result,...",
+    "relationships": {
+      "Type": [
+        "[[note]]"
+      ]
+    },
+    "display": "sheet",
+    "wordCount": 45,
+    "properties": {
+      "tags": "spreadsheet"
+    },
+    "hasH1": false,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "note-on-short-briefs.md",
+    "filename": "note-on-short-briefs.md",
+    "title": "On Short Briefs",
+    "isA": "Note",
+    "fileSize": 216,
+    "snippet": "Helena's rule for new associates: if the brief needs a summary, the brief is too long. Reread this before sending anything over ten pages.",
+    "relationships": {
+      "Type": [
+        "[[note]]"
+      ],
+      "topics": [
+        "[[topic-legal-writing]]"
+      ]
+    },
+    "wordCount": 24,
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "person-bianca-torres.md",
+    "filename": "person-bianca-torres.md",
+    "title": "Bianca Torres",
+    "isA": "Person",
+    "aliases": [
+      "[[Bianca Torres]]"
+    ],
+    "fileSize": 182,
+    "snippet": "Associate in family and estate law. Built the document checklist the firm now uses for inventories.",
+    "relationships": {
+      "Type": [
+        "[[person]]"
+      ]
+    },
+    "wordCount": 16,
+    "properties": {
+      "tier": "2nd"
+    },
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "person-caio-mendes.md",
+    "filename": "person-caio-mendes.md",
+    "title": "Caio Mendes",
+    "isA": "Person",
+    "aliases": [
+      "[[Caio Mendes]]"
+    ],
+    "fileSize": 139,
+    "snippet": "Paralegal. Owns deadline control and runs the Monday review.",
+    "relationships": {
+      "Type": [
+        "[[person]]"
+      ]
+    },
+    "wordCount": 9,
+    "properties": {
+      "tier": "2nd"
+    },
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "person-helena-sumi.md",
+    "filename": "person-helena-sumi.md",
+    "title": "Helena Sumi",
+    "isA": "Person",
+    "aliases": [
+      "[[Helena Sumi]]"
+    ],
+    "fileSize": 196,
+    "snippet": "Founding partner. Labor law. Opened the office in Pinheiros in 2011 and still reads every defense before it goes out.",
+    "relationships": {
+      "Type": [
+        "[[person]]"
+      ]
+    },
+    "wordCount": 20,
+    "properties": {
+      "tier": "1st"
+    },
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "person-livia-prado.md",
+    "filename": "person-livia-prado.md",
+    "title": "Lívia Prado",
+    "isA": "Person",
+    "aliases": [
+      "[[Lívia Prado]]"
+    ],
+    "fileSize": 172,
+    "snippet": "Office manager. Owns billing and the monthly close, and leads the move of intake to Métis.",
+    "relationships": {
+      "Type": [
+        "[[person]]"
+      ]
+    },
+    "wordCount": 16,
+    "properties": {
+      "tier": "2nd"
+    },
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "person-rafael-okada.md",
+    "filename": "person-rafael-okada.md",
+    "title": "Rafael Okada",
+    "isA": "Person",
+    "aliases": [
+      "[[Rafael Okada]]"
+    ],
+    "fileSize": 184,
+    "snippet": "Partner for contracts. Prefers a settlement that keeps the client relationship over a win that ends it.",
+    "relationships": {
+      "Type": [
+        "[[person]]"
+      ]
+    },
+    "wordCount": 17,
+    "properties": {
+      "tier": "1st"
+    },
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "procedure-new-client-intake.md",
+    "filename": "procedure-new-client-intake.md",
+    "title": "New Client Intake",
+    "isA": "Procedure",
+    "aliases": [
+      "[[New Client Intake]]"
+    ],
+    "belongsTo": [
+      "[[responsibility-deadline-control]]"
+    ],
+    "fileSize": 474,
+    "snippet": "Every new matter enters the deadline calendar on day one, before the engagement letter is even signed. Run the conflict check against existing clients. Record t...",
+    "relationships": {
+      "Type": [
+        "[[procedure]]"
+      ],
+      "owner": [
+        "[[person-livia-prado]]"
+      ],
+      "belongs_to": [
+        "[[responsibility-deadline-control]]"
+      ]
+    },
+    "wordCount": 43,
+    "outgoingLinks": [
+      "person-caio-mendes"
+    ],
+    "properties": {
+      "cadence": "As needed"
+    },
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "procedure-weekly-deadline-review.md",
+    "filename": "procedure-weekly-deadline-review.md",
+    "title": "Weekly Deadline Review",
+    "isA": "Procedure",
+    "aliases": [
+      "[[Weekly Deadline Review]]"
+    ],
+    "belongsTo": [
+      "[[responsibility-deadline-control]]"
+    ],
+    "fileSize": 427,
+    "snippet": "Monday at 9:00, before anyone opens email. Walk the next 15 business days of deadlines, matter by matter. Start from the court publications pulled on Friday. pe...",
+    "relationships": {
+      "owner": [
+        "[[person-caio-mendes]]"
+      ],
+      "Type": [
+        "[[procedure]]"
+      ],
+      "belongs_to": [
+        "[[responsibility-deadline-control]]"
+      ]
+    },
+    "wordCount": 37,
+    "outgoingLinks": [
+      "person-caio-mendes"
+    ],
+    "properties": {
+      "cadence": "Weekly"
+    },
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "project-aurora-labor-defense.md",
+    "filename": "project-aurora-labor-defense.md",
+    "title": "Padaria Aurora Labor Defense",
+    "isA": "Project",
+    "aliases": [
+      "[[Padaria Aurora Labor Defense]]"
+    ],
+    "belongsTo": [
+      "[[26q3]]"
+    ],
+    "status": "Active",
+    "fileSize": 475,
+    "snippet": "Defense of Padaria Aurora in a labor claim from a former baker asking for overtime and night-shift premium. Timesheets for 2023 and 2024 are in; 2022 is still m...",
+    "relationships": {
+      "owner": [
+        "[[person-helena-sumi]]"
+      ],
+      "Type": [
+        "[[project]]"
+      ],
+      "belongs_to": [
+        "[[26q3]]"
+      ]
+    },
+    "wordCount": 45,
+    "outgoingLinks": [
+      "procedure-weekly-deadline-review"
+    ],
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "project-lins-estate.md",
+    "filename": "project-lins-estate.md",
+    "title": "Lins Family Estate Inventory",
+    "isA": "Project",
+    "aliases": [
+      "[[Lins Family Estate Inventory]]"
+    ],
+    "belongsTo": [
+      "[[26q1]]"
+    ],
+    "status": "Done",
+    "fileSize": 536,
+    "snippet": "Out-of-court inventory for the Lins family: four heirs, two apartments in Pinheiros and a small rental property in Santos. Collected certidões for every heir a...",
+    "relationships": {
+      "belongs_to": [
+        "[[26q1]]"
+      ],
+      "owner": [
+        "[[person-bianca-torres]]"
+      ],
+      "Type": [
+        "[[project]]"
+      ]
+    },
+    "wordCount": 53,
+    "outgoingLinks": [
+      "project-vale-norte-contract"
+    ],
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "project-metis-intake.md",
+    "filename": "project-metis-intake.md",
+    "title": "Move Intake to Métis",
+    "isA": "Project",
+    "aliases": [
+      "[[Move Intake to Métis]]"
+    ],
+    "belongsTo": [
+      "[[26q3]]"
+    ],
+    "relatedTo": [
+      "[[sumi-qa-reference]]"
+    ],
+    "status": "Active",
+    "fileSize": 540,
+    "snippet": "The firm's internal project to take new client intake out of a shared spreadsheet and into a Métis vault of plain Markdown files. One note per client and one p...",
+    "relationships": {
+      "belongs_to": [
+        "[[26q3]]"
+      ],
+      "related_to": [
+        "[[sumi-qa-reference]]"
+      ],
+      "Type": [
+        "[[project]]"
+      ],
+      "owner": [
+        "[[person-livia-prado]]"
+      ]
+    },
+    "wordCount": 53,
+    "outgoingLinks": [
+      "sumi-qa-reference"
+    ],
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "project-vale-norte-contract.md",
+    "filename": "project-vale-norte-contract.md",
+    "title": "Vale Norte Supply Dispute",
+    "isA": "Project",
+    "aliases": [
+      "[[Vale Norte Supply Dispute]]"
+    ],
+    "belongsTo": [
+      "[[26q2]]"
+    ],
+    "status": "Done",
+    "fileSize": 505,
+    "snippet": "Construtora Vale Norte claimed late delivery of structural steel under a supply contract signed in 2024. We represented the builder. Mapped every delivery again...",
+    "relationships": {
+      "Type": [
+        "[[project]]"
+      ],
+      "owner": [
+        "[[person-rafael-okada]]"
+      ],
+      "belongs_to": [
+        "[[26q2]]"
+      ]
+    },
+    "wordCount": 47,
+    "outgoingLinks": [
+      "project-metis-intake"
+    ],
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "responsibility-deadline-control.md",
+    "filename": "responsibility-deadline-control.md",
+    "title": "Deadline Control",
+    "isA": "Responsibility",
+    "aliases": [
+      "[[Deadline Control]]"
+    ],
+    "belongsTo": [
+      "[[area-litigation]]"
+    ],
+    "status": "Open",
+    "fileSize": 576,
+    "snippet": "A missed procedural deadline costs a client the case. Caio owns this one. For QA: the inspector should list has_measures and has_procedures under relationships,...",
+    "relationships": {
+      "has_procedures": [
+        "[[procedure-weekly-deadline-review]]",
+        "[[procedure-new-client-intake]]"
+      ],
+      "Type": [
+        "[[responsibility]]"
+      ],
+      "has_measures": [
+        "[[measure-on-time-filings]]",
+        "[[measure-billable-hours]]"
+      ],
+      "belongs_to": [
+        "[[area-litigation]]"
+      ]
+    },
+    "wordCount": 39,
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "rtl-mixed-direction-qa.md",
+    "filename": "rtl-mixed-direction-qa.md",
+    "title": "RTL Mixed Direction QA",
+    "isA": "Note",
+    "fileSize": 795,
+    "snippet": "يلتزم الطرف الثاني بسداد الأتعاب خلال ثلاثين يومًا من تاريخ إصدار الفاتورة. هذه الفقرة ...",
+    "relationships": {
+      "Type": [
+        "[[note]]"
+      ],
+      "topics": [
+        "[[topic-plain-language-contracts]]"
+      ]
+    },
+    "wordCount": 91,
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "sumi-caseload-plan.md",
+    "filename": "sumi-caseload-plan.md",
+    "title": "Sumi Caseload Plan",
+    "isA": "Note",
+    "fileSize": 12025,
+    "snippet": "Sumi caseload plan,36-month operating model (BRL),,,,,,,,,,,,,,,,, Active matters at start,42,,,,,,,,,,,,,,,,, Monthly new matter rate,0.06,,,,,,,,,,,,,,,,, Mon...",
+    "relationships": {
+      "Type": [
+        "[[note]]"
+      ]
+    },
+    "display": "sheet",
+    "wordCount": 2285,
+    "properties": {
+      "tags": [
+        "spreadsheet",
+        "caseload-plan"
+      ]
+    },
+    "hasH1": false,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "sumi-qa-reference.md",
+    "filename": "sumi-qa-reference.md",
+    "title": "Sumi QA Reference",
+    "isA": "Note",
+    "aliases": [
+      "[[Sumi QA Reference]]"
+    ],
+    "relatedTo": [
+      "[[project-metis-intake]]"
+    ],
+    "fileSize": 383,
+    "snippet": "A small note with one embedded image, so native QA can check attachment rendering on a real binary file. !Fixture reference image If the image shows up in the e...",
+    "relationships": {
+      "Type": [
+        "[[note]]"
+      ],
+      "related_to": [
+        "[[project-metis-intake]]"
+      ]
+    },
+    "wordCount": 43,
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "topic-legal-writing.md",
+    "filename": "topic-legal-writing.md",
+    "title": "Legal Writing",
+    "isA": "Topic",
+    "aliases": [
+      "[[Legal Writing]]"
+    ],
+    "fileSize": 252,
+    "snippet": "Quick Open should rank this exact title first when you type \"Legal Writing\". legal-writing-for-clients-vs-judges legal-writing-weekly-review note-on-short-brief...",
+    "relationships": {
+      "Type": [
+        "[[topic]]"
+      ]
+    },
+    "wordCount": 13,
+    "outgoingLinks": [
+      "legal-writing-for-clients-vs-judges",
+      "legal-writing-weekly-review",
+      "note-on-short-briefs"
+    ],
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "topic-plain-language-contracts.md",
+    "filename": "topic-plain-language-contracts.md",
+    "title": "Plain-Language Contracts",
+    "isA": "Topic",
+    "aliases": [
+      "[[Plain-Language Contracts]]"
+    ],
+    "fileSize": 200,
+    "snippet": "Clauses a client can read without calling us. Includes the bilingual clause in rtl-mixed-direction-qa.",
+    "relationships": {
+      "Type": [
+        "[[topic]]"
+      ]
+    },
+    "wordCount": 13,
+    "outgoingLinks": [
+      "rtl-mixed-direction-qa"
+    ],
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "type/area.md",
+    "filename": "area.md",
+    "title": "Area",
+    "isA": "Type",
+    "fileSize": 179,
+    "snippet": "A part of the firm's work that never closes, like Litigation or Billing. Responsibilities hang off it.",
+    "icon": "folders",
+    "color": "amber",
+    "sidebarLabel": "Areas",
+    "wordCount": 17,
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "type/event.md",
+    "filename": "event.md",
+    "title": "Event",
+    "isA": "Type",
+    "fileSize": 170,
+    "snippet": "Something that happened on a specific date: a hearing, a client call, a partners meeting.",
+    "icon": "calendar",
+    "color": "orange",
+    "sidebarLabel": "Events",
+    "wordCount": 15,
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "type/measure.md",
+    "filename": "measure.md",
+    "title": "Measure",
+    "isA": "Type",
+    "fileSize": 181,
+    "snippet": "A number someone checks on a schedule, with a unit, attached to the responsibility it judges.",
+    "icon": "chart-line-up",
+    "color": "cyan",
+    "sidebarLabel": "Measures",
+    "wordCount": 16,
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "type/note.md",
+    "filename": "note.md",
+    "title": "Note",
+    "isA": "Type",
+    "fileSize": 148,
+    "snippet": "Anything that does not need its own type: references, drafts, QA fixtures.",
+    "icon": "note",
+    "color": "slate",
+    "sidebarLabel": "Notes",
+    "wordCount": 12,
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "type/person.md",
+    "filename": "person.md",
+    "title": "Person",
+    "isA": "Type",
+    "fileSize": 171,
+    "snippet": "Someone at the firm or someone we work with often. Projects and procedures link here as owners.",
+    "icon": "user",
+    "color": "rose",
+    "sidebarLabel": "People",
+    "wordCount": 17,
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "type/procedure.md",
+    "filename": "procedure.md",
+    "title": "Procedure",
+    "isA": "Type",
+    "fileSize": 167,
+    "snippet": "A routine with a cadence and an owner, written down so a new hire can run it.",
+    "icon": "checklist",
+    "color": "violet",
+    "sidebarLabel": "Procedures",
+    "wordCount": 17,
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "type/project.md",
+    "filename": "project.md",
+    "title": "Project",
+    "isA": "Type",
+    "fileSize": 144,
+    "snippet": "A matter or internal effort with an owner, a status and an end.",
+    "icon": "rocket",
+    "color": "blue",
+    "sidebarLabel": "Projects",
+    "wordCount": 13,
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "type/quarter.md",
+    "filename": "quarter.md",
+    "title": "Quarter",
+    "isA": "Type",
+    "fileSize": 161,
+    "snippet": "A three-month planning window. It lists the projects that ran in it.",
+    "icon": "clock-countdown",
+    "color": "emerald",
+    "sidebarLabel": "Quarters",
+    "wordCount": 12,
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "type/responsibility.md",
+    "filename": "responsibility.md",
+    "title": "Responsibility",
+    "isA": "Type",
+    "fileSize": 196,
+    "snippet": "A job someone owns indefinitely, with the measures that judge it and the procedures that run it.",
+    "icon": "briefcase",
+    "color": "green",
+    "sidebarLabel": "Responsibilities",
+    "wordCount": 17,
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "type/topic.md",
+    "filename": "topic.md",
+    "title": "Topic",
+    "isA": "Type",
+    "fileSize": 170,
+    "snippet": "A subject that collects notes across types, so search and backlinks have something to group.",
+    "icon": "books",
+    "color": "indigo",
+    "sidebarLabel": "Topics",
+    "wordCount": 15,
+    "hasH1": true,
+    "fileKind": "markdown"
+  },
+  {
+    "path": "views/active-projects.yml",
+    "filename": "active-projects.yml",
+    "title": "Open Matters",
+    "fileSize": 198,
+    "snippet": "",
+    "wordCount": 0,
+    "hasH1": false,
+    "fileKind": "text"
+  }
+]
