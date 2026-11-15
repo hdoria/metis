@@ -63,6 +63,7 @@ A vault is a folder. Notes are `.md` files with optional YAML frontmatter. Méti
 - **Types** are notes too. `type/person.md`, `type/project.md` and friends carry `type: Type` in their frontmatter. A note becomes a person by having `type: Person`.
 - **Relationships** are frontmatter properties whose values are wikilinks. A procedure like Weekly deadline review could carry `owner: "[[person-caio-mendes]]"`. Backlinks are computed, never stored.
 - **Views** (saved filters and sorts) live under `views/`.
+- **Layouts** (List or Kanban for a type, folder or built-in list) live under `layouts/`. Saved views keep theirs in their own file.
 - **Attachments** go in `attachments/`.
 - **Titles** come from the first H1 in the body, then a frontmatter `title`, then the filename (`extract_title` in `vault/parsing.rs`). The filename is the note's identity: `vault/title_sync.rs` rewrites a stale frontmatter `title` to match it. Renaming a note goes through `vault/rename_transaction.rs`, which moves the file and rewrites every wikilink that pointed at it in one pass.
 - **Deletes** go through `vault/trash.rs`.

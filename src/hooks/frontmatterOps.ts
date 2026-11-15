@@ -7,7 +7,6 @@ import { createVaultBackend, hasRemoteVault, type VaultFileOps } from '../lib/va
 import { isTauri, trackMockChange, updateMockContent } from '../mock-tauri'
 import type { VaultEntry, VaultPropertyValue } from '../types'
 import { parseFrontmatter } from '../utils/frontmatter'
-import { recordDocumentConfirmation } from '../utils/documentWriteLane'
 import { normalizeNoteFormat } from '../utils/noteFormat'
 import { normalizeNoteWidthMode } from '../utils/noteWidth'
 import { canonicalFrontmatterKey, isSystemMetadataKey } from '../utils/systemMetadata'
@@ -412,7 +411,6 @@ export function applyConfirmedContent(
   content: MarkdownContent,
   callbacks: Pick<FrontmatterApplyCallbacks, 'onContentConfirmed' | 'cacheContent' | 'shouldApply' | 'updateTab'>,
 ): boolean {
-  recordDocumentConfirmation(path)
   callbacks.onContentConfirmed?.(path, content)
   callbacks.cacheContent?.(path, content)
   if (callbacks.shouldApply && !callbacks.shouldApply(path)) return false

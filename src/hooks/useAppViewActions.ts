@@ -5,13 +5,12 @@ import { createViewFilename } from '../utils/viewFilename'
 import { nextViewOrder } from '../utils/viewOrdering'
 import { viewMatchesSelection, viewVaultPath } from '../utils/viewIdentity'
 import { viewCreationVaultPath } from '../utils/viewTargetVault'
-import { createSavedView, deleteSavedView, editSavedView, type ViewWriteReceipt } from '../utils/viewPersistence'
-import type { ViewDefinitionPatch, ViewPresentationPatch } from '../utils/viewSchema'
+import { createSavedView, deleteSavedView, editSavedView } from '../utils/viewPersistence'
+import type { ViewDefinitionPatch } from '../utils/viewSchema'
 import { errorMessage, isActiveVaultUnavailableError } from '../utils/vaultErrors'
 import { trackEvent } from '../lib/telemetry'
 
 interface AppViewNoteActions {
-  guardPresentation: (view: ViewFile, fallback: string, write: () => Promise<ViewWriteReceipt>) => Promise<void>
   createTypeEntrySilent: (name: string) => Promise<VaultEntry>
   handleCreateType: (name: string) => Promise<boolean>
   handleUpdateFrontmatter: (path: string, key: string, value: string) => Promise<unknown>
@@ -259,20 +258,8 @@ function useSavedViewActions(params: SavedViewActionParams) {
   return { handleCreateOrUpdateView }
 }
 
-function usePresentationUpdate(notes: AppViewNoteActions, resolvedPath: string, vault: AppViewVaultActions) {
-  return useCallback(async (view: ViewFile, patch: ViewPresentationPatch) => {
-    try {
-      await notes.guardPresentation(view, resolvedPath, () => editSavedView(view, resolvedPath, { kind: 'presentation', patch }))
-    } catch (err) {
-      await vault.reloadViews().catch(() => {})
-      throw err
-    }
-    await vault.reloadViews()
-  }, [notes, resolvedPath, vault])
-}
-
 function useViewMutationActions(params: ViewMutationActionParams) {
-  const { notes, handleSetSelection, onOpenEditView, resolvedPath, selection, setToastMessage, vault } = params
+  const { handleSetSelection, onOpenEditView, resolvedPath, selection, setToastMessage, vault } = params
 
   const persistViewDefinition = useCallback(async (view: ViewFile, patch: ViewDefinitionPatch) => {
     try {
@@ -299,8 +286,6 @@ function useViewMutationActions(params: ViewMutationActionParams) {
     })
   }, [persistViewDefinition, setToastMessage])
 
-  const updatePresentation = usePresentationUpdate(notes, resolvedPath, vault)
-
   const handleEditView = useCallback((filename: string, rootPath?: string) => {
     const view = vault.views.find((candidate) => viewMatchesSelection(candidate, viewSelection(filename, rootPath)))
     if (view) onOpenEditView({ ...view, sourceVaultPath: viewVaultPath(view, resolvedPath) })
@@ -315,7 +300,6 @@ function useViewMutationActions(params: ViewMutationActionParams) {
     handleEditView,
     handleSidebarUpdateViewDefinition,
     handleUpdateViewDefinition,
-    updatePresentation,
   }
 }
 

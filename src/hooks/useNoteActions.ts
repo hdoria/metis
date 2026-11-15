@@ -1,9 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, type MutableRefObject } from 'react'
-import { guardViewPresentation } from './guardedEditorActions'
-import { createTranslator, type AppLocale } from '../lib/i18n'
-import { errorMessage } from '../utils/vaultErrors'
-import type { ViewWriteReceipt } from '../utils/viewPersistence'
-import type { ViewFile, VaultEntry, VaultPropertyValue } from '../types'
+import { useCallback, useEffect, useRef, type MutableRefObject } from 'react'
+import type { VaultEntry, VaultPropertyValue } from '../types'
 import type { FrontmatterValue } from '../components/Inspector'
 import { cacheNoteContent, loadedTabContent, retargetTab, useTabManagement } from './useTabManagement'
 import {
@@ -27,9 +23,7 @@ import { canonicalFrontmatterKey } from '../utils/systemMetadata'
 import { useActionHistory, type ActionHistoryController, type ActionHistoryEntry } from './useActionHistory'
 
 export interface NoteActionsConfig {
-  locale?: AppLocale
   cancelPendingMetadata?: (path: string) => boolean
-  drainEditor?: (path: string) => Promise<boolean>
   onContentConfirmed?: (path: string, content: string) => void
   addEntry: (entry: VaultEntry) => void
   removeEntry: (path: string) => void
@@ -951,29 +945,6 @@ function useWikilinkNavigation({
   )
 }
 
-function useGuardedActions(config: NoteActionsConfig, openTab: ReturnType<typeof useTabManagement>['openTab'], updateTab: ReturnType<typeof useTabContentUpdater>) {
-  const editor = useMemo(() => ({
-    config, openTab, updateTab, drainEditor: config.drainEditor ?? (async () => false),
-    publishAndCheckDraft: (path: string) => Boolean(config.hasEditorDraft?.(path) || config.isUnsaved?.(path)),
-  }), [config, openTab, updateTab])
-  const reportFailure = useCallback((err: unknown) => {
-    const t = createTranslator(config.locale)
-    const code = errorMessage(err)
-    const key = code === 'git_conflict' ? 'status.sync.resolveConflicts'
-      : code === 'busy' ? 'save.error.mutationBusy' : 'save.error.mutationRefresh'
-    config.setToastMessage(t(key))
-  }, [config])
-  const guardPresentation = useCallback(async (view: ViewFile, fallback: string, write: () => Promise<ViewWriteReceipt>) => {
-    try {
-      await guardViewPresentation(editor, view, fallback, write)
-    } catch (err) {
-      reportFailure(err)
-      throw err
-    }
-  }, [editor, reportFailure])
-  return { guardPresentation }
-}
-
 export function useNoteActions(config: NoteActionsConfig) {
   const { entries, setToastMessage, updateEntry } = config
   const { handlePathRenamed, resolveActionPath } = useRenamedNotePathResolver(config.onPathRenamed)
@@ -1015,8 +986,7 @@ export function useNoteActions(config: NoteActionsConfig) {
     actionHistory,
   })
 
-  const guarded = useGuardedActions(config, tabMgmt.openTab, updateTabContent)
-  const actions = buildNoteActionsResult({
+  return buildNoteActionsResult({
     actionHistory,
     creation,
     frontmatterActions,
@@ -1025,5 +995,4 @@ export function useNoteActions(config: NoteActionsConfig) {
     rename,
     tabMgmt,
   })
-  return { ...actions, ...guarded }
 }

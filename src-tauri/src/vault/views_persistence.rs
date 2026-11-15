@@ -25,26 +25,6 @@ pub enum ViewMutation {
         expected_revision: String,
         patch: Mapping,
     },
-    Presentation {
-        expected_revision: String,
-        patch: ViewPresentationPatch,
-    },
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-enum LayoutType {
-    List,
-    Kanban,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ViewPresentationPatch {
-    #[serde(rename = "type")]
-    layout_type: Option<LayoutType>,
-    property: Option<String>,
-    column_order: Option<Vec<Option<String>>>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -75,12 +55,6 @@ pub(crate) fn save_view(
             patch,
         } => patch_view(scope.root(), target, &expected_revision, |root| {
             edit_definition(root, patch.clone())
-        }),
-        ViewMutation::Presentation {
-            expected_revision,
-            patch,
-        } => patch_view(scope.root(), target, &expected_revision, |root| {
-            edit_presentation(root, patch.clone())
         }),
     }
 }
@@ -157,6 +131,7 @@ fn edit_definition(root: &mut Mapping, patch: Mapping) -> Result<(), String> {
                 let current = root.get_mut("filters").ok_or("invalid_view")?;
                 edit_filters(current, value)?;
             }
+            Some("presentation") => edit_presentation(root, value)?,
             _ => return Err("invalid_view".into()),
         }
     }
@@ -181,43 +156,18 @@ fn child_mapping<'a>(map: &'a mut Mapping, name: &str) -> Result<&'a mut Mapping
         .ok_or_else(|| "unsupported_layout".into())
 }
 
-fn edit_presentation(root: &mut Mapping, patch: ViewPresentationPatch) -> Result<(), String> {
-    let ViewPresentationPatch {
-        layout_type,
-        property,
-        column_order,
-    } = patch;
-    let changes_kanban = property.is_some() || column_order.is_some();
-    if layout_type.is_none() && !changes_kanban {
-        return Ok(());
-    }
+/// Merge layout fields into the existing mapping so keys this build does not know survive.
+fn edit_presentation(root: &mut Mapping, patch: Value) -> Result<(), String> {
+    let Value::Mapping(fields) = patch else {
+        if patch.is_null() {
+            root.remove("presentation");
+            return Ok(());
+        }
+        return Err("invalid_view".into());
+    };
     let presentation = child_mapping(root, "presentation")?;
-    if let Some(layout_type) = layout_type {
-        presentation.insert(
-            "type".into(),
-            serde_yaml::to_value(layout_type).map_err(|_| "invalid_view")?,
-        );
-    }
-    if changes_kanban {
-        let kanban = child_mapping(presentation, "kanban")?;
-        edit_kanban(kanban, property, column_order)?;
-    }
-    Ok(())
-}
-
-fn edit_kanban(
-    kanban: &mut Mapping,
-    property: Option<String>,
-    column_order: Option<Vec<Option<String>>>,
-) -> Result<(), String> {
-    if let Some(property) = property {
-        kanban.insert("property".into(), Value::String(property));
-    }
-    if let Some(column_order) = column_order {
-        kanban.insert(
-            "columnOrder".into(),
-            serde_yaml::to_value(column_order).map_err(|_| "invalid_view")?,
-        );
+    for (key, value) in fields {
+        write_optional_key(presentation, key, Some(value));
     }
     Ok(())
 }

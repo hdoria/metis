@@ -29,7 +29,13 @@ export interface ViewDefinition {
   sort: string | null
   listPropertiesDisplay?: string[]
   filters: FilterGroup
-  presentation?: unknown
+  presentation?: {
+    type: 'list' | 'kanban'
+    sort?: string | null
+    groupBy?: string | null
+    properties?: string[]
+    columnOrder?: string[]
+  }
 }
 
 export interface ViewFileCore {
@@ -39,10 +45,4 @@ export interface ViewFileCore {
   definition: ViewDefinition
 }
 
-export type ViewPresentationPatch = {
-  type?: 'list' | 'kanban'
-  property?: string
-  columnOrder?: (string | null)[]
-}
-
-export type ViewDefinitionPatch = Partial<Omit<ViewDefinition, 'presentation'>>
+export type ViewDefinitionPatch = Partial<ViewDefinition>

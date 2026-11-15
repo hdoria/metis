@@ -40,6 +40,8 @@ A vault is a folder. Métis reads it, indexes it and writes Markdown back into i
     procedure.md
   views/
     open-matters.yml
+  layouts/
+    type-project.yml             # Kanban choice for the Projects type
   attachments/
     aurora-hearing-notice.pdf
   AGENTS.md
@@ -50,6 +52,7 @@ Conventions the code relies on:
 - One note per `.md` file. Most notes sit flat at the root, with kebab-case filenames.
 - `type/` holds type definitions. The folder tree in the sidebar hides it (`FOLDER_TREE_EXCLUDED_DIRS` in `src-tauri/src/vault/mod.rs`), because types get their own sidebar section.
 - `views/` holds saved views as `.yml` files.
+- `layouts/` holds one `.yml` file per built-in, type or folder collection whose layout differs from List. Saved views keep the same choice inside their own file.
 - Any directory whose name starts with `.` is skipped by the scan, along with `.git` and `.metis`.
 - Non-Markdown files still become entries. `classify_file_kind` sorts them into `text` (yml, json, csv, html, ts, py and friends, opened in the raw editor) or `binary` (PDFs, images, everything else).
 
@@ -300,6 +303,12 @@ Things that bite:
 - `save_view` refuses filenames that do not end in `.yml`.
 - `body` searches the 160-byte snippet. A view cannot find a phrase deep in a long brief.
 - An invalid regex makes the condition false. It does not throw.
+
+### Layouts
+
+A collection renders as a List (the default) or a Kanban. The renderers are registered in `src/collections/layoutRegistry.tsx`, and both consume the same resolved entries. A saved view keeps its layout under an optional `presentation` mapping in its own YAML. Built-in, type and folder collections keep it in `layouts/*.yml`, keyed by collection identity. A missing file means List, and nothing is rewritten until someone changes the layout.
+
+Kanban owns no data. Dropping a card writes the grouping property into that note's frontmatter through the ordinary frontmatter update. Column order is presentation config and never reorders notes. The decision record is `docs/adr/0301-note-collection-layouts.md`.
 
 ## Vault expressions
 
