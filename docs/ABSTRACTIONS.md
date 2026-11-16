@@ -308,6 +308,10 @@ Things that bite:
 
 A collection renders as a List (the default) or a Kanban. The renderers are registered in `src/collections/layoutRegistry.tsx`, and both consume the same resolved entries. A saved view keeps its layout under an optional `presentation` mapping in its own YAML. Built-in, type and folder collections keep it in `layouts/*.yml`, keyed by collection identity. A missing file means List, and nothing is rewritten until someone changes the layout.
 
+Each registration declares its label, icon and extra header controls (`groupBy` for Kanban). `useCollectionLayout` (`src/components/note-list/useCollectionLayout.ts`) resolves the effective settings, persists only real changes and tracks the Kanban editor panel. `CollectionLayoutBody` renders the registered layout. The board is split into `kanbanModel.ts` (grouping, column order, optimistic moves), `useKanbanDrag.ts` (drag sensors and drop handling), `KanbanColumn`, `KanbanCard` (it reuses `PropertyChips`) and `KanbanEditorPanelClose`.
+
+On the desktop the board takes over the list and editor area. Opening a card slides the regular editor in from the right, over the board, so the note keeps its usual tabs, autosave and inspector (`docs/adr/0302-kanban-layout-owns-the-workspace.md`).
+
 Kanban owns no data. Dropping a card writes the grouping property into that note's frontmatter through the ordinary frontmatter update. Column order is presentation config and never reorders notes. The decision record is `docs/adr/0301-note-collection-layouts.md`.
 
 ## Vault expressions
