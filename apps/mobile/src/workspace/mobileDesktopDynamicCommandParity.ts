@@ -79,6 +79,7 @@ const dynamicCommandDefinitions = {
     implemented('move-view-up', 'move-view-up', 'mobile saved-view action sheet reorders the selected saved view upward'),
     implemented('move-view-down', 'move-view-down', 'mobile saved-view action sheet reorders the selected saved view downward'),
     implemented('customize-note-list-columns', 'customize-note-list-columns', 'mobile list actions customize displayed note-list properties'),
+    outOfScope('toggle-collection-layout', 'desktop note-list layouts remain List-only on mobile'),
     outOfScope('zoom-in', 'desktop window zoom is installation chrome, not vault editing logic'),
     outOfScope('zoom-out', 'desktop window zoom is installation chrome, not vault editing logic'),
     outOfScope('zoom-reset', 'desktop window zoom is installation chrome, not vault editing logic'),
