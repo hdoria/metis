@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { ComponentProps, ComponentType } from 'react'
+import { useLayoutEffect, type ComponentProps, type ComponentType } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Editor, TLUiOverrides } from 'tldraw'
 import { TldrawWhiteboard } from './TldrawWhiteboard'
@@ -262,6 +262,42 @@ describe('TldrawWhiteboard', () => {
     expect(screen.getByTestId('mock-tldraw')).toHaveAttribute('data-draw-font-url')
     expect(assetImportMock.getAssetUrlsByImport).toHaveBeenCalledWith(expect.any(Function))
     expectBundledTldrawAssetUrls(renderedTldrawAssetUrls())
+  })
+
+  it('reports export readiness only after the real editor mounts with the saved snapshot restored', () => {
+    const snapshot = { records: { shape: 'saved-drawing' } }
+    const onReady = vi.fn(() => {
+      expect(renderedPrimaryStore().document).toEqual(snapshot)
+    })
+    renderWhiteboard({ snapshot: JSON.stringify(snapshot), onReady })
+    expect(onReady).not.toHaveBeenCalled()
+    const cleanupRuntime = renderedTldrawProps().onMount(mockEditor())
+    try { expect(onReady).toHaveBeenCalledOnce() } finally { cleanupRuntime() }
+  })
+
+  it('waits for snapshot restoration when the real editor mounts before parent effects', () => {
+    const snapshot = { records: { shape: 'restored-after-editor-mount' } }
+    const onReady = vi.fn(() => {
+      expect(renderedPrimaryStore().document).toEqual(snapshot)
+    })
+    tldrawMock.Tldraw.mockImplementationOnce(function EarlyMount({ onMount }: MockTldrawProps) {
+      useLayoutEffect(() => onMount(mockEditor()), [onMount])
+      return null
+    })
+    renderWhiteboard({ snapshot: JSON.stringify(snapshot), onReady })
+    expect(onReady).toHaveBeenCalledOnce()
+  })
+
+  it('rejects export readiness if the editor shows its existing recovery fallback', () => {
+    const onReady = vi.fn()
+    const onReadyError = vi.fn()
+    renderWhiteboard({ onReady, onReadyError })
+    const Fallback = renderedTldrawProps().components?.ErrorFallback
+    if (!Fallback) throw new Error('Missing fallback')
+    render(<Fallback />)
+    expect(onReadyError).toHaveBeenCalledWith(expect.any(Error))
+    expect(onReady).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Retry whiteboard' })).toBeVisible()
   })
 
   it('forwards an optional distributor license to the vendor editor', () => {

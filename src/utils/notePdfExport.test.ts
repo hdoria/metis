@@ -1,3 +1,4 @@
+import { registerNotePdfPreparation } from './notePdfPreparation'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   NOTE_PDF_EXPORT_CLASS,
@@ -123,6 +124,59 @@ describe('note PDF export', () => {
 
     expect(document.body).not.toHaveClass(NOTE_PDF_EXPORT_CLASS)
     expect(trackNotePdfExportFailed).toHaveBeenCalledWith('app_command', 'export_error')
+  })
+
+  it.each(['browser', 'native save', 'native print'])('waits for active-board preparation before frames and %s output', async (mode) => {
+    const root = document.createElement('div')
+    root.dataset.notePdfExportRoot = 'true'
+    document.body.append(root)
+    let ready!: () => void
+    const pending = new Promise<void>((resolve) => { ready = resolve })
+    const unregister = registerNotePdfPreparation(root, () => pending)
+    const output = vi.fn()
+    tauriRuntimeMock.isTauri.mockReturnValue(mode !== 'browser')
+    try {
+      const exporting = printActiveNoteAsPdf({
+        canSaveNativePdf: async () => mode === 'native save',
+        nativePrint: output, nativeSavePdf: output, print: output,
+        saveDialog: async () => '/tmp/board.pdf', source: 'breadcrumb',
+      })
+      await vi.waitFor(() => expect(document.body).toHaveClass(NOTE_PDF_EXPORT_CLASS))
+      expect(output).not.toHaveBeenCalled()
+      expect(requestAnimationFrameSpy).not.toHaveBeenCalled()
+      ready()
+      await exporting
+      expect(output).toHaveBeenCalledOnce()
+      expect(requestAnimationFrameSpy).toHaveBeenCalledTimes(2)
+    } finally { unregister(); root.remove() }
+  })
+
+  it('does not prepare an offscreen board when the save dialog is cancelled', async () => {
+    const root = document.createElement('div')
+    root.dataset.notePdfExportRoot = 'true'
+    document.body.append(root)
+    const prepare = vi.fn(async () => {})
+    const unregister = registerNotePdfPreparation(root, prepare)
+    tauriRuntimeMock.isTauri.mockReturnValue(true)
+    try {
+      await printActiveNoteAsPdf({ canSaveNativePdf: async () => true, saveDialog: async () => null, source: 'breadcrumb' })
+      expect(prepare).not.toHaveBeenCalled()
+      expect(document.body).not.toHaveClass(NOTE_PDF_EXPORT_CLASS)
+    } finally { unregister(); root.remove() }
+  })
+
+  it('cleans print mode and reports a failed board preparation', async () => {
+    const root = document.createElement('div')
+    root.dataset.notePdfExportRoot = 'true'
+    document.body.append(root)
+    const unregister = registerNotePdfPreparation(root, async () => { throw new Error('board unavailable') })
+    const print = vi.fn()
+    try {
+      await expect(printActiveNoteAsPdf({ print, source: 'app_command' })).rejects.toThrow('board unavailable')
+      expect(document.body).not.toHaveClass(NOTE_PDF_EXPORT_CLASS)
+      expect(print).not.toHaveBeenCalled()
+      expect(trackNotePdfExportFailed).toHaveBeenCalledWith('app_command', 'export_error')
+    } finally { unregister(); root.remove() }
   })
 
   it('builds safe default PDF filenames from markdown filenames', () => {

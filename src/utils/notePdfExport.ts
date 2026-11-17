@@ -1,3 +1,4 @@
+import { prepareNotePdfExport } from './notePdfPreparation'
 import { trackNotePdfExportFailed, trackNotePdfExportStarted } from '../lib/productAnalytics'
 import { isTauri } from '../mock-tauri'
 
@@ -192,6 +193,8 @@ export async function printActiveNoteAsPdf(options: NotePdfExportOptions): Promi
   const cleanup = schedulePrintModeCleanup(documentObject, windowObject, cleanupDelayMs)
 
   try {
+    const root = documentObject.querySelector<HTMLElement>('[data-note-pdf-export-root="true"]')
+    if (root) await prepareNotePdfExport(root)
     await waitForPrintStyles(windowObject)
     await exportDocument.run()
     if (exportDocument.cleanupAfterRun) cleanup()

@@ -4,6 +4,7 @@ import { installTldrawTextMeasurementGuard } from './tldrawTextMeasurementGuard'
 
 interface BoardStoreOptions {
   boardId: string
+  onRestored?: () => void
   onSnapshotChange: (snapshot: string) => void
   snapshot: string
 }
@@ -27,7 +28,7 @@ function createBoardStore(boardId: string) {
   return createTLStore({ onMount: installTldrawTextMeasurementGuard })
 }
 
-export function useTldrawBoardStore({ boardId, onSnapshotChange, snapshot }: BoardStoreOptions) {
+export function useTldrawBoardStore({ boardId, onRestored, onSnapshotChange, snapshot }: BoardStoreOptions) {
   const store = useMemo(() => createBoardStore(boardId), [boardId])
   const savedSnapshotRef = useRef<string | null>(null)
   const savedBoardIdRef = useRef<string | null>(null)
@@ -46,6 +47,7 @@ export function useTldrawBoardStore({ boardId, onSnapshotChange, snapshot }: Boa
         loadSnapshot(store, parsed)
         savedBoardIdRef.current = boardId
         savedSnapshotRef.current = snapshot
+        onRestored?.()
         return
       } catch {
         // Fall through to an empty board when legacy or hand-edited JSON is invalid.
@@ -56,7 +58,8 @@ export function useTldrawBoardStore({ boardId, onSnapshotChange, snapshot }: Boa
     loadSnapshot(store, emptySnapshot)
     savedBoardIdRef.current = boardId
     savedSnapshotRef.current = serializeSnapshot(emptySnapshot)
-  }, [boardId, snapshot, store])
+    onRestored?.()
+  }, [boardId, onRestored, snapshot, store])
 
   useEffect(() => {
     let timeoutId: number | null = null

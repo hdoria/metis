@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { createFixtureVaultCopy, openFixtureVault, removeFixtureVaultCopy } from '../helpers/fixtureVault'
 import { executeCommand, openCommandPalette } from './helpers'
@@ -17,6 +19,13 @@ const TAURI_CONTEXT_MENU_TEST = 'embedded tldraw context menu opens from a nativ
 test.beforeEach(async ({ page }, testInfo) => {
   testInfo.setTimeout(90_000)
   tempVaultDir = createFixtureVaultCopy()
+  if (testInfo.title.includes('deferred whiteboards')) {
+    const notePath = path.join(tempVaultDir, 'note/whiteboard-embed.md')
+    const content = fs.readFileSync(notePath, 'utf8')
+      .replace('Text above the board.', Array.from({ length: 100 }, (_, index) => `Paragraph ${index + 1} above the saved board.`).join('\n\n'))
+      .replace('id="planning-map"', 'id="planning-map" height="420" width="640"')
+    fs.writeFileSync(notePath, content)
+  }
   if (testInfo.title === TAURI_CONTEXT_MENU_TEST) {
     await installTauriContextMenuHarness(page)
   }
@@ -129,13 +138,28 @@ test('tldraw whiteboard fences render as embedded canvases and remain Markdown-d
   await expect(page.locator('.bn-editor')).toContainText('Text above the board.')
   await expect(page.locator('.bn-editor')).toContainText('Text below the board.')
 
+  expect((await page.locator('.tldraw-whiteboard').boundingBox())!.height).toBe(520)
+  const canvas = await focusWhiteboardCanvas(page)
+  await page.getByTestId('tools.draw').click()
+  await canvas.hover({ position: { x: 180, y: 180 } })
+  await page.mouse.down()
+  await canvas.hover({ position: { x: 280, y: 240 } })
+  await page.mouse.up()
+  await expect(page.locator('.tl-shape')).toHaveCount(1)
   await page.waitForTimeout(500)
   await toggleRawMode(page, '.cm-content')
   const rawAfterRichMode = await getRawEditorContent(page)
 
-  expect(rawAfterRichMode).toContain('```tldraw id="planning-map" height="520"')
-  expect(rawAfterRichMode).toContain('{}')
+  // The current serializer omits default dimensions; assert the drawing and rendered size.
+  const payload = rawAfterRichMode.match(/```tldraw id="planning-map"[^\n]*\n([\s\S]*?)\n```/)?.[1]
+  expect(payload).toBeDefined()
+  const snapshot = JSON.parse(payload!) as { store: Record<string, { typeName: string; type?: string }> }
+  expect(Object.values(snapshot.store).filter((record) => record.typeName === 'shape'))
+    .toEqual([expect.objectContaining({ type: 'draw' })])
   expect(rawAfterRichMode).not.toContain('@@METIS_TLDRAW')
+  await toggleRawMode(page, '.bn-editor')
+  await expect(page.locator('.tl-shape')).toHaveCount(1)
+  expect((await page.locator('.tldraw-whiteboard').boundingBox())!.height).toBe(520)
 })
 
 test('embedded tldraw whiteboards follow Metis theme changes', async ({ page }) => {
@@ -341,4 +365,57 @@ test('embedded tldraw drawing remains usable while zoomed', async ({ page }) => 
 
   const shape = page.locator('.tl-shape').first()
   await expect(shape).toBeVisible({ timeout: 5_000 })
+})
+
+test('deferred whiteboards preserve never-visited Markdown and remain mounted after proximity @smoke', async ({ page }) => {
+  const runtimeRequests: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/src/components/TldrawWhiteboard.tsx')) runtimeRequests.push(request.url())
+  })
+  await openNote(page, 'Whiteboard Embed')
+  const placeholder = page.locator('.tldraw-whiteboard--loading')
+  await expect(placeholder).toHaveCount(1)
+  const box = await placeholder.boundingBox()
+  expect(box!.y).toBeGreaterThan(page.viewportSize()!.height + 600)
+  expect(box!.height).toBe(420)
+  await expect(page.locator('.tl-container')).toHaveCount(0)
+  expect(runtimeRequests).toHaveLength(0)
+
+  await toggleRawMode(page, '.cm-content')
+  const raw = await getRawEditorContent(page)
+  expect(raw).toContain('```tldraw id="planning-map" height="420" width="640"\n{}\n```')
+  expect(raw).not.toContain('@@METIS_TLDRAW')
+  expect(runtimeRequests).toHaveLength(0)
+
+  await toggleRawMode(page, '.bn-editor')
+  await page.locator('.tldraw-whiteboard').scrollIntoViewIfNeeded()
+  await expect(page.locator('.tldraw-whiteboard .tl-container')).toBeVisible({ timeout: 20_000 })
+  await page.locator('.bn-editor p').first().scrollIntoViewIfNeeded()
+  await expect(page.locator('.tldraw-whiteboard .tl-container')).toHaveCount(1)
+  expect(runtimeRequests).toHaveLength(1)
+})
+
+test('deferred whiteboards mount and restore before PDF output without visiting the board @smoke', async ({ page }) => {
+  await openNote(page, 'Whiteboard Embed')
+  await expect(page.locator('.tldraw-whiteboard--loading')).toHaveCount(1)
+  await expect(page.locator('.tl-container')).toHaveCount(0)
+  const printState = await page.evaluate(async () => {
+    const modulePath = '/src/utils/notePdfExport.ts'
+    const { printActiveNoteAsPdf } = await import(/* @vite-ignore */ modulePath)
+    let state = { canvasMounted: false, boardId: '', loading: true }
+    await printActiveNoteAsPdf({
+      source: 'breadcrumb',
+      print: () => {
+        state = {
+          canvasMounted: document.querySelector('.tldraw-whiteboard .tl-canvas') !== null,
+          boardId: document.querySelector<HTMLElement>('.tldraw-whiteboard')?.dataset.boardId ?? '',
+          loading: document.querySelector('.tldraw-whiteboard--loading') !== null,
+        }
+      },
+    })
+    window.dispatchEvent(new Event('afterprint'))
+    return state
+  })
+  expect(printState).toEqual({ canvasMounted: true, boardId: 'planning-map', loading: false })
+  await expect(page.locator('body')).not.toHaveClass(/metis-note-pdf-exporting/)
 })

@@ -41,6 +41,8 @@ interface TldrawWhiteboardProps {
   width: string
   onSnapshotChange: (snapshot: string) => void
   onSizeChange: (size: TldrawWhiteboardSize) => void
+  onReady?: () => void
+  onReadyError?: (error: Error) => void
 }
 
 interface TldrawWhiteboardSize {
@@ -440,10 +442,22 @@ function useWhiteboardRuntime({
   height,
   onSizeChange,
   onSnapshotChange,
+  onReady,
+  onReadyError,
   snapshot,
   width,
 }: TldrawWhiteboardProps) {
-  const store = useTldrawBoardStore({ boardId, onSnapshotChange, snapshot })
+  const readiness = useRef({ boardId, mounted: false, restored: false })
+  const onReadyRef = useRef(onReady)
+  const onReadyErrorRef = useRef(onReadyError)
+  useEffect(() => { onReadyRef.current = onReady }, [onReady])
+  useEffect(() => { onReadyErrorRef.current = onReadyError }, [onReadyError])
+  const handleRestored = useCallback(() => {
+    const mounted = readiness.current.boardId === boardId && readiness.current.mounted
+    readiness.current = { boardId, mounted, restored: true }
+    if (mounted) onReadyRef.current?.()
+  }, [boardId])
+  const store = useTldrawBoardStore({ boardId, onRestored: handleRestored, onSnapshotChange, snapshot })
   const boardRef = useRef<HTMLDivElement | null>(null)
   const persistedSize = useMemo(() => normalizeSize({ height, width }), [height, width])
   const [resizingSize, setResizingSize] = useState<PixelSize | null>(null)
@@ -465,14 +479,23 @@ function useWhiteboardRuntime({
     userPreferences,
   })
   const whiteboardUi = useWhiteboardUi({ locale, Dialogs: MetisTldrawDialogs })
-  const handleTldrawMount = useCallback((editor: Editor) =>
-    installWhiteboardRuntimeGuards(editor, {
+  const handleTldrawMount = useCallback((editor: Editor) => {
+    const cleanup = installWhiteboardRuntimeGuards(editor, {
       onIncompatiblePaste: () => {
         trackEvent('whiteboard_paste_rejected', { reason: 'incompatible_schema' })
         setPasteErrorBoardId(boardId)
       },
       onPlatformPermissionDenied: () => { setPermissionDeniedBoardId(boardId) },
-    }), [boardId])
+    })
+    const restored = readiness.current.boardId === boardId && readiness.current.restored
+    readiness.current = { boardId, mounted: true, restored }
+    if (restored) onReadyRef.current?.()
+    return () => {
+      readiness.current.mounted = false
+      cleanup()
+      onReadyErrorRef.current?.(new Error('Whiteboard editor unmounted before PDF preparation completed'))
+    }
+  }, [boardId])
 
   const startResize = (event: ReactPointerEvent<HTMLButtonElement>) => beginWhiteboardResize(event, {
     boardRef,
@@ -505,6 +528,20 @@ export function TldrawWhiteboard(props: TldrawWhiteboardProps) {
     toggleFullscreen, visibleSize,
   } = useWhiteboardRuntime(props)
 
+  const exportAwareComponents = useMemo(() => {
+    const Fallback = tldrawUiComponents.ErrorFallback
+    const onReadyError = props.onReadyError
+    return {
+      ...tldrawUiComponents,
+      ErrorFallback: function ExportAwareWhiteboardFallback() {
+        useEffect(() => {
+          onReadyError?.(new Error('Whiteboard editor could not initialize for PDF export'))
+        }, [])
+        return <Fallback />
+      },
+    }
+  }, [props.onReadyError, tldrawUiComponents])
+
   return (
     <div
       ref={boardRef}
@@ -516,7 +553,7 @@ export function TldrawWhiteboard(props: TldrawWhiteboardProps) {
       <Tldraw
         licenseKey={import.meta.env.VITE_TLDRAW_LICENSE_KEY?.trim() || undefined}
         assetUrls={tldrawAssetUrls}
-        components={tldrawUiComponents}
+        components={exportAwareComponents}
         key={`${props.boardId}:${attempt}`}
         overrides={whiteboardUiOverrides}
         onMount={handleTldrawMount}
