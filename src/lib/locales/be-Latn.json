@@ -1188,6 +1188,8 @@
   "filePreview.file": "Fajl",
   "filePreview.previewUnavailable": "Papiaredni prahliad niedastupny",
   "filePreview.previewUnavailableDescription": "Métis nie maje ŭbudavanaha prahliadu dla hetaha typu fajla.",
+  "filePreview.largeDocumentTitle": "Hety fajł zanadta vialiki, kab biaśpiečna adkryć",
+  "filePreview.largeDocumentDescription": "Kab Métis zastavalaś žvavaj, hety fajł nie pakazvajecca ŭ režymie prahladu ci Raw. Aryhinalny fajł nie źmienieny.",
   "filePreview.textFile": "Tekstavy fajl",
   "inspector.properties.valueKind": "Typ značennia",
   "inspector.properties.valueKind.text": "Tekst",

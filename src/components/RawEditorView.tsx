@@ -32,6 +32,8 @@ import {
   type RawEditorSetAutocomplete,
 } from './rawEditorAutocomplete'
 import { RawEditorAutocompleteDropdown } from './RawEditorAutocompleteDropdown'
+import { isLargeTextDocument } from '../utils/largeTextDocument'
+import { LargeDocumentFallback } from './LargeDocumentFallback'
 
 export interface RawEditorViewProps {
   content: string
@@ -510,6 +512,13 @@ function useRawEditorEffects(
 }
 
 export function RawEditorView(options: RawEditorViewProps) {
+  if (isLargeTextDocument(options.content)) {
+    return <LargeDocumentFallback locale={options.locale} />
+  }
+  return <ActiveRawEditorView {...options} />
+}
+
+function ActiveRawEditorView(options: RawEditorViewProps) {
   const state = useRawEditorState(options)
   useCodeMirrorReadOnly(state.viewRef, options.readOnly === true)
   const { handleRemoteImagePaste } = useRawEditorEffects(options, state)
