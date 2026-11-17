@@ -1,6 +1,8 @@
 # Codacy
 
-Quality analysis is active. Generated-output exclusions were published in `37cba2b` and Codacy confirmed the configuration, generated theme and 60 agent-documentation files ignored. Coverage reporting was published in `6f88db4`; the repository secret `CODACY_PROJECT_TOKEN` was configured on 2026-11-13. [CI executions](https://github.com/hdoria/metis/actions/workflows/ci.yml) record generation, upload and finalization results for each commit.
+The private `hdoria/metis` repository was recreated on 2026-11-15 at `4200046`. The previous history, including the original Codacy setup, is preserved in `hdoria/metis-archive`; its credentials and coverage history did not transfer to the new repository.
+
+The new repository was connected to Codacy on 2026-11-16. A repository-scoped `metis-ci` token was stored as the GitHub Actions secret `CODACY_PROJECT_TOKEN`; it expires on **2026-12-16** and must be replaced before then. No token value is stored in Git. [CI executions](https://github.com/hdoria/metis/actions/workflows/ci.yml) record generation, upload and finalization results for each commit. Require fresh upload and coverage evidence for this repository rather than using the archived project's results.
 
 ## Scope and acceptance
 
@@ -12,7 +14,7 @@ Implementation scope: `.codacy.yml`, the CI workflow, Vitest coverage configurat
 
 `.codacy.yml` excludes the same four generated outputs documented in [CodeScene setup](codescene.md). Their generators, tests, fixtures and application source remain included. Codacy reads this configuration from the default branch. It supersedes UI ignored-file settings; maintain exclusions in Git. See [configuration documentation](https://docs.codacy.com/repositories-configure/codacy-configuration-file/).
 
-The initial connected repository showed grade A, 30% complexity and 18% duplication. These are starting measurements. Do not hide maintained source to improve those numbers. The screenshot's empty coverage field means Codacy has not received a coverage report; it does not mean the repository has no tests.
+The previous repository initially showed grade A, 30% complexity and 18% duplication. These are historical measurements, not verified scores for the recreated repository. Do not hide maintained source to improve those numbers. An empty coverage field means Codacy has not received a coverage report; it does not mean the repository has no tests.
 
 ## Coverage generation
 
@@ -38,10 +40,10 @@ The CI uploads `coverage/frontend/lcov.info` and `coverage/server/lcov.info` usi
 
 It uploads only on trusted `main` push/manual runs. PRs generate and validate coverage without receiving the upload token; PR coverage comparisons are not configured. Missing/expired credentials or failed uploads must fail the main run.
 
-The workflow stores no GitHub artifacts/cache. Coverage data is sent to Codacy; the normal public-runner cost policy in [CI setup](ci.md) still applies. Enabling Codacy does not enable telemetry inside Métis.
+The workflow stores no GitHub artifacts/cache. Coverage data is sent to Codacy; the private-repository runner billing policy in [CI setup](ci.md) applies. Enabling Codacy does not enable telemetry inside Métis.
 
 ## Local verification
 
-Frontend: 6,401 tests passed, one skipped; line coverage 89.70%, branch coverage 77.34%. Server: 1,033 passed, two skipped; line coverage 95.82%, branch coverage 88.96%. Both pass their existing thresholds. Lint and frontend build passed. Three offline uploader failure tests passed; independent review also exercised report/final failure propagation. All LCOV paths resolve to tracked files: frontend 943, server 72, with 25 shared files combined by Codacy.
+Validation of source `4200046` on 2026-11-16: frontend 6,396 tests passed, one skipped; line coverage 89.66%, branch coverage 77.38%. Server: 1,055 passed, two skipped; line coverage 95.98%, branch coverage 89.10%. Both pass their existing thresholds. Lint, frontend build, 21 locale catalogs, 45 web configuration tests, four development-mock tests and 92 release/hook/uploader guard tests passed. Frontend coverage ran against an exported copy of this source; web configuration checks ran in the synchronized Git checkout because the Sentry build test requires Git metadata.
 
 For hosted verification, require successful upload/finalization in CI and coverage data for the same commit in Codacy. A successful local report or the existence of a repository secret alone does not prove that Codacy received coverage.
