@@ -434,6 +434,8 @@ export const AiPanelMessageHistory = memo(function AiPanelMessageHistory(options
 
   useEffect(() => {
     onScrollStateChangeRef.current = onScrollStateChange
+    const element = containerRef.current
+    if (element) onScrollStateChange?.(element.scrollTop > 1)
   }, [onScrollStateChange])
 
   const updateScrollState = useCallback(() => {

@@ -217,9 +217,31 @@ describe('AiPanelMessageHistory scrolling', () => {
 
     expect(history.scroller.scrollTop).toBe(676)
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
+    expect(latestCallback).toHaveBeenLastCalledWith(true)
+    expect(previousCallback).not.toHaveBeenCalled()
     history.scrollTo(10)
     expect(latestCallback).toHaveBeenLastCalledWith(true)
     expect(previousCallback).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { position: 0, scrolled: false, afterGrowth: 0 },
+    { position: 10, scrolled: true, afterGrowth: 10 },
+    { position: 676, scrolled: true, afterGrowth: 1_100 },
+  ])('notifies an attached subscriber at $position without changing follow state', ({ position, scrolled, afterGrowth }) => {
+    const history = renderHistory()
+    history.scrollTo(position)
+    history.grow()
+    const onScrollStateChange = vi.fn()
+
+    history.update({ onScrollStateChange })
+
+    expect(onScrollStateChange).toHaveBeenLastCalledWith(scrolled)
+    expect(history.scroller.scrollTop).toBe(position)
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
+
+    history.update({ messages: [{ ...initialMessages[0], response: 'Updated answer' }] })
+    expect(history.scroller.scrollTop).toBe(afterGrowth)
   })
 
   it('reports scrollTop greater than one, independently of proximity to the bottom', () => {
