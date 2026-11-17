@@ -17,7 +17,7 @@ jobs:
   quality:
     name: Lint, tests and build
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       VITEST_MAX_WORKERS: '2'
       VITEST_TEST_TIMEOUT_MS: '30000'
@@ -74,6 +74,8 @@ jobs:
         run: node --test scripts/macos-release.test.mjs scripts/macos-release-keychain.test.mjs
 
       - name: Build frontend
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm build
 
       - name: Upload coverage to Codacy

@@ -20,9 +20,11 @@ pnpm codescene:test
 pnpm build
 ```
 
-`pnpm test` includes frontend Vitest tests, macOS release and AppImage script tests, web configuration tests, server tests with their existing coverage thresholds, and development mock tests. CI enables frontend coverage and selects separate frontend/server output directories; [Codacy setup](codacy.md) documents the report scope and unchanged thresholds. Frontend workers are limited to two and test timeout is 30 seconds to accommodate shared runner capacity. The complete job times out after 30 minutes. After tests and build pass, trusted main runs upload both LCOV reports to Codacy.
+`pnpm test` includes frontend Vitest tests, macOS release and AppImage script tests, web configuration tests, server tests with their existing coverage thresholds, and development mock tests. CI enables frontend coverage and selects separate frontend/server output directories; [Codacy setup](codacy.md) documents the report scope and unchanged thresholds. Frontend workers are limited to two and test timeout is 30 seconds to accommodate shared runner capacity. The complete job times out after 45 minutes: the first full run on the private runner took almost 29 minutes before the build failed, without reaching the coverage upload. After tests and build pass, trusted main runs upload both LCOV reports to Codacy.
 
 The hook tests use a fake CLI and disposable Git repositories; they need no CodeScene login. The actual Code Health pre-push check remains local; see [CodeScene setup](codescene.md).
+
+Only the frontend build sets `NODE_OPTIONS=--max-old-space-size=4096`, matching the existing macOS release build. In [run 43991762341](https://github.com/hdoria/metis/actions/runs/43991762341), tests passed but Vite exhausted Node's default heap near 2 GiB and exited with code 134. The explicit 4 GiB limit leaves room for other processes on the private runner and does not increase the heap of concurrent test workers. See [Node's heap option](https://nodejs.org/api/cli.html#--max-old-space-sizesize-in-mib).
 
 ## Permissions and cost
 
