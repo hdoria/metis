@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { registerNotePdfPreparation } from "../utils/notePdfPreparation";
 import {
 	type TldrawBlockMutationEditor,
@@ -8,10 +8,7 @@ import {
 
 type WhiteboardComponent = typeof import("./TldrawWhiteboard").TldrawWhiteboard;
 
-function useDeferredWhiteboard() {
-	const elementRef = useRef<HTMLDivElement>(null);
-	const [active, setActive] = useState(() => typeof IntersectionObserver === "undefined");
-	const [Whiteboard, setWhiteboard] = useState<WhiteboardComponent | null>(null);
+function useWhiteboardPdfPreparation(elementRef: RefObject<HTMLDivElement | null>, activate: () => void) {
 	const ready = useRef(false);
 	const failure = useRef<Error | null>(null);
 	const waiters = useRef(new Set<{ resolve: () => void; reject: (error: Error) => void }>());
@@ -36,38 +33,57 @@ function useDeferredWhiteboard() {
 		const unregister = registerNotePdfPreparation(element, () => {
 			if (failure.current) return Promise.reject(failure.current);
 			if (ready.current) return Promise.resolve();
-			setActive(true);
+			activate();
 			return new Promise<void>((resolve, reject) => { waiters.current.add({ resolve, reject }); });
 		});
 		return () => {
 			unregister();
 			fail(new Error("Whiteboard unmounted before PDF preparation completed"));
 		};
-	}, [fail]);
+	}, [activate, elementRef, fail]);
 
+	return { onReady, onReadyError: fail };
+}
+
+function useWhiteboardProximity(elementRef: RefObject<HTMLDivElement | null>, active: boolean, activate: () => void) {
 	useEffect(() => {
-		if (active || typeof IntersectionObserver === "undefined" || !elementRef.current) return;
+		if (active) return;
+		if (typeof IntersectionObserver === "undefined") return;
+		const element = elementRef.current;
+		if (!element) return;
 		const observer = new IntersectionObserver((entries) => {
 			if (!entries.some((entry) => entry.isIntersecting)) return;
-			setActive(true);
+			activate();
 			observer.disconnect();
 		}, { rootMargin: "600px 0px" });
-		observer.observe(elementRef.current);
+		observer.observe(element);
 		return () => observer.disconnect();
-	}, [active]);
+	}, [active, activate, elementRef]);
+}
 
+function useWhiteboardModule(active: boolean, onLoadError: (error: Error) => void) {
+	const [Whiteboard, setWhiteboard] = useState<WhiteboardComponent | null>(null);
 	useEffect(() => {
 		if (!active) return;
 		let cancelled = false;
 		import("./TldrawWhiteboard").then((module) => {
 			if (!cancelled) setWhiteboard(() => module.TldrawWhiteboard);
 		}).catch(() => {
-			if (!cancelled) fail(new Error("Whiteboard could not load for PDF export"));
+			if (!cancelled) onLoadError(new Error("Whiteboard could not load for PDF export"));
 		});
 		return () => { cancelled = true; };
-	}, [active, fail]);
+	}, [active, onLoadError]);
+	return Whiteboard;
+}
 
-	return { elementRef, Whiteboard, onReady, onReadyError: fail };
+function useDeferredWhiteboard() {
+	const elementRef = useRef<HTMLDivElement>(null);
+	const [active, setActive] = useState(() => typeof IntersectionObserver === "undefined");
+	const activate = useCallback(() => { setActive(true); }, []);
+	const { onReady, onReadyError } = useWhiteboardPdfPreparation(elementRef, activate);
+	useWhiteboardProximity(elementRef, active, activate);
+	const Whiteboard = useWhiteboardModule(active, onReadyError);
+	return { elementRef, Whiteboard, onReady, onReadyError };
 }
 
 function placeholderSize(value: string, fallback: number, minimum: number): string {

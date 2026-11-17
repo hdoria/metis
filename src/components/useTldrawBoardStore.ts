@@ -28,6 +28,22 @@ function createBoardStore(boardId: string) {
   return createTLStore({ onMount: installTldrawTextMeasurementGuard })
 }
 
+function restoreBoardSnapshot(store: ReturnType<typeof createBoardStore>, snapshot: string): string {
+  const parsed = parseSnapshot(snapshot)
+  if (parsed) {
+    try {
+      loadSnapshot(store, parsed)
+      return snapshot
+    } catch {
+      // Fall through to an empty board when legacy or hand-edited JSON is invalid.
+    }
+  }
+
+  const emptySnapshot = createTLStore().getStoreSnapshot()
+  loadSnapshot(store, emptySnapshot)
+  return serializeSnapshot(emptySnapshot)
+}
+
 export function useTldrawBoardStore({ boardId, onRestored, onSnapshotChange, snapshot }: BoardStoreOptions) {
   const store = useMemo(() => createBoardStore(boardId), [boardId])
   const savedSnapshotRef = useRef<string | null>(null)
@@ -41,23 +57,9 @@ export function useTldrawBoardStore({ boardId, onRestored, onSnapshotChange, sna
   useEffect(() => {
     if (boardId === savedBoardIdRef.current && snapshot === savedSnapshotRef.current) return
 
-    const parsed = parseSnapshot(snapshot)
-    if (parsed) {
-      try {
-        loadSnapshot(store, parsed)
-        savedBoardIdRef.current = boardId
-        savedSnapshotRef.current = snapshot
-        onRestored?.()
-        return
-      } catch {
-        // Fall through to an empty board when legacy or hand-edited JSON is invalid.
-      }
-    }
-
-    const emptySnapshot = createTLStore().getStoreSnapshot()
-    loadSnapshot(store, emptySnapshot)
+    const restoredSnapshot = restoreBoardSnapshot(store, snapshot)
     savedBoardIdRef.current = boardId
-    savedSnapshotRef.current = serializeSnapshot(emptySnapshot)
+    savedSnapshotRef.current = restoredSnapshot
     onRestored?.()
   }, [boardId, onRestored, snapshot, store])
 
