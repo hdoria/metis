@@ -149,7 +149,7 @@ function isFixedFinding(finding) {
   if (!nonemptyReportText(finding.category)) return false
   if (!validFixedPenalty(finding)) return false
   const details = finding['change-details']
-  return nonemptyReportArray(details) && details.every(detail => isFixedDetail(detail, finding.threshold))
+  return nonemptyReportArray(details) && details.every(detail => isFixedDetail(detail, finding))
 }
 
 function validFixedPenalty(finding) {
@@ -158,19 +158,27 @@ function validFixedPenalty(finding) {
   return Number.isFinite(before) && before > 0 && (after === undefined || after === 0)
 }
 
-function isFixedDetail(detail, threshold) {
+function isFixedDetail(detail, finding) {
   if (!isFixedChange(detail)) return false
   if (!nonemptyReportText(detail.description) || Object.hasOwn(detail, 'change-details')) return false
-  return validFixedMeasurements(detail, threshold)
+  return validFixedMeasurements(detail, finding)
 }
 
-function validFixedMeasurements(detail, threshold) {
+function validFixedMeasurements(detail, { category, threshold }) {
   const before = detail['value-before']
   const measurements = [before, detail.value, threshold].filter(value => value !== undefined)
   if (!measurements.every(nonnegativeNumber)) return false
+  if (['Primitive Obsession', 'String Heavy Function Arguments'].includes(category)) {
+    return validFixedRatio(before, detail.value, threshold)
+  }
+  if (before < threshold) return false
   if (detail.value === undefined) return true
   if (!(before > detail.value)) return false
-  return threshold === undefined || (before >= threshold && detail.value <= threshold)
+  return threshold === undefined || detail.value <= threshold
+}
+
+function validFixedRatio(before, after, threshold) {
+  return [before, after, threshold].every(value => value <= 1) && before > threshold && after <= threshold
 }
 
 function nonnegativeNumber(value) {

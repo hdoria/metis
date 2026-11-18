@@ -241,6 +241,38 @@ test('rejects contradictory measurements in the fixed file of a mixed report', (
   assert.throws(() => validateReport(JSON.stringify(mixed)))
 })
 
+test('rejects contradictory or incomplete fixed ratios in the recorded mixed report', () => {
+  for (const change of [
+    (detail) => { detail['value-before'] = 0.1; delete detail.value },
+    (detail) => { delete detail.value },
+    (detail) => { delete detail['value-before'] },
+    (_, finding) => { delete finding.threshold },
+    (detail) => { detail['value-before'] = 1.1 },
+    (detail, finding) => { detail['value-before'] = finding.threshold },
+  ]) {
+    for (const findingIndex of [0, 1]) {
+      const mixed = mixedReport()
+      const finding = mixed.results[1].findings[findingIndex]
+      change(finding['change-details'][0], finding)
+      const paths = mixed.results.map(file => file.name)
+      assert.throws(() => validateReport(JSON.stringify(mixed), paths))
+    }
+  }
+})
+
+test('checks supplied prior counts even when a fixed detail omits its final count', () => {
+  const fixed = fixedReport()
+  const finding = fixed.results[0].findings[0]
+  finding.category = 'Complex Method'
+  finding.threshold = 9
+  const detail = finding['change-details'][0]
+  delete detail.value
+  detail['value-before'] = 8
+  assert.throws(() => validateReport(JSON.stringify(fixed)))
+  detail['value-before'] = 9
+  assert.deepEqual(validateReport(JSON.stringify(fixed)), { checked: 1, total: 1 })
+})
+
 test('requires consistent status, scores, file scope and fixed classifications at both levels', () => {
   const changed = { description: 'Existing condition grew more complex', 'change-type': 'degraded' }
   const valid = fixedFile()
