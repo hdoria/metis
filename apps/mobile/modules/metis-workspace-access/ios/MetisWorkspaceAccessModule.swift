@@ -76,6 +76,8 @@ public class MetisWorkspaceAccessModule: Module {
 
     Function("createWorkspaceOperationId") { () -> String in UUID().uuidString }
 
+    AsyncFunction("deleteWorkspaceView", self.deleteView)
+
     AsyncFunction("changeWorkspaceEntry") { (uri: String, path: String, toPath: String?, directory: Bool, identifier: String) throws in
       try managedWorkspaceText(uri).changeEntry(.init(path: path, toPath: toPath, directory: directory, identifier: identifier))
     }
@@ -149,6 +151,19 @@ public class MetisWorkspaceAccessModule: Module {
     }
 
     return try copyWorkspace(from: source)
+  }
+
+  private func deleteView(_ uri: String, path: String, expectedSource: String, identifier: String) throws -> Bool {
+    let digest = textRecoveryDigest(Data(expectedSource.utf8))
+    let change = WorkspaceEntryChange(
+      path: path, toPath: nil, directory: false, identifier: identifier, expectedSourceDigest: digest
+    )
+    do {
+      try managedWorkspaceText(uri).changeEntry(change)
+      return true
+    } catch WorkspaceTextRecoveryError.sourceChanged {
+      return false
+    }
   }
 
   private func saveTexts(_ uri: String, changes: [[String: String]], identifier: String) throws -> Bool {

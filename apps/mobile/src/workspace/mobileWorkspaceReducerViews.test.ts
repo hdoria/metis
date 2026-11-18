@@ -121,6 +121,7 @@ describe('applyMobileWorkspaceEdit', () => {
     expect(result.writes).toEqual([{
       kind: 'deleteView',
       path: 'views/active-procedures.yml',
+      expectedSource: expect.stringContaining('name: "Active Procedures"'),
     }])
     expect(result.snapshot.views).toEqual([])
     expect(result.snapshot.sidebarSections.find((section) => section.id === 'views')).toMatchObject({

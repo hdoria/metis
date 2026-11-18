@@ -1,17 +1,18 @@
 import { withWorkspaceOperation } from './workspaceOperationQueue'
 import { recoverNativeWorkspaceText } from '../workspaceTextRecovery'
-import { WorkspaceViewSourceChanged } from '../workspaceTextBatch'
+import { WorkspaceViewWriteRefused } from '../workspaceTextBatch'
 
 type WorkspaceWrite = () => void | Promise<void>
-const unsaved = new Map<string, WorkspaceWrite[]>()
+const unsaved = new Map<string, WorkspaceWrite[][]>()
 
 /** Retains retryable writes in order; a changed View must be read again before editing. */
 export function persistWorkspaceOperations(root: string, operations: WorkspaceWrite[]) {
   return withWorkspaceOperation(root, async () => {
     const pending = unsaved.get(root) ?? []
-    pending.push(...operations)
+    const batch = [...operations]
+    pending.push(batch)
     unsaved.set(root, pending)
-    await flushWorkspaceWrites(root)
+    await flushWorkspaceWrites(root, batch)
   })
 }
 
@@ -23,19 +24,23 @@ export function withSavedWorkspace<T>(root: string, operation: (recovered: boole
   })
 }
 
-async function flushWorkspaceWrites(root: string) {
+async function flushWorkspaceWrites(root: string, current?: WorkspaceWrite[]) {
   const pending = unsaved.get(root)
   while (pending?.length) {
+    const batch = pending[0]
     try {
-      await pending[0]()
-      pending.shift()
-    } catch (error) {
-      if (error instanceof WorkspaceViewSourceChanged) {
-        pending.shift()
-        if (!pending.length) unsaved.delete(root)
+      while (batch.length) {
+        await batch[0]()
+        batch.shift()
       }
-      throw error
+    } catch (error) {
+      if (!(error instanceof WorkspaceViewWriteRefused)) throw error
+      pending.shift()
+      if (!pending.length) unsaved.delete(root)
+      if (batch === current || !current) throw error
+      continue
     }
+    pending.shift()
   }
   unsaved.delete(root)
 }

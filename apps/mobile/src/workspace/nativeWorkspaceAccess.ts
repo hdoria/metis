@@ -13,6 +13,7 @@ export type NativeWorkspaceAccessModule = {
     exists: boolean; isDirectory?: boolean; size?: number; modificationTime?: number; creationTime?: number
   }
   createWorkspaceOperationId?: () => string
+  deleteWorkspaceView?: (root: string, path: string, expectedSource: string, identifier: string) => Promise<boolean>
   changeWorkspaceEntry?: (root: string, path: string, toPath: string | null, directory: boolean, identifier: string) => Promise<void>
   saveWorkspaceText?: (root: string, path: string, content: string, identifier: string) => Promise<void>
   supportsGuardedWorkspaceText?: () => boolean

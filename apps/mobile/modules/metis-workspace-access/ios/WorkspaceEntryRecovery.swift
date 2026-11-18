@@ -5,6 +5,7 @@ struct WorkspaceEntryChange: Codable, Equatable {
   let toPath: String?
   let directory: Bool
   var identifier: String = UUID().uuidString
+  var expectedSourceDigest: String? = nil
 }
 
 enum WorkspaceEntryStage { case prepared, published, relocated, committed }
@@ -31,7 +32,14 @@ struct WorkspaceEntryRecovery {
     if try completed(change) { return }
     let source = try workspaceFileURL(root: root, path: change.path)
     let destination = try destinationFor(change)
-    guard let before = try workspaceEntryFingerprint(source) else {
+    let current = try workspaceEntryFingerprint(source)
+    if let expected = change.expectedSourceDigest {
+      guard !change.directory, change.toPath == nil else { throw WorkspaceFileError.invalidPath }
+      guard current == WorkspaceEntryFingerprint(directory: false, digest: expected) else {
+        throw WorkspaceTextRecoveryError.sourceChanged
+      }
+    }
+    guard let before = current else {
       if change.toPath != nil { throw CocoaError(.fileReadNoSuchFile) }
       return
     }

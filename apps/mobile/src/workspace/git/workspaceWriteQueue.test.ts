@@ -1,3 +1,4 @@
+import { WorkspaceViewSourceChanged } from '../workspaceTextBatch'
 import { expect, it, vi } from 'vitest'
 import { persistWorkspaceOperations, withSavedWorkspace } from './workspaceWriteQueue'
 
@@ -59,4 +60,21 @@ it('queues writes arriving during a Git operation until that operation finishes'
   await sync
   await write
   expect(events).toEqual(['sync-start', 'sync-end', 'write'])
+})
+
+
+it('drops the rest of an expired View batch when its retry conflicts, then saves an unrelated note', async () => {
+  const root = 'retry-expired-view-batch'
+  let conflicts = false
+  let unrelatedSaved = false
+  const dependent = vi.fn()
+  await expect(persistWorkspaceOperations(root, [() => {
+    if (conflicts) throw new WorkspaceViewSourceChanged()
+    throw new Error('provider temporarily offline')
+  }, dependent])).rejects.toThrow('provider temporarily offline')
+
+  conflicts = true
+  await persistWorkspaceOperations(root, [() => { unrelatedSaved = true }])
+  expect(dependent).not.toHaveBeenCalled()
+  expect(unrelatedSaved).toBe(true)
 })

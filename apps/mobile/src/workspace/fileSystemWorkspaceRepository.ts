@@ -37,6 +37,7 @@ export type WorkspaceFileSystem = {
 	createDirectory: (rootUri: string, relativePath: string) => WorkspaceMutation;
 	deleteDirectory: (rootUri: string, relativePath: string) => WorkspaceMutation;
 	deleteTextFile: (rootUri: string, relativePath: string) => WorkspaceMutation;
+	deleteGuardedView?: (rootUri: string, relativePath: string, expectedSource: string) => WorkspaceMutation;
 	moveDirectory: (
 		rootUri: string,
 		fromRelativePath: string,
@@ -201,11 +202,8 @@ function workspaceViewWriteOperation(
 			return;
 		}
 
-		const requireExpectedSource = ({ path, expectedSource }: WorkspaceTextChange) => {
-			if (fileSystem.readTextFile(root, path) !== expectedSource) {
-				throw new WorkspaceViewSourceChanged();
-			}
-		};
+		const requireExpectedSource = ({ path, expectedSource }: WorkspaceTextChange) =>
+			requireExpectedViewSource(fileSystem, root, path, expectedSource);
 		for (const change of pending) requireExpectedSource(change);
 		while (pending.length) {
 			const change = pending[0];
@@ -236,9 +234,13 @@ function persistWorkspaceWrite(
 
 	const relativePath = requireWorkspaceWritePath(write.path);
 
-	if (isDeleteTextWrite(write)) {
+	if (write.kind === "deleteView") {
+		const deleteGuardedView = fileSystem.deleteGuardedView;
+		if (deleteGuardedView) return deleteGuardedView(rootUri, relativePath, write.expectedSource);
+		requireExpectedViewSource(fileSystem, rootUri, relativePath, write.expectedSource);
 		return fileSystem.deleteTextFile(rootUri, relativePath);
 	}
+	if (write.kind === "deleteNote") return fileSystem.deleteTextFile(rootUri, relativePath);
 
 	if (write.kind === "createFolder") {
 		return fileSystem.createDirectory(rootUri, relativePath);
@@ -295,13 +297,15 @@ function persistMoveOrTextWrite(
 	return fileSystem.writeTextFile(rootUri, relativePath, write.content);
 }
 
-function isDeleteTextWrite(
-	write: Exclude<MobileWorkspaceWrite, ViewWrite>,
-): write is Extract<
-	MobileWorkspaceWrite,
-	{ kind: "deleteNote" | "deleteView" }
-> {
-	return write.kind === "deleteNote" || write.kind === "deleteView";
+function requireExpectedViewSource(
+	fileSystem: WorkspaceFileSystem,
+	root: string,
+	path: string,
+	expectedSource: string | null | undefined,
+) {
+	if (fileSystem.readTextFile(root, path) !== expectedSource) {
+		throw new WorkspaceViewSourceChanged();
+	}
 }
 
 function workspaceRootUri(request?: ReadOnlyWorkspaceRequest): string | null {

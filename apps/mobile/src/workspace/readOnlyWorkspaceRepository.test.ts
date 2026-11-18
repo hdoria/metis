@@ -122,6 +122,7 @@ describe('fixtureReadOnlyWorkspaceRepository', () => {
     }, {
       kind: 'deleteView',
       path: 'views/old.yml',
+      expectedSource: 'name: Old\n',
     }], { source: 'host' })
 
     expect(noteContents).toEqual({
@@ -135,7 +136,7 @@ describe('fixtureReadOnlyWorkspaceRepository', () => {
       { kind: 'renameFolder', path: 'Notes', toPath: 'Research' },
       { kind: 'deleteFolder', path: 'Research/Drafts' },
       { kind: 'deleteNote', path: 'Research/Old.md' },
-      { kind: 'deleteView', path: 'views/old.yml' },
+      { kind: 'deleteView', path: 'views/old.yml', expectedSource: 'name: Old\n' },
     ])
 
     Reflect.deleteProperty(globalThis, HOST_WORKSPACE_NOTE_CONTENTS_GLOBAL_KEY)

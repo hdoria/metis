@@ -12,13 +12,14 @@ import {
 	parseMobileVaultConfig,
 	serializeMobileVaultConfig,
 } from "./mobileVaultConfig";
-import { changeNativeWorkspaceEntry } from "./workspaceEntryRecovery";
+import { changeNativeWorkspaceEntry, nativeWorkspaceViewDeleter } from "./workspaceEntryRecovery";
 import {
 	nativeWorkspaceTextBatchWriter,
 	recoverNativeWorkspaceText,
 	writeNativeWorkspaceText,
 } from "./workspaceTextRecovery";
 import { isMobileSavedViewPath } from "./mobileSavedViews";
+import { WorkspaceViewSourceChanged } from "./workspaceTextBatch";
 import { requireWorkspaceWritePath } from "./workspaceWriteValidation";
 
 type ExpoFileSystemModule = {
@@ -40,6 +41,9 @@ export const expoWorkspaceFileSystem: WorkspaceFileSystem = {
 	},
 	get writeGuardedTextBatch() {
 		return nativeWorkspaceTextBatchWriter();
+	},
+	get deleteGuardedView() {
+		return nativeWorkspaceViewDeleter();
 	},
 	recoverPendingWrites: (rootUri) => {
 		assertGitCheckoutComplete(expoFileSystem(), rootUri);
@@ -74,10 +78,7 @@ export const expoWorkspaceFileSystem: WorkspaceFileSystem = {
 		if (!normalizedPath) return null;
 
 		const file = workspaceFile(expoFileSystem(), rootUri, normalizedPath);
-		if (!file.exists) return null;
-		return isMobileSavedViewPath(normalizedPath)
-			? decodeWorkspaceText(file.bytesSync(), normalizedPath)
-			: file.textSync();
+		return readWorkspaceTextFile(file, normalizedPath);
 	},
 	readTextFileAsync: (rootUri, relativePath) =>
 		readWorkspaceTextFileAsync(expoFileSystem(), rootUri, relativePath),
@@ -131,6 +132,21 @@ export const expoWorkspaceFileSystem: WorkspaceFileSystem = {
 function expoFileSystem(): ExpoFileSystemModule {
 	expoFileSystemModule ??= require("expo-file-system");
 	return expoFileSystemModule;
+}
+
+export function readWorkspaceTextFile(
+	file: Pick<File, "exists" | "bytesSync" | "textSync">,
+	path: string,
+): string | null {
+	if (!file.exists) return null;
+	if (!isMobileSavedViewPath(path)) return file.textSync();
+	const bytes = file.bytesSync();
+	try {
+		return decodeWorkspaceText(bytes, path);
+	} catch (error) {
+		if (!(error instanceof TypeError)) throw error;
+		throw new WorkspaceViewSourceChanged();
+	}
 }
 
 export async function readWorkspaceTextFileAsync(

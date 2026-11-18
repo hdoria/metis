@@ -1,5 +1,5 @@
 import { isAlias, isMap, isNode, isScalar, isSeq, parseDocument, visit, type Alias, type Document, type Node, type YAMLMap } from 'yaml'
-import { getGroupMode, type FilterGroupEdit } from '../../../../src/utils/viewFilterDraft'
+import type { FilterGroupEdit } from '../../../../src/utils/viewFilterDraft'
 import type { MobileViewDefinition, MobileViewFilterGroup, MobileViewFilterNode, MobileViewFilterOp } from './mobileWorkspaceModel'
 
 const filterOps = new Set<string>([
@@ -35,11 +35,17 @@ function viewDefinition(value: unknown, fallbackName: string): MobileViewDefinit
     order: finiteNumber(value.order),
     listPropertiesDisplay: textList(value.listPropertiesDisplay),
     filters,
-    ...(Object.hasOwn(value, 'presentation') ? { presentation: value.presentation } : {}),
+    ...(Object.hasOwn(value, 'presentation') ? { presentation: acyclicYamlValue(value.presentation) } : {}),
   }
 }
 
-export class MobileViewSharedAliasError extends Error {
+export class MobileViewYamlEditError extends Error {
+  constructor(message = 'invalidMobileViewYaml') {
+    super(message)
+  }
+}
+
+export class MobileViewSharedAliasError extends MobileViewYamlEditError {
   constructor() {
     super('mobileViewSharedAlias')
   }
@@ -70,7 +76,7 @@ export function editMobileViewYaml(
   const document = parseDocument(source, { ...documentOptions, intAsBigInt: true })
   const map: unknown = document.contents
   if (source.length > maxSourceLength || !isMap(map) || document.errors.length || document.warnings.length) {
-    throw new Error('invalidMobileViewYaml')
+    throw new MobileViewYamlEditError()
   }
   const edit: ViewYamlEdit = {
     document,
@@ -83,13 +89,17 @@ export function editMobileViewYaml(
     setYamlValue(document, map, 'filters', next.filters)
   } else if (filterPatch) {
     const filters = editableYamlNode(edit, map.get('filters', true))
-    if (!isMap(filters)) throw new Error('invalidMobileViewYaml')
-    editFilterGroup(edit, filters, getGroupMode(previous.filters), filterPatch)
+    if (!isMap(filters)) throw new MobileViewYamlEditError()
+    editFilterGroup(edit, filters, filterPatch)
     map.set('filters', filters)
   }
   if (edit.originalAliases.size) requireStableAliases(edit)
   const bom = source.startsWith('\uFEFF') ? '\uFEFF' : ''
-  return bom + document.toString({ lineWidth: 0 })
+  try {
+    return bom + document.toString({ lineWidth: 0 })
+  } catch {
+    throw new MobileViewYamlEditError()
+  }
 }
 
 // YAML aliases bind to the nearest preceding anchor, even when a name is reused.
@@ -130,11 +140,10 @@ function sameYamlValue(previous: unknown, next: unknown): boolean {
 
 function editableYamlNode(edit: ViewYamlEdit, node: unknown): unknown {
   if (!isAlias(node)) return node
-  const copiedAlias = edit.copiedFrom.get(node)
-  const source = edit.originalAliases.get(isAlias(copiedAlias) ? copiedAlias : node)
+  const source = originalAliasTarget(edit, node)
   if (source && edit.changed.has(source)) throw new MobileViewSharedAliasError()
   const copy = source?.clone()
-  if (!source || !isNode(copy) || isAlias(copy)) throw new Error('invalidMobileViewYaml')
+  if (!source || !isNode(copy) || isAlias(copy)) throw new MobileViewYamlEditError()
   delete copy.anchor
 
   // A detached occurrence keeps the meaning of aliases inside the copied subtree.
@@ -150,18 +159,35 @@ function editableYamlNode(edit: ViewYamlEdit, node: unknown): unknown {
   return copy
 }
 
-function editFilterGroup(edit: ViewYamlEdit, node: YAMLMap, mode: 'all' | 'any', patch: FilterGroupEdit) {
+function originalAliasTarget(edit: ViewYamlEdit, alias: Alias) {
+  const copiedAlias = edit.copiedFrom.get(alias)
+  return edit.originalAliases.get(isAlias(copiedAlias) ? copiedAlias : alias)
+}
+
+function isModeKey(edit: ViewYamlEdit, key: unknown) {
+  const node = isAlias(key) ? originalAliasTarget(edit, key) : key
+  return isScalar(node) && (node.value === 'all' || node.value === 'any')
+}
+
+function editFilterGroup(edit: ViewYamlEdit, node: YAMLMap, patch: FilterGroupEdit) {
   edit.changed.add(node)
-  const pair = node.items.find(({ key }) => isScalar(key) && key.value === mode)
-  if (!pair || !isScalar(pair.key)) throw new Error('invalidMobileViewYaml')
+  const pair = node.items.find(({ key }) => isModeKey(edit, key))
+  if (!pair) throw new MobileViewYamlEditError()
   if (patch.mode) {
-    edit.changed.add(pair.key)
-    pair.key.value = patch.mode
+    if (isScalar(pair.key)) {
+      edit.changed.add(pair.key)
+      pair.key.value = patch.mode
+    } else {
+      pair.key = edit.document.createNode(patch.mode)
+    }
   }
   if (!patch.children) return
 
-  const sequence = editableYamlNode(edit, pair.value) ?? edit.document.createNode([])
-  if (!isSeq(sequence)) throw new Error('invalidMobileViewYaml')
+  const current = editableYamlNode(edit, pair.value)
+  const sequence = current == null || (isScalar(current) && current.value === null)
+    ? edit.document.createNode([])
+    : current
+  if (!isSeq(sequence)) throw new MobileViewYamlEditError()
   edit.changed.add(sequence)
   sequence.items = patch.children.map((child) => {
     if (child.kind === 'new') return edit.document.createNode(child.node)
@@ -170,9 +196,9 @@ function editFilterGroup(edit: ViewYamlEdit, node: YAMLMap, mode: 'all' | 'any',
     if (!child.edit) return original
 
     const edited = editableYamlNode(edit, original)
-    if (!isMap(edited)) throw new Error('invalidMobileViewYaml')
+    if (!isMap(edited)) throw new MobileViewYamlEditError()
     if (child.edit.kind === 'group') {
-      editFilterGroup(edit, edited, edited.has('all') ? 'all' : 'any', child.edit.patch)
+      editFilterGroup(edit, edited, child.edit.patch)
     } else {
       edit.changed.add(edited)
       for (const [key, value] of Object.entries(child.edit.patch)) {
@@ -214,7 +240,18 @@ function filterNode(value: unknown, depth: number): MobileViewFilterNode | null 
   if (Object.hasOwn(value, 'all') || Object.hasOwn(value, 'any')) return filterGroup(value, depth)
   const field = optionalText(value.field)
   if (!field || !isFilterOp(value.op)) return null
-  return { field, op: value.op, value: value.value, regex: value.regex === true }
+  return { field, op: value.op, value: acyclicYamlValue(value.value), regex: value.regex === true }
+}
+
+function acyclicYamlValue(value: unknown, ancestors = new Set<object>()): unknown {
+  if (!value || typeof value !== 'object') return value
+  if (ancestors.has(value)) return null
+  ancestors.add(value)
+  const result = Array.isArray(value)
+    ? value.map((child) => acyclicYamlValue(child, ancestors))
+    : Object.fromEntries(Object.entries(value).map(([key, child]) => [key, acyclicYamlValue(child, ancestors)]))
+  ancestors.delete(value)
+  return result
 }
 
 function isFilterOp(value: unknown): value is MobileViewFilterOp {

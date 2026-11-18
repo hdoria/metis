@@ -1,3 +1,4 @@
+import { readWorkspaceTextFile } from './expoWorkspaceFileSystem'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -104,6 +105,36 @@ describe('createFileSystemWorkspaceRepository', () => {
       vault.write('views/projects.yml', newer)
       await expect(repository.persistWrites(restore.writes, request)).rejects.toThrow()
       expect(vault.read('views/projects.yml')).toBe(newer)
+    } finally {
+      vault.close()
+    }
+  })
+
+  it('drops a View guard mismatch on invalid UTF-8 and leaves unrelated note writes available', async () => {
+    const vault = disposableViewVault()
+    try {
+      const fileSystem = {
+        ...vault.fileSystem,
+        readTextFile: (_root: string, path: string) => readWorkspaceTextFile({
+          exists: true,
+          bytesSync: () => readFileSync(join(vault.root, path)),
+          textSync: () => vault.read(path) ?? '',
+        }, path),
+      }
+      const repository = createFileSystemWorkspaceRepository(fileSystem)
+      const request = { source: 'native' as const, vaultRootUri: vault.root }
+      const before = repository.readSnapshot(request)
+      const view = requiredView(before.views?.find((candidate) => candidate.id === 'view-projects') ?? null)
+      const edit = applyMobileWorkspaceEditWithWrites(before, {
+        type: 'updateView', viewId: view.id, definition: { ...view.definition, name: 'Mobile edit' },
+      })
+      const external = Buffer.from([0xff, 0xfe, 0xff])
+      writeFileSync(join(vault.root, 'views/projects.yml'), external)
+      await expect(repository.persistWrites(edit.writes, request)).rejects.toThrow('workspaceViewSourceChanged')
+      await expect(repository.persistWrites([{ kind: 'saveNote', path: 'Unrelated.md', content: '# Saved' }], request))
+        .resolves.toBeUndefined()
+      expect(readFileSync(join(vault.root, 'views/projects.yml'))).toEqual(external)
+      expect(vault.read('Unrelated.md')).toBe('# Saved')
     } finally {
       vault.close()
     }
@@ -395,6 +426,7 @@ type: Project
     }, {
       kind: 'deleteView',
       path: 'views/mobile-view.yml',
+      expectedSource: 'name: Mobile View\nfilters:\n  all: []\n',
     }], { source: 'native', vaultRootUri: 'file:///vault' })
 
     expect(fileSystem.files()).toEqual({})

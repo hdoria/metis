@@ -50,7 +50,7 @@ export type MobileWorkspaceEdit =
   | { mode: MobileNoteWidth; type: 'setDefaultNoteWidth' }
   | { definition: MobileViewDefinition; type: 'createView' }
   | { definition: MobileViewDefinition; viewId: string; type: 'updateView'; base?: MobileSavedView; filterPatch?: FilterGroupEdit }
-  | { viewId: string; type: 'deleteView' }
+  | { viewId: string; type: 'deleteView'; expectedSource?: string }
   | { view: MobileSavedView; viewIndex?: number; type: 'restoreView'; expectedSource?: string | null }
   | { direction: MobileViewMoveDirection; viewId: string; type: 'moveView' }
   | { allNotesFileVisibility?: MobileAllNotesFileVisibility; listPropertiesDisplay: string[]; target: 'allNotes' | 'inbox'; type: 'updatePrimaryNoteListProperties' }
@@ -95,7 +95,7 @@ export type MobileWorkspaceWrite =
   | { content: MarkdownContent; kind: 'saveNote'; path: string }
   | { content: MarkdownContent; expectedSource: string | null; kind: 'saveView'; path: string }
   | { config: MobileWorkspaceSnapshot['vaultConfig']; kind: 'saveVaultConfig' }
-  | { kind: 'deleteView'; path: string }
+  | { kind: 'deleteView'; path: string; expectedSource: string }
 
 export type MobileWorkspaceEditResult = {
   snapshot: MobileWorkspaceSnapshot

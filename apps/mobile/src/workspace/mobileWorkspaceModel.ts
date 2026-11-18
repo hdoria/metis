@@ -121,6 +121,7 @@ export type MobileSidebarFolder = {
 export type MobileSyncStatus = {
   kind: 'conflict' | 'noVault' | 'pullRequired' | 'readOnly' | 'synced' | 'writeFailed'
   minutesAgo?: number
+  unresolvedViewWrite?: true
 }
 
 export type MobileEditorInline = {

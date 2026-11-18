@@ -44,6 +44,20 @@ it('reuses a persisted snapshot for an independently rebuilt fresh index without
   expect(restored.notes.find(note => note.id === 'essay-0.md')?.rawContent).toContain('custom: keep')
 })
 
+it('caches an acyclic projection while keeping recursive presentation in the View source', async () => {
+  const input = options()
+  const content = 'name: Essays\npresentation: &p { type: kanban, future: *p }\n'
+  input.files[2] = file('views/essays.yml', content)
+  const disk = storage()
+  await buildCooperativeWorkspaceSnapshot(input, undefined, { storage: disk })
+  const hit = vi.fn()
+  const restored = await buildCooperativeWorkspaceSnapshot(input, undefined, { storage: disk, onCache: hit })
+
+  expect(hit).toHaveBeenCalledWith(true)
+  expect(restored.views?.[0]?.definition.presentation).toMatchObject({ type: 'kanban' })
+  expect(restored.views?.[0]?.sourceYaml).toBe(content)
+})
+
 it('invalidates a rapid equal-length same-timestamp content edit', async () => {
   const disk = storage(), input = options()
   await buildCooperativeWorkspaceSnapshot(input, undefined, { storage: disk })

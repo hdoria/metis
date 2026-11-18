@@ -1,3 +1,5 @@
+import { parseMobileSavedViewFile } from '../workspace/mobileSavedViews'
+import { requiredView } from '../workspace/mobileSavedViewsTestFixtures'
 import { describe, expect, it } from 'vitest'
 import { workspaceScenarioForId } from '../fixtures/workspaceFixtures'
 import { applyMobileWorkspaceEdit, type MobileWorkspaceEdit } from '../workspace/mobileWorkspaceEditing'
@@ -62,6 +64,20 @@ describe('tablet workspace editing history', () => {
     })
   })
 
+  it('records a rename while keeping recursive presentation in the YAML source', () => {
+    const content = 'name: Projects\npresentation: &p { type: kanban, future: *p }\n'
+    const view = requiredView(parseMobileSavedViewFile({ content, relativePath: 'views/projects.yml' }, 0))
+    const before = { ...workspaceScenarioForId('default'), views: [view] }
+    const edit = { type: 'updateView' as const, viewId: view.id, definition: { ...view.definition, name: 'Renamed' } }
+    const after = applyMobileWorkspaceEdit(before, edit)
+    const history = requiredHistoryEntry(before, after, edit)
+
+    expect(history.undoEdits).toHaveLength(1)
+    expect(after.views?.[0]?.definition.presentation).toMatchObject({ type: 'kanban' })
+    expect(after.views?.[0]?.sourceYaml).toContain('future: *p')
+    expect(applyHistoryEdits(after, history.undoEdits).views?.[0]?.sourceYaml).toBe(content)
+  })
+
   it('persists saved-view restoration write plans from history', () => {
     const { redoWrites, undoWrites } = historyRoundTripWithWrites(workspaceScenarioForId('default'), {
       type: 'deleteView',
@@ -76,7 +92,11 @@ describe('tablet workspace editing history', () => {
         path: 'views/active-procedures.yml',
       },
     ])
-    expect(redoWrites).toEqual([{ kind: 'deleteView', path: 'views/active-procedures.yml' }])
+    expect(redoWrites).toEqual([{
+      kind: 'deleteView',
+      path: 'views/active-procedures.yml',
+      expectedSource: undoWrites[0]?.kind === 'saveView' ? undoWrites[0].content : null,
+    }])
   })
 
   it('undoes and redoes type section metadata updates exactly', () => {

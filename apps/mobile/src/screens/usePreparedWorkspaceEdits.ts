@@ -16,7 +16,10 @@ import {
 	WorkspaceSyncEditorsContext,
 } from "../workspace/workspaceSyncEditors";
 
-export type WorkspaceEditOptions = { recordHistory?: boolean };
+export type WorkspaceEditOptions = {
+	recordHistory?: boolean;
+	onViewPersistence?: (acknowledged: Promise<boolean>) => void;
+};
 type EditApplier = (
 	edit: MobileWorkspaceEdit,
 	options?: WorkspaceEditOptions,

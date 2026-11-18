@@ -29,6 +29,7 @@ type ViewHistoryComparison = {
 
 export type MobileWorkspaceHistoryEntry = {
 	feedbackAction?: MobileWorkspaceActionFeedback;
+	pendingViewWrite?: true;
 	redoEdits: WorkspaceHistoryEdit[];
 	undoEdits: WorkspaceHistoryEdit[];
 };
@@ -224,7 +225,7 @@ function recordViewHistory(
 	for (const view of previousViews) {
 		if (nextViewsById.has(view.id)) continue;
 		entry.undoEdits.push(restoreViewEdit(view, previousViews, null));
-		entry.redoEdits.push({ viewId: view.id, type: "deleteView" });
+		entry.redoEdits.push(deleteViewHistoryEdit(view));
 	}
 }
 
@@ -235,7 +236,7 @@ function recordNextViewHistory(
 	views: ViewHistoryComparison,
 ) {
 	if (!previousView) {
-		entry.undoEdits.push({ viewId: view.id, type: "deleteView" });
+		entry.undoEdits.push(deleteViewHistoryEdit(view));
 		entry.redoEdits.push(restoreViewEdit(view, views.nextViews, null));
 	} else if (!sameJson(previousView, view)) {
 		entry.undoEdits.push(
@@ -358,6 +359,14 @@ function historyRecordsEdit(edit: MobileWorkspaceEdit): boolean {
 
 function emptyHistoryEntry(): MobileWorkspaceHistoryEntry {
 	return { redoEdits: [], undoEdits: [] };
+}
+
+function deleteViewHistoryEdit(view: MobileSavedView): WorkspaceHistoryEdit {
+	return {
+		type: "deleteView",
+		viewId: view.id,
+		expectedSource: mobileSavedViewSource(view),
+	};
 }
 
 function restoreViewEdit(

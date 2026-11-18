@@ -1,4 +1,6 @@
 import { parse } from 'yaml'
+import { createFilterDraft, buildFilterGroupEdit, newFilterDraftChild, setGroupChildren } from '../../../../src/utils/viewFilterDraft'
+import { applyWorkspaceEditToWritableSnapshot } from '../screens/tabletWorkspacePersistence'
 import { applyMobileWorkspaceEditWithWrites } from './mobileWorkspaceEditing'
 import { portableViewYaml, requiredView } from './mobileSavedViewsTestFixtures'
 import { describe, expect, it } from 'vitest'
@@ -30,6 +32,38 @@ describe('desktop YAML view interoperability', () => {
     })
     const write = update.writes.find((candidate) => candidate.kind === 'saveView')
     expect(write && parse(write.content)).toEqual({ ...parse(source), name: 'New name' })
+  })
+
+  it.each([
+    'filters: { all: null }',
+    'filters:\n  all:',
+    'mode: &mode all\nfilters: { *mode : [] }',
+  ])('adds the first filter to an accepted empty YAML group', (filters) => {
+    const content = `name: Projects\n${filters}\n`
+    const view = requiredView(parseMobileSavedViewFile({ content, relativePath: 'views/projects.yml' }, 0))
+    const original = view.definition.filters
+    const draft = createFilterDraft(original)
+    const condition = { field: 'status', op: 'equals' as const, value: 'Todo' }
+    const edited = setGroupChildren(draft, 'all', [newFilterDraftChild(draft, { ...condition })])
+    const result = applyWorkspaceEditToWritableSnapshot({ ...workspaceScenarioForId('default'), views: [view] }, {
+      type: 'updateView', viewId: view.id, base: view,
+      definition: { ...view.definition, filters: edited },
+      filterPatch: buildFilterGroupEdit(original, edited),
+    })
+    const write = result.writes.find((candidate) => candidate.kind === 'saveView')
+    expect(write && parse(write.content).filters).toEqual({ all: [condition] })
+  })
+
+  it('reports a save failure if a proposed output exceeds the accepted YAML limit', () => {
+    const content = 'name: Projects\n'
+    const view = requiredView(parseMobileSavedViewFile({ content, relativePath: 'views/projects.yml' }, 0))
+    const snapshot = { ...workspaceScenarioForId('default'), views: [view] }
+    const result = applyWorkspaceEditToWritableSnapshot(snapshot, {
+      type: 'updateView', viewId: view.id, definition: { ...view.definition, name: 'x'.repeat(262_144) },
+    })
+    expect(result.writes).toEqual([])
+    expect(result.snapshot.views).toBe(snapshot.views)
+    expect(result.snapshot.sync.kind).toBe('writeFailed')
   })
 
   it.each([

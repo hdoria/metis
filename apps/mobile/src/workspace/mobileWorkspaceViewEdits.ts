@@ -39,9 +39,9 @@ export function updateMobileView(
 
 export function deleteMobileView(
   snapshot: MobileWorkspaceSnapshot,
-  viewId: string,
+  edit: Extract<MobileWorkspaceEdit, { type: 'deleteView' }>,
 ): MobileWorkspaceEditResult {
-  const existingView = findMobileView(snapshot.views, viewId)
+  const existingView = findMobileView(snapshot.views, edit.viewId)
   if (!existingView) return { snapshot, writes: [] }
 
   const views = orderedMobileSavedViews((snapshot.views ?? []).filter((view) => view.id !== existingView.id))
@@ -51,6 +51,7 @@ export function deleteMobileView(
     writes: [{
       kind: 'deleteView',
       path: mobileSavedViewPath(existingView.filename),
+      expectedSource: edit.expectedSource ?? mobileSavedViewSource(existingView),
     }],
   }
 }

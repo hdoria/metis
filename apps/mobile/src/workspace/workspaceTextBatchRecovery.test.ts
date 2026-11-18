@@ -1,3 +1,4 @@
+import { persistWorkspaceOperations } from './git/workspaceWriteQueue'
 import { expect, it, vi } from 'vitest'
 import { nativeWorkspaceTextBatchWriter } from './workspaceTextRecovery'
 
@@ -55,4 +56,17 @@ it('forwards exact View sources and reports a native prepublication conflict wit
     ],
     id,
   ]))
+})
+
+
+it('drops an unsupported guarded View command so an ordinary note can still save', async () => {
+  const saveWorkspaceTexts = vi.fn().mockResolvedValue(undefined)
+  const write = nativeWorkspaceTextBatchWriter({ saveWorkspaceTexts, createWorkspaceOperationId: () => 'test' })
+  const root = 'unsupported-view-guard'
+  await expect(persistWorkspaceOperations(root, [() => write?.(root, [{ path: 'views/projects.yml', content: 'name: New', expectedSource: null }])]))
+    .rejects.toThrow('nativeTextRecoveryUnavailable')
+  let saved = false
+  await persistWorkspaceOperations(root, [() => { saved = true }])
+  expect(saved).toBe(true)
+  expect(saveWorkspaceTexts).not.toHaveBeenCalled()
 })

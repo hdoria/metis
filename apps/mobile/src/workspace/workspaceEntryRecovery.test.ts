@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { changeNativeWorkspaceEntry } from './workspaceEntryRecovery'
+import { changeNativeWorkspaceEntry, nativeWorkspaceViewDeleter } from './workspaceEntryRecovery'
 
 it('routes move and deletion intent through the native recovery boundary', async () => {
   const changeWorkspaceEntry = vi.fn(async () => {})
@@ -35,4 +35,13 @@ it('only uses the legacy adapter when no custom native module exists', () => {
   expect(changeNativeWorkspaceEntry('file:///vault', { path: 'note.md', directory: false }, null)).toBeNull()
   expect(() => changeNativeWorkspaceEntry('file:///vault', { path: 'note.md', directory: false }, {}))
     .toThrow('nativeEntryRecoveryUnavailable')
+})
+
+
+it('forwards the acknowledged source to native View deletion and reports a refused deletion', async () => {
+  const deleteWorkspaceView = vi.fn().mockResolvedValue(false)
+  const deleteView = nativeWorkspaceViewDeleter({ deleteWorkspaceView, createWorkspaceOperationId: () => 'view' })
+  await expect(deleteView?.('file:///vault', 'views/projects.yml', 'name: Projects'))
+    .rejects.toThrow('workspaceViewSourceChanged')
+  expect(deleteWorkspaceView).toHaveBeenCalledWith('file:///vault', 'views/projects.yml', 'name: Projects', 'view')
 })

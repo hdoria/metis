@@ -3,6 +3,50 @@ import XCTest
 @testable import MetisWorkspaceFiles
 
 final class WorkspaceEntryRecoveryTests: XCTestCase {
+  func testGuardedViewDeletionPreservesDifferentUtf8BytesBeforePublication() throws {
+    try withTextRecoveryFixture { root, journal in
+      let path = "projects.yml"
+      let url = root.appendingPathComponent(path)
+      let expected = Data("name: Caf\u{00E9}\n".utf8)
+      let external = Data("name: Cafe\u{0301}\n".utf8)
+      try external.write(to: url)
+      let writer = WorkspaceEntryRecovery(root: root, journal: journal)
+      let change = WorkspaceEntryChange(
+        path: path, toPath: nil, directory: false, expectedSourceDigest: textRecoveryDigest(expected)
+      )
+      XCTAssertThrowsError(try writer.perform(change)) { error in
+        XCTAssertEqual(error as? WorkspaceTextRecoveryError, .sourceChanged)
+      }
+      XCTAssertEqual(try Data(contentsOf: url), external)
+      XCTAssertFalse(FileManager.default.fileExists(atPath: journal.path))
+      try expected.write(to: url)
+      try writer.perform(change)
+      XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+      try external.write(to: url)
+      try writer.perform(change)
+      XCTAssertEqual(try Data(contentsOf: url), external)
+    }
+  }
+
+  func testGuardedViewDeletionRechecksSourceAfterJournalPublication() throws {
+    try withTextRecoveryFixture { root, journal in
+      let path = "projects.yml"
+      let url = root.appendingPathComponent(path)
+      let expected = Data("name: Projects\n".utf8)
+      let external = Data("name: Updated outside mobile\n".utf8)
+      try expected.write(to: url)
+      let writer = WorkspaceEntryRecovery(root: root, journal: journal) { stage in
+        if stage == .published { try external.write(to: url) }
+      }
+      let change = WorkspaceEntryChange(
+        path: path, toPath: nil, directory: false, expectedSourceDigest: textRecoveryDigest(expected)
+      )
+      XCTAssertThrowsError(try writer.perform(change))
+      XCTAssertEqual(try Data(contentsOf: url), external)
+      XCTAssertTrue(FileManager.default.fileExists(atPath: journal.path))
+    }
+  }
+
   func testPublishedMoveReplaysAfterRestartWithoutOverwritingDestination() throws {
     try withTextRecoveryFixture { root, journal in
       try Data("---\ncustom: retained\n---\n# Note\n".utf8).write(to: root.appendingPathComponent("old.md"))

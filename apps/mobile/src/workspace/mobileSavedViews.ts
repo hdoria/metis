@@ -1,4 +1,4 @@
-import { editMobileViewYaml, parseMobileViewDefinition } from './mobileViewYaml'
+import { editMobileViewYaml, MobileViewYamlEditError, parseMobileViewDefinition } from './mobileViewYaml'
 import type { FilterGroupEdit } from '../../../../src/utils/viewFilterDraft'
 import type { MobileWorkspaceWrite } from './mobileWorkspaceEditing.types'
 import type {
@@ -156,9 +156,9 @@ export function updateMobileSavedViewSource(
     ? serializeMobileSavedViewDefinition(definition)
     : editMobileViewYaml(view.sourceYaml, view.definition, definition, filterPatch)
   if (sourceYaml === view.sourceYaml) return view
-  const persisted = view.sourceYaml === undefined ? definition : parseMobileViewDefinition(sourceYaml, definition.name)
-  if (!persisted) throw new Error('invalidMobileViewYaml')
-  return { ...view, definition: persisted, sourceYaml }
+  const persisted = parseMobileViewDefinition(sourceYaml, definition.name)
+  if (!persisted) throw new MobileViewYamlEditError()
+  return { ...view, definition: view.sourceYaml === undefined ? definition : persisted, sourceYaml }
 }
 
 export function isMobileSavedViewPath(path: ViewPath) {

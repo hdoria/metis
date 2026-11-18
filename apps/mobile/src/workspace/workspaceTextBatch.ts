@@ -3,7 +3,9 @@ import { requireWorkspaceWritePath } from './workspaceWriteValidation'
 
 export type WorkspaceTextChange = { path: string; content: string; expectedSource?: string | null }
 
-export class WorkspaceViewSourceChanged extends Error {
+export class WorkspaceViewWriteRefused extends Error {}
+
+export class WorkspaceViewSourceChanged extends WorkspaceViewWriteRefused {
   constructor() {
     super('workspaceViewSourceChanged')
   }

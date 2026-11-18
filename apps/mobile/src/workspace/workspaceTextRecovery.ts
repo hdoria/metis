@@ -1,6 +1,6 @@
 import { optionalNativeWorkspaceAccessModule, type NativeWorkspaceAccessModule } from './nativeWorkspaceAccess'
 import { runNativeWorkspaceMutation } from './nativeWorkspaceMutation'
-import { WorkspaceViewSourceChanged, type WorkspaceTextBatchWriter, type WorkspaceTextChange } from './workspaceTextBatch'
+import { WorkspaceViewSourceChanged, WorkspaceViewWriteRefused, type WorkspaceTextBatchWriter, type WorkspaceTextChange } from './workspaceTextBatch'
 
 type NativeTextRecovery = Pick<NativeWorkspaceAccessModule,
   'createWorkspaceOperationId' | 'saveWorkspaceText' | 'saveWorkspaceTexts' |
@@ -18,10 +18,11 @@ export function nativeWorkspaceTextBatchWriter(
 ): WorkspaceTextBatchWriter | undefined {
   if (!module) return undefined
   return (root, changes) => {
-    if (!module.saveWorkspaceTexts || !module.createWorkspaceOperationId) throw new Error('nativeTextRecoveryUnavailable')
-    if (changes.some(({ expectedSource }) => expectedSource !== undefined) && !module.supportsGuardedWorkspaceText?.()) {
-      throw new Error('nativeTextRecoveryUnavailable')
+    const guarded = changes.some(({ expectedSource }) => expectedSource !== undefined)
+    if (guarded && (!module.saveWorkspaceTexts || !module.createWorkspaceOperationId || !module.supportsGuardedWorkspaceText?.())) {
+      throw new WorkspaceViewWriteRefused('nativeTextRecoveryUnavailable')
     }
+    if (!module.saveWorkspaceTexts || !module.createWorkspaceOperationId) throw new Error('nativeTextRecoveryUnavailable')
     const key = JSON.stringify(['text-batch', root, changes])
     const perform = module.saveWorkspaceTexts
     let sourceChanged = false

@@ -30,7 +30,7 @@ export const mobileWorkspaceResultHandlers = new Map(Object.entries({
   createView: (snapshot, edit) => createMobileView(snapshot, edit.definition),
   deleteNote: (snapshot, edit) => deleteMobileNote(snapshot, edit.noteId),
   deleteTypeDefinition: (snapshot, edit) => applyMobileTypeEdit(snapshot, edit, rebuildSnapshot),
-  deleteView: (snapshot, edit) => deleteMobileView(snapshot, edit.viewId),
+  deleteView: (snapshot, edit) => deleteMobileView(snapshot, edit),
   moveFavorite: (snapshot, edit) => moveMobileFavorite({
     direction: edit.direction,
     noteId: edit.noteId,

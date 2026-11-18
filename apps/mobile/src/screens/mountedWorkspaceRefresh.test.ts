@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { act, createElement, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createFileSystemWorkspaceRepository } from "../workspace/fileSystemWorkspaceRepository";
 import { buildLocalVaultWorkspaceSnapshot } from "../workspace/localVaultSnapshot";
 import { MobileVaultProvider } from "../workspace/MobileVaultProvider";
 import type { MobileWorkspaceSnapshot } from "../workspace/mobileWorkspaceModel";
@@ -410,6 +414,127 @@ it("does not offer a stale failed action for retry in the next workspace frame",
 	expect(h.repository.persistWrites).not.toHaveBeenCalled();
 });
 
+const projectsPath = "views/projects.yml";
+const createProjects = {
+	type: "createView" as const,
+	definition: { name: "Projects", icon: null, color: null, sort: null, filters: { all: [] } },
+};
+
+it.each(["different", "identical"] as const)("keeps a %s external creation out of Undo", async (collision) => {
+	const vault = disposableWorkspace();
+	try {
+		const repository = {
+			...vault.repository,
+			persistWrites: async (writes: Parameters<ReadOnlyWorkspaceRepository["persistWrites"]>[0]) => {
+				const create = writes.find((write) => write.kind === "saveView" && write.path === projectsPath);
+				if (create?.kind === "saveView") vault.write(projectsPath, collision === "identical" ? create.content : "name: Desktop\n");
+				await vault.repository.persistWrites(writes, vault.request);
+			},
+		};
+		const h = harness(repository, vault.request);
+		await h.render(vault.repository.readSnapshot(vault.request));
+		await act(async () => { await h.current().pipeline.applyWorkspaceEdit(createProjects); });
+		const external = vault.read(projectsPath);
+		expect(h.current().pipeline.workspaceSnapshot.sync.kind).toBe("writeFailed");
+		expect(h.current().pipeline.canUndoWorkspaceEdit).toBe(false);
+		await act(async () => h.current().pipeline.undoWorkspaceEdit());
+		expect(vault.read(projectsPath)).toBe(external);
+
+		const optimistic = h.current().pipeline.workspaceSnapshot.views?.find((view) => view.filename === "projects.yml");
+		if (optimistic) {
+			await act(async () => {
+				await h.current().pipeline.applyWorkspaceEdit({ type: "deleteView", viewId: optimistic.id });
+			});
+		}
+		expect(vault.read(projectsPath)).toBe(external);
+	} finally {
+		vault.close();
+	}
+});
+
+it("checks acknowledged creation bytes when Undo reaches disk", async () => {
+	const vault = disposableWorkspace();
+	try {
+		const h = harness(vault.repository, vault.request);
+		await h.render(vault.repository.readSnapshot(vault.request));
+		await act(async () => { await h.current().pipeline.applyWorkspaceEdit(createProjects); });
+		expect(h.current().pipeline.canUndoWorkspaceEdit).toBe(true);
+		const replacement = "name: Replaced outside mobile\n";
+		vault.write(projectsPath, replacement);
+		await act(async () => h.current().pipeline.undoWorkspaceEdit());
+		expect(vault.read(projectsPath)).toBe(replacement);
+		expect(h.current().pipeline.workspaceSnapshot.sync.kind).toBe("writeFailed");
+		expect(h.current().pipeline.canRedoWorkspaceEdit).toBe(false);
+		await act(async () => h.current().pipeline.undoWorkspaceEdit());
+		expect(vault.read(projectsPath)).toBe(replacement);
+		expect(h.current().pipeline.canRedoWorkspaceEdit).toBe(false);
+	} finally {
+		vault.close();
+	}
+});
+
+it("keeps a View conflict visible through successful unrelated note saves until refresh", async () => {
+	const vault = disposableWorkspace();
+	try {
+		vault.write(projectsPath, "name: Original\n");
+		const h = harness(vault.repository, vault.request);
+		await h.render(vault.repository.readSnapshot(vault.request));
+		const [view] = h.current().pipeline.workspaceSnapshot.views ?? [];
+		const external = "name: External update\n";
+		vault.write(projectsPath, external);
+		await act(async () => {
+			await h.current().pipeline.applyWorkspaceEdit({
+				type: "updateView", viewId: view.id, definition: { ...view.definition, name: "Local attempted rename" },
+			});
+		});
+		expect(h.current().pipeline.workspaceSnapshot.sync.kind).toBe("writeFailed");
+		await act(async () => {
+			await h.current().pipeline.applyWorkspaceEdit({ type: "updateNoteContent", noteId: "notes/first.md", content: "# Saved\n" });
+		});
+		expect(vault.read("notes/first.md")).toContain("# Saved");
+		expect(vault.read(projectsPath)).toBe(external);
+		expect(h.current().pipeline.workspaceSnapshot.sync.kind).toBe("writeFailed");
+
+		await h.refresh(vault.repository.readSnapshot(vault.request));
+		expect(h.current().pipeline.workspaceSnapshot.sync.kind).toBe("synced");
+		expect(h.current().pipeline.workspaceSnapshot.views?.[0]?.definition.name).toBe("External update");
+	} finally {
+		vault.close();
+	}
+});
+
+function disposableWorkspace() {
+	const location = mkdtempSync(join(tmpdir(), "metis-history-"));
+	const request = { source: "native" as const, vaultRootUri: location };
+	const paths = new Set<string>();
+	const read = (path: string) => existsSync(join(location, path)) ? readFileSync(join(location, path), "utf8") : null;
+	const write = (path: string, content: string) => {
+		const filename = join(location, path);
+		mkdirSync(dirname(filename), { recursive: true });
+		writeFileSync(filename, content, "utf8");
+		paths.add(path);
+	};
+	write("notes/first.md", "# First\n");
+	const repository = createFileSystemWorkspaceRepository({
+		createDirectory: () => {},
+		deleteDirectory: () => {},
+		deleteTextFile: (_root, path) => rmSync(join(location, path)),
+		moveDirectory: () => {},
+		moveTextFile: () => {},
+		readTextFile: (_root, path) => read(path),
+		readVaultDirectories: () => ["notes", "views"],
+		readVaultFiles: () => [...paths].flatMap((relativePath) => {
+			const content = read(relativePath);
+			return content === null ? [] : [{
+				absolutePath: join(location, relativePath), relativePath, content,
+				createdAt: 0, modifiedAt: 0, size: content.length,
+			}];
+		}),
+		writeTextFile: (_root, path, content) => write(path, content),
+	});
+	return { request, repository, read, write, close: () => rmSync(location, { recursive: true, force: true }) };
+}
+
 function snapshot(
 	first = "First",
 	second = "Second",
@@ -441,10 +566,11 @@ function snapshot(
 function useProbe(
 	repository: ReadOnlyWorkspaceRepository,
 	source: MobileWorkspaceSnapshot,
+	request = repositoryRequest,
 ) {
 	const pipeline = useWorkspaceEditPipeline({
 		repository,
-		repositoryRequest,
+		repositoryRequest: request,
 		snapshot: source,
 	});
 	const [search, setSearch] = useState("");
@@ -456,17 +582,17 @@ function useProbe(
 		applyEdit: pipeline.applyWorkspaceEdit,
 		note: navigation.selectedNote,
 		repository,
-		request: repositoryRequest,
+		request,
 	});
 	return { pipeline, navigation, noteRead, search, setSearch };
 }
 
-function harness() {
+function harness(providedRepository?: ReadOnlyWorkspaceRepository, request = repositoryRequest) {
 	const host = document.createElement("div");
 	root = createRoot(host);
 	const editors = createWorkspaceSyncEditors();
 	const manager = {
-		active: { selection: { vaultRootUri: "file:///owned" }, git: null },
+		active: { selection: { vaultRootUri: request.vaultRootUri }, git: null },
 		editors,
 		revision: 0,
 		catalog: { pending: false, vaults: [], localVaults: [] },
@@ -474,14 +600,14 @@ function harness() {
 		notices: {},
 	};
 	state.manager = () => manager;
-	const repository: ReadOnlyWorkspaceRepository = {
+	const repository: ReadOnlyWorkspaceRepository = providedRepository ?? {
 		persistWrites: vi.fn(async () => {}),
 		readNoteContent: vi.fn(async (note) => note.rawContent ?? null),
 		readSnapshot: vi.fn(() => snapshot()),
 	};
 	let latest: ReturnType<typeof useProbe> | undefined;
 	function Probe({ source }: { source: MobileWorkspaceSnapshot }) {
-		const value = useProbe(repository, source);
+		const value = useProbe(repository, source, request);
 		useEffect(() => {
 			latest = value;
 		}, [value]);
