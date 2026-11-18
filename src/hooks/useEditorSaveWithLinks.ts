@@ -182,13 +182,21 @@ function syncDeferredEntryMetadata(options: DeferredEntryMetadataSync & {
   })
 }
 
-function useReplacePendingMetadata(
-  pendingMetadataSyncRef: MutableRefObject<DeferredEntryMetadataSync | null>,
-  scheduleMetadataSync: (path: string, content: string, includeSavedMetadata: boolean) => void,
+function useCancelPendingMetadata(
+  pendingRef: MutableRefObject<DeferredEntryMetadataSync | null>,
+  cancelIdleRef: MutableRefObject<CancelDeferredWork | null>, cancelWorkerRef: MutableRefObject<CancelDeferredWork | null>,
+  invalidateAppliedMetadata: (path: string) => void,
 ) {
-  return useCallback((path: string, content: string) => {
-    if (notePathsMatch(pendingMetadataSyncRef.current?.path, path)) scheduleMetadataSync(path, content, true)
-  }, [pendingMetadataSyncRef, scheduleMetadataSync])
+  return useCallback((path: string) => {
+    invalidateAppliedMetadata(path)
+    if (!notePathsMatch(pendingRef.current?.path, path)) return false
+    pendingRef.current = null
+    cancelIdleRef.current?.()
+    cancelWorkerRef.current?.()
+    cancelIdleRef.current = null
+    cancelWorkerRef.current = null
+    return true
+  }, [cancelIdleRef, pendingRef, cancelWorkerRef, invalidateAppliedMetadata])
 }
 
 function useEditorMetadataSync(updateEntry: UpdateEntry) {
@@ -199,6 +207,15 @@ function useEditorMetadataSync(updateEntry: UpdateEntry) {
   const prevFmSourceRef = useRef<string | null>(null)
   const prevFmKeyRef = useRef(EMPTY_DERIVED_ENTRY_STATE_KEY)
   const prevTitleKeyRef = useRef('')
+  const lastAppliedPath = useRef<string | null>(null)
+  const invalidateAppliedMetadata = useCallback((path: string) => {
+    if (!notePathsMatch(lastAppliedPath.current, path)) return
+    prevMetadataKeyRef.current = ''
+    prevFmSourceRef.current = null
+    prevFmKeyRef.current = ''
+    prevTitleKeyRef.current = ''
+    lastAppliedPath.current = null
+  }, [])
 
   const flushMetadataSync = useCallback(() => {
     const pending = pendingMetadataSyncRef.current
@@ -211,6 +228,7 @@ function useEditorMetadataSync(updateEntry: UpdateEntry) {
       (metadata) => {
         pendingMetadataSyncRef.current = null
         cancelMetadataRequestRef.current = null
+        lastAppliedPath.current = pending.path
         syncDeferredEntryMetadata({
           ...pending,
           metadata,
@@ -245,8 +263,8 @@ function useEditorMetadataSync(updateEntry: UpdateEntry) {
     cancelMetadataRequestRef.current = null
   }, [])
 
-  const replacePendingMetadata = useReplacePendingMetadata(pendingMetadataSyncRef, scheduleMetadataSync)
-  return { scheduleMetadataSync, replacePendingMetadata }
+  const cancelPendingMetadata = useCancelPendingMetadata(pendingMetadataSyncRef, cancelMetadataSyncRef, cancelMetadataRequestRef, invalidateAppliedMetadata)
+  return { scheduleMetadataSync, cancelPendingMetadata }
 }
 
 export function useEditorSaveWithLinks(config: {
@@ -266,7 +284,7 @@ export function useEditorSaveWithLinks(config: {
   locale?: AppLocale
 }) {
   const { updateEntry } = config
-  const { scheduleMetadataSync, replacePendingMetadata } = useEditorMetadataSync(updateEntry)
+  const { scheduleMetadataSync, cancelPendingMetadata } = useEditorMetadataSync(updateEntry)
 
   const saveContent = useCallback((path: string, content: string) => {
     scheduleMetadataSync(path, content, true)
@@ -282,5 +300,5 @@ export function useEditorSaveWithLinks(config: {
     scheduleMetadataSync(path, content, false)
   }, [rawOnChange, scheduleMetadataSync, updateEntry])
 
-  return { ...editor, handleContentChange, replacePendingMetadata }
+  return { ...editor, handleContentChange, cancelPendingMetadata }
 }

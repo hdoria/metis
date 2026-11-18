@@ -161,16 +161,18 @@ fn filename_from_path(path: &Path) -> String {
 pub fn parse_md_file(path: &Path, git_dates: Option<(u64, u64)>) -> Result<VaultEntry, String> {
     let content = fs::read_to_string(path)
         .map_err(|e| format!("Failed to read {}: {}", path.display(), e))?;
+    // The BOM belongs to file bytes and revisions, not to the opening Markdown fence.
+    let content = content.strip_prefix('\u{feff}').unwrap_or(&content);
     let filename = filename_from_path(path);
 
     let matter = Matter::<YAML>::new();
-    let parsed = matter.parse(&content);
-    let (frontmatter, mut relationships, properties) = extract_fm_and_rels(parsed.data, &content);
+    let parsed = matter.parse(content);
+    let (frontmatter, mut relationships, properties) = extract_fm_and_rels(parsed.data, content);
 
-    let title = derive_markdown_title_from_content(&content, &filename);
-    let has_h1 = parsing::extract_h1_title(&content).is_some();
-    let snippet = extract_snippet(&content);
-    let word_count = count_body_words(&content);
+    let title = derive_markdown_title_from_content(content, &filename);
+    let has_h1 = parsing::extract_h1_title(content).is_some();
+    let snippet = extract_snippet(content);
+    let word_count = count_body_words(content);
     let outgoing_links = extract_outgoing_links(&parsed.content);
     let (fs_modified, fs_created, file_size) = read_file_metadata(path)?;
     let (modified_at, created_at) = resolve_entry_dates(fs_modified, fs_created, git_dates);

@@ -85,14 +85,25 @@ describe('useEditorSaveWithLinks', () => {
     )
   }
 
-  it('replaces pending editor index work with the confirmed move for the same path', () => {
+  it('cancels pending editor metadata only for the confirmed path', () => {
     const { result } = renderHookWithLinks()
     act(() => result.current.handleContentChange('/one.md', '---\nstatus: Old\n---\nbody'))
-    result.current.replacePendingMetadata('/two.md', 'other')
-    result.current.replacePendingMetadata('/one.md', '---\nstatus: New\n---\nbody')
+    expect(result.current.cancelPendingMetadata('/two.md')).toBe(false)
+    expect(result.current.cancelPendingMetadata('/one.md')).toBe(true)
     flushDeferredMetadata()
-    expect(updateEntry).toHaveBeenCalledWith('/one.md', expect.objectContaining({ status: 'New' }))
-    expect(updateEntry).not.toHaveBeenCalledWith('/one.md', expect.objectContaining({ status: 'Old' }))
+    expect(updateEntry).not.toHaveBeenCalled()
+  })
+
+  it('allows a subsequent editor edit to restore the property that preceded a native change', () => {
+    const { result } = renderHookWithLinks()
+    const bytes = '---\nstatus: Old\n---\nbody'
+    act(() => result.current.handleContentChange('/one.md', bytes))
+    flushDeferredMetadata()
+    updateEntry.mockClear()
+    expect(result.current.cancelPendingMetadata('/one.md')).toBe(false)
+    act(() => result.current.handleContentChange('/one.md', bytes))
+    flushDeferredMetadata()
+    expect(updateEntry).toHaveBeenCalledWith('/one.md', expect.objectContaining({ status: 'Old' }))
   })
 
   it('handleContentChange delegates to useEditorSave handleContentChange', () => {
@@ -541,5 +552,12 @@ describe('editor entry metadata worker', () => {
       requestId: secondRequest.requestId,
     })
     expect(updateEntry).toHaveBeenCalledWith('/note.md', { outgoingLinks: ['Beta'], wordCount: 1 })
+
+    act(() => result.current.handleContentChange('/note.md', 'old [[Gamma]]'))
+    flushDeferredMetadata()
+    const canceledRequest = postedMetadataRequest(worker, 2)
+    expect(result.current.cancelPendingMetadata('/note.md')).toBe(true)
+    deliverMetadata(worker, { metadata: { outgoingLinks: ['Gamma'], wordCount: 2 }, requestId: canceledRequest.requestId })
+    expect(updateEntry).not.toHaveBeenCalledWith('/note.md', expect.objectContaining({ outgoingLinks: ['Gamma'] }))
   })
 })

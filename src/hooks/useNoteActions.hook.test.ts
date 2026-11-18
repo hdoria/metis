@@ -1,5 +1,9 @@
+import { useRegisterEditorContentFlushes } from '../components/editorContentFlushRegistration'
+import { flushEditorContent } from '../utils/autoSave'
+import { persistContent } from './useSaveNote'
 import { createHash } from 'node:crypto'
 import type { CardSnapshot, MoveKanbanCardRequest } from '../collections/kanbanTypes'
+import { useEditorSaveWithLinks } from './useEditorSaveWithLinks'
 import { useEditorSave } from './useEditorSave'
 import { recordDocumentEdit } from '../lib/vaultBackend/contentRevision'
 import { invoke } from '@tauri-apps/api/core'
@@ -92,11 +96,13 @@ describe('useNoteActions hook', () => {
     const { result } = renderHook(() => useNoteActions(config))
     await act(() => result.current.openTabWithContent(entry, original))
     const base = result.current.tabs[0].base!
-    vi.mocked(invoke).mockImplementation(async command => command === 'inspect_kanban_cards'
-      ? [{ ...card, revision: hash(draft) }]
-      : { outcome: 'written', revision: hash(content), content })
+    vi.mocked(invoke).mockImplementation(async command => {
+      if (command === 'inspect_kanban_cards') return [{ ...card, revision: hash(draft) }]
+      if (command === 'reload_vault_entry') return { ...entry, status: 'Closed' }
+      return { outcome: 'written', revision: hash(content), content }
+    })
     await act(async () => expect(await result.current.moveCard(card, 'Status', 'Closed')).toBe('written'))
-    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('move_kanban_card', {
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith('move_kanban_card', {
       vaultPath: card.vaultPath, path: card.path, expectedRevision: hash(draft), expectedSource: card.source,
       expectedDisplayModeOverride: 'text', displayModeOverrides: { Status: 'text' }, property: 'Status', destination: 'Closed',
     })
@@ -120,6 +126,7 @@ describe('useNoteActions hook', () => {
       commands.push(command)
       const request = args as { expectedRevision: string; content: string }
       if (command === 'inspect_kanban_cards') return [{ ...card, revision: hash(disk) }]
+      if (command === 'reload_vault_entry') return { ...entry, status: 'Closed' }
       expect(request.expectedRevision).toBe(hash(disk))
       if (command === 'save_note_content') {
         enter()
@@ -163,11 +170,197 @@ describe('useNoteActions hook', () => {
       await autosave
       expect(await move).toBe('written')
     })
-    expect(commands).toEqual(['save_note_content', 'save_note_content', 'inspect_kanban_cards', 'move_kanban_card'])
+    expect(commands).toEqual(['save_note_content', 'save_note_content', 'inspect_kanban_cards', 'move_kanban_card', 'reload_vault_entry'])
     expect(flushRich).toHaveBeenCalled()
     expect(flushRaw).toHaveBeenCalled()
     expect(confirmed.mock.calls.map(call => call[1])).toEqual([original + ' first', original + ' second', disk])
     expect(result.current.notes.tabs[0]).toMatchObject({ content: disk, base: { content: disk } })
+  })
+
+  it.each([false, true])('refuses a failed native navigation fallback (later independent save %s)', async queued => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const { original, card } = cardFixture()
+    const { result } = renderHook(() => useNoteActions(makeConfig()))
+    let enter!: () => void
+    const started = new Promise<void>(r => { enter = r })
+    let reject!: (error: string) => void
+    const hold = new Promise<void>((_, no) => { reject = no })
+    vi.mocked(invoke).mockImplementationOnce(async () => { enter(); await hold })
+      .mockResolvedValue({ outcome: 'written', content: original, revision: hash(original) })
+    const fallback = flushEditorContent(card.path, {
+      getDocumentBase: () => ({ content: original }), getTabContent: () => 'navigation draft',
+      isUnsaved: () => true, savePendingForPath: async () => false,
+    }).catch(error => error)
+    await started
+    const next = queued ? persistContent(card.path, original, { content: original }) : Promise.resolve()
+    const action = result.current.moveCard(card, 'Status', 'Closed')
+    reject('busy')
+    await expect(action).rejects.toBe('busy')
+    await expect(fallback).resolves.toBe('busy')
+    await next
+    expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).toEqual(Array(queued ? 2 : 1).fill('save_note_content'))
+  })
+
+  it.each([['rich', '/tmp/a.md', '/private/tmp/a.md'], ['raw', '/private/tmp/a.md', '/tmp/a.md']])(
+    'uses real %s flush registration for normalized aliases before writing and after acknowledgment', async (mode, nativePath, uiPath) => {
+      vi.mocked(isTauri).mockReturnValue(true)
+      const fixture = cardFixture()
+      const card = { ...fixture.card, path: nativePath }
+      const entry = { ...fixture.entry, path: uiPath }
+      const draft = fixture.original + ' editor'
+      const during = draft + ' new draft'
+      let buffer: string | null = null
+      const raw = { current: null as string | null }
+      const richFlush = { current: null as ((path: string) => void) | null }
+      const rawFlush = { current: null as ((path: string) => void) | null }
+      const drains: string[] = []
+      function flushRegisteredBuffers(path: string) {
+        richFlush.current?.(path)
+        rawFlush.current?.(path)
+      }
+      const { result } = renderHook(() => {
+        const notes = useNoteActions({
+          ...makeConfig([entry]),
+          hasEditorDraft: path => { flushRegisteredBuffers(path); return save.hasPendingForPath(path) },
+          drainEditor: path => { drains.push(path); return save.drainForMutation(path) },
+        })
+        const save = useEditorSave({ getDocumentBase: () => notes.openTab()?.base, setTabs: notes.setTabs,
+          updateVaultContent: vi.fn(), setToastMessage })
+        function publish(path: string, content: string) {
+          save.handleContentChange(path, content)
+          raw.current = null
+          buffer = null
+        }
+        function flushRichBuffer() {
+          if (mode === 'rich' && buffer) publish(uiPath, buffer)
+          return true
+        }
+        useRegisterEditorContentFlushes({
+          activeTab: notes.tabs[0] ?? null, rawMode: mode === 'raw', rawLatestContentRef: raw,
+          flushPendingRawContentRef: rawFlush, flushPendingEditorContentRef: richFlush, onContentChange: publish,
+          flushPendingEditorChange: flushRichBuffer,
+        })
+        return { notes, save }
+      })
+      await act(() => result.current.notes.openTabWithContent(entry, fixture.original))
+      buffer = draft; raw.current = draft
+      const content = draft.replace('Active', 'Closed')
+      vi.mocked(invoke)
+        .mockImplementationOnce(async (cmd, args) => {
+          expect(cmd).toBe('save_note_content')
+          expect(args).toMatchObject({ path: uiPath, content: draft, expectedRevision: card.revision })
+        })
+        .mockResolvedValueOnce([{ ...card, revision: hash(draft) }])
+        .mockImplementationOnce(async (cmd, args) => {
+          expect(cmd).toBe('move_kanban_card')
+          expect(args).toMatchObject({ path: nativePath, vaultPath: card.vaultPath, expectedRevision: hash(draft) })
+          buffer = during
+          raw.current = during
+          return { outcome: 'written', revision: hash(content), content }
+        })
+        .mockResolvedValueOnce({ ...entry, status: 'Closed' })
+      await act(async () => { await result.current.notes.moveCard(card, 'Status', 'Closed') })
+      expect(updateEntry).toHaveBeenCalledWith(uiPath, expect.objectContaining({ status: 'Closed' }))
+      expect(drains).toEqual([uiPath])
+      expect(result.current.notes.tabs[0]).toMatchObject({ content: during, base: { content: draft } })
+      expect(result.current.save.hasPendingForPath(uiPath)).toBe(true)
+      expect(getCachedNoteContentEntry(uiPath)?.value).toBe(content)
+    })
+
+  it.each(['missing', 'unavailable', 'io'])('forwards %s from a failed post-flush inspection', async reason => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const { card, original, entry } = cardFixture()
+    const drainEditor = vi.fn(async () => { base.content = original + ' edit'; return true })
+    const { result } = renderHook(() => useNoteActions({ ...makeConfig([entry]), drainEditor }))
+    await act(() => result.current.openTabWithContent(entry, original))
+    const base = result.current.tabs[0].base!
+    vi.mocked(invoke).mockResolvedValueOnce([{ ...card, eligible: false, reason, revision: null }])
+    await expect(result.current.moveCard(card, 'Status', 'Closed')).rejects.toThrow(reason)
+    expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).toEqual(['inspect_kanban_cards'])
+  })
+
+  it('uses the native entry projection for a BOM receipt with escapes, comments, and unrelated fields', async () => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const { card, entry } = cardFixture()
+    const destination = 'Ready "A"'
+    const content = '\uFEFF---\r\nStage: ' + JSON.stringify(destination) + '  # keep\r\nPriority: high\r\n---\r\nbody'
+    const properties = { Stage: destination, Priority: 'high' }
+    const fresh = { ...entry, properties, snippet: 'new body', path: '/physical/card.md' }
+    vi.mocked(invoke).mockImplementation(async cmd => cmd === 'reload_vault_entry' ? fresh
+      : { outcome: 'written', content, revision: hash(content) })
+    const { result } = renderHook(() => useNoteActions(makeConfig([entry])))
+    await result.current.moveCard({ ...card, sourceKey: 'Stage' }, 'Stage', destination)
+    expect(invoke).toHaveBeenCalledWith('reload_vault_entry', { path: card.path, vaultPath: card.vaultPath })
+    expect(updateEntry).toHaveBeenCalledWith(card.path, expect.objectContaining({ properties, snippet: 'new body' }))
+    expect(updateEntry.mock.calls[0][1].path ?? card.path).toBe(card.path)
+    expect(getCachedNoteContentEntry(card.path)?.value).toBe(content)
+  })
+
+  it('keeps the acknowledged receipt when both index refreshes fail', async () => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const { card, entry, original } = cardFixture()
+    const content = original.replace('Active', 'Closed')
+    const onContentConfirmed = vi.fn()
+    const reloadVault = vi.fn().mockRejectedValue(new Error('unavailable'))
+    const { result } = renderHook(() => useNoteActions({ ...makeConfig([entry]), onContentConfirmed, reloadVault }))
+    await act(() => result.current.openTabWithContent(entry, original))
+    vi.mocked(invoke).mockResolvedValueOnce({ outcome: 'written', revision: hash(content), content })
+      .mockRejectedValueOnce(new Error('missing'))
+    await act(async () => expect(await result.current.moveCard(card, 'Status', 'Closed')).toBe('written'))
+    expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).toEqual(['move_kanban_card', 'reload_vault_entry'])
+    expect(reloadVault).toHaveBeenCalledTimes(1)
+    expect(onContentConfirmed).toHaveBeenCalledExactlyOnceWith(card.path, content)
+    expect(result.current.tabs[0]).toMatchObject({ content, base: { content, revision: hash(content) } })
+    expect(getCachedNoteContentEntry(card.path)?.value).toBe(content)
+  })
+
+  it.each([
+    ['update', 'before', false], ['update', 'after', false], ['delete', 'after', false], ['delete', 'after', true],
+  ] as const)('supersedes editor metadata on %s with idle delivery %s acknowledgment (stale editor %s)', async (op, timing, stale) => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const path = '/vault/card.md'
+    const bytes = '---\nstatus: Old\n---\nbody'
+    const expectedStatus = op === 'delete' ? null : 'New'
+    const published = expectedStatus ? bytes.replace('Old', expectedStatus) : 'body'
+    let queued: (() => void) | undefined
+    vi.stubGlobal('requestIdleCallback', (fn: () => void) => { queued = fn; return 1 })
+    vi.stubGlobal('cancelIdleCallback', () => { queued = undefined })
+    let dirty = false
+    let indexed: string | null = 'Old'
+    const confirmed = vi.fn()
+    const apply = (_: string, patch: Partial<VaultEntry>) => {
+      if (patch.status !== undefined) indexed = patch.status
+    }
+    try {
+      const { result } = renderHook(() => {
+        const notes = useNoteActions({
+          ...makeConfig([makeEntry({ path })]), isUnsaved: () => dirty,
+          updateEntry: apply, onContentConfirmed: confirmed,
+          reloadVault: async () => { indexed = expectedStatus },
+          cancelPendingMetadata: p => save.cancelPendingMetadata(p),
+        })
+        const save = useEditorSaveWithLinks({
+          setToastMessage, updateEntry: apply, setTabs: notes.setTabs, onAfterSave: vi.fn(),
+          getDocumentBase: () => notes.openTab()?.base,
+        })
+        return { notes, save }
+      })
+      await act(() => result.current.notes.openTabWithContent(makeEntry({ path }), bytes))
+      act(() => result.current.save.handleContentChange(path, bytes))
+      vi.mocked(invoke).mockResolvedValueOnce(undefined)
+      await act(() => result.current.save.savePendingForPath(path))
+      const oldJob = queued!
+      expect(oldJob).toBeTypeOf('function')
+      if (timing === 'before') act(oldJob)
+      vi.mocked(invoke).mockImplementationOnce(async () => { dirty = stale; return published })
+      await act(async () => {
+        if (op === 'delete') await result.current.notes.handleDeleteProperty(path, 'status')
+        else await result.current.notes.handleUpdateFrontmatter(path, 'status', 'New')
+      })
+      if (timing === 'after') act(oldJob)
+      expect(confirmed).toHaveBeenCalledWith(path, published)
+      expect(indexed).toBe(expectedStatus)
+    } finally { vi.unstubAllGlobals() }
   })
 
   it('skips the same column before flushing and propagates policy drift from the owning alias', async () => {
@@ -232,7 +425,8 @@ describe('useNoteActions hook', () => {
     await act(() => result.current.openTabWithContent(entry, original))
     const base = result.current.tabs[0].base!
     const content = original.replace('Active', 'Closed')
-    vi.mocked(invoke).mockImplementation(async () => {
+    vi.mocked(invoke).mockImplementation(async cmd => {
+      if (cmd === 'reload_vault_entry') return { ...entry, status: 'Closed' }
       dirty = true
       recordDocumentEdit(base)
       result.current.setTabs(tabs => tabs.map(tab => ({ ...tab, content: 'newer draft' })))

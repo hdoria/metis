@@ -29,7 +29,7 @@ import { useActionHistory, type ActionHistoryController, type ActionHistoryEntry
 
 export interface NoteActionsConfig {
   locale?: AppLocale
-  replacePendingMetadata?: (path: string, content: string) => void
+  cancelPendingMetadata?: (path: string) => boolean
   drainEditor?: (path: string) => Promise<boolean>
   onContentConfirmed?: (path: string, content: string) => void
   addEntry: (entry: VaultEntry) => void
@@ -728,8 +728,13 @@ function useFrontmatterActionHandlers(functionOptions: {
   }
 }
 
+function refreshFrontmatterIndex(current: boolean, canceled: boolean | undefined, reloadVault?: NoteActionsConfig['reloadVault']) {
+  if (!current || canceled) void reloadVault?.().catch(() => {})
+}
+
 function useFrontmatterRunner({
   onContentConfirmed,
+  cancelPendingMetadata,
   captureRead,
   activeTabPathRef,
   closeAllTabs,
@@ -747,41 +752,37 @@ function useFrontmatterRunner({
   updateEntry: NoteActionsConfig['updateEntry']
   updateTabContent: (path: string, newContent: string) => void
   onContentConfirmed?: NoteActionsConfig['onContentConfirmed']
+  cancelPendingMetadata?: NoteActionsConfig['cancelPendingMetadata']
   captureRead: (path: string) => () => boolean
 }): RunFrontmatterOp {
   return useCallback(
     (op, path, key, value, options) => {
       const canApply = captureRead(path)
+      let canceledMetadata: boolean | undefined
       return runFrontmatterAndApply({
-      op,
-      path,
-      key,
-      value,
-      callbacks: {
-        onContentConfirmed,
-        cacheContent: cacheNoteContent,
-        updateTab: updateTabContent,
-        updateEntry,
-        toast: setToastMessage,
-        getEntry: (p) => findByNotePath(entries, p),
-          onMissingNotePath: (p) => canApply() ?
-            handleMissingFrontmatterTarget({
-          activeTabPathRef,
-          closeAllTabs,
-          entries,
-          path: p,
-          reloadVault,
-          setToastMessage,
-        }) : undefined,
-        shouldApply: (p) => {
-          const current = canApply() && activePathGuardAllowsMutation(p, activeTabPathRef, options)
-          if (!current) void reloadVault?.().catch(() => {})
-          return current
+        op, path, key, value, options,
+        callbacks: {
+          onContentConfirmed: (target, content) => {
+            canceledMetadata = cancelPendingMetadata?.(target)
+            onContentConfirmed?.(target, content)
+          },
+          cacheContent: cacheNoteContent,
+          updateTab: updateTabContent,
+          updateEntry,
+          toast: setToastMessage,
+          getEntry: p => findByNotePath(entries, p),
+          onMissingNotePath: p => canApply() ? handleMissingFrontmatterTarget({
+            activeTabPathRef, closeAllTabs, entries, path: p, reloadVault, setToastMessage,
+          }) : undefined,
+          shouldApply: p => {
+            const current = canApply() && activePathGuardAllowsMutation(p, activeTabPathRef, options)
+            refreshFrontmatterIndex(current, canceledMetadata, reloadVault)
+            return current
+          },
         },
-      },
-      options,
-    }) },
-    [onContentConfirmed, captureRead, activeTabPathRef, closeAllTabs, entries, reloadVault, setToastMessage, updateEntry, updateTabContent],
+      })
+    },
+    [onContentConfirmed, cancelPendingMetadata, captureRead, activeTabPathRef, closeAllTabs, entries, reloadVault, setToastMessage, updateEntry, updateTabContent],
   )
 }
 
@@ -999,6 +1000,7 @@ export function useNoteActions(config: NoteActionsConfig) {
   const handleNavigateWikilink = useWikilinkNavigation({ creation, entries, handleSelectNote, tabMgmt })
   const runFrontmatterOp = useFrontmatterRunner({
     onContentConfirmed: config.onContentConfirmed,
+    cancelPendingMetadata: config.cancelPendingMetadata,
     captureRead: tabMgmt.captureRead,
     activeTabPathRef: tabMgmt.activeTabPathRef,
     closeAllTabs: tabMgmt.closeAllTabs,

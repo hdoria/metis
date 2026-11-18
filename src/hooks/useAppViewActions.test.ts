@@ -239,12 +239,12 @@ describe('desktop saved view actions', () => {
 
   it('drains the raw alias, adopts the layout receipt and rejects intent after a YAML edit', async () => {
     const raw = 'name: Projects\nfilters: {all: []}\n'
-    const path = '/original/linked.yml'
+    const path = '/original/linked.md'
     const revision = (s: string) => createHash('sha256').update(s).digest('hex')
     const observed = { ...VIEW, revision: revision(raw) }
     const drain = vi.fn().mockResolvedValue(false)
     const { result } = renderViewActions([observed], drain)
-    const entry = { path, filename: 'linked.yml', title: 'View', fileKind: 'text' } as VaultEntry
+    const entry = { path, filename: 'linked.md', title: 'View', fileKind: 'text' } as VaultEntry
     await act(() => result.current.notes.openTabWithContent(entry, raw))
     const content = raw + 'presentation: {type: kanban}\n'
     nativeInvoke.mockImplementation(async command => command === 'is_saved_view_file'
@@ -257,6 +257,24 @@ describe('desktop saved view actions', () => {
     nativeInvoke.mockClear()
     await expect(result.current.updatePresentation({ ...observed, revision: revision(content) }, { type: 'list' })).rejects.toThrow('stale')
     expect(nativeInvoke.mock.calls.map(call => call[0])).toEqual(['is_saved_view_file'])
+  })
+
+  it.each([false, true])('classifies an owned Markdown tab and honors a refused leaf save (alias %s)', async matches => {
+    const path = '/original/topic.md'
+    const drain = vi.fn(async p => { if (p === path) throw 'ineligible'; return false })
+    const { result } = renderViewActions([VIEW], drain)
+    const entry = { path, filename: 'topic.md', title: 'Topic', fileKind: 'markdown' } as VaultEntry
+    await act(() => result.current.notes.openTabWithContent(entry, 'original'))
+    nativeInvoke.mockImplementation(async command => command === 'is_saved_view_file'
+      ? matches : { content: 'layout', revision: 'saved' })
+    await act(async () => {
+      const change = result.current.updatePresentation(VIEW, { type: 'list' })
+      if (matches) await expect(change).rejects.toBe('ineligible')
+      else await change
+    })
+    expect(nativeInvoke).toHaveBeenCalledWith('is_saved_view_file', { path, vaultPath: '/original', filename: VIEW.filename })
+    expect(nativeInvoke.mock.calls.some(([cmd]) => cmd === 'save_view_cmd')).toBe(!matches)
+    expect(result.current.notes.tabs[0].content).toBe('original')
   })
 
   it('updates the layout in the observed view root with only the requested fields', async () => {

@@ -73,7 +73,7 @@ interface EditorTab { entry: { path: string }; base?: DocumentBase }
 
 function mightBeRawView(tab: EditorTab, roots: string[]) {
   const owner = tab.base?.vaultPath
-  return tab.entry.path.endsWith('.yml') && (!owner || roots.some(root => notePathsMatch(root, owner)))
+  return !owner || roots.some(root => notePathsMatch(root, owner))
 }
 
 function viewPaths(view: ViewFile, fallback: string) {

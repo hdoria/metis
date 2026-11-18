@@ -288,3 +288,38 @@ fn kanban_semantically_validates_comment_only_yaml_before_unassigned_noop() {
         file.assert_untouched();
     }
 }
+
+#[tokio::test]
+async fn reload_entry_projects_a_bom_kanban_receipt_with_escaped_scalars() {
+    let vault = tempfile::tempdir().unwrap();
+    let owner = format!("{}/.", vault.path().display());
+    let path = vault.path().join("a.md");
+    let original = "\u{feff}---\r\nStage: Open  # preserve\r\nPriority: high\r\n---\r\n# Card\r\n";
+    std::fs::write(&path, original).unwrap();
+    let request =
+        json!({"vaultPath":owner,"paths":[path],"property":"Stage","displayModeOverrides":{}});
+    let card = inspect(request.clone()).unwrap()[0].clone();
+    let receipt = publish(
+        json!({"vaultPath":owner,"path":path,"property":"Stage","expectedRevision":card["revision"],
+        "expectedSource":card["source"],"expectedDisplayModeOverride":card["displayModeOverride"],
+        "displayModeOverrides":{},"destination":"Ready \"A\""}),
+    )
+    .unwrap();
+    let exact = original.replace("Open", "\"Ready \\\"A\\\"\"");
+    assert_eq!(receipt["content"], exact);
+    assert_eq!(
+        receipt["revision"],
+        crate::vault::guarded_write::file_revision(exact.as_bytes())
+    );
+    let entry = crate::commands::reload_vault_entry(path.clone(), Some(owner.into()))
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), exact);
+    assert_eq!(entry.properties.get("Stage"), Some(&json!("Ready \"A\"")));
+    assert_eq!(entry.properties.get("Priority"), Some(&json!("high")));
+    assert_eq!(entry.title, "Card");
+    std::fs::remove_file(&path).unwrap();
+    let missing = inspect(request).unwrap()[0].clone();
+    assert_eq!(missing["reason"], "missing");
+    assert_eq!(missing["revision"], Value::Null);
+}

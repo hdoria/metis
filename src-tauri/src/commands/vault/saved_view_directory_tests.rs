@@ -91,13 +91,15 @@ async fn named_view_classifier_matches_only_the_intended_owned_file() {
     fs::create_dir(&views).unwrap();
     let intended = views.join("board.yml");
     let other = views.join("other.yml");
-    let alias = dir.path().join("renamed.yml");
+    let alias = dir.path().join("renamed.md");
+    let yaml_alias = dir.path().join("renamed.yml");
     let homonym = dir.path().join("board.yml");
     let foreign = outside.path().join("board.yml");
     for file in [&intended, &other, &homonym, &foreign] {
         fs::write(file, VIEW_DOCUMENT).unwrap();
     }
     symlink(&intended, &alias).unwrap();
+    symlink(&intended, &yaml_alias).unwrap();
     let matches = |path: &Path| {
         is_saved_view_file(
             path.to_string_lossy().into_owned(),
@@ -106,6 +108,18 @@ async fn named_view_classifier_matches_only_the_intended_owned_file() {
         )
     };
     assert_eq!(matches(&alias).await, Ok(true));
+    assert_eq!(matches(&yaml_alias).await, Ok(true));
+    let revision = crate::vault::guarded_write::file_revision(VIEW_DOCUMENT.as_bytes());
+    assert_eq!(
+        save_note_content(
+            alias.clone(),
+            "raw".into(),
+            Some(vault_root(&dir)),
+            Some(revision)
+        )
+        .await,
+        Err("ineligible".into())
+    );
     assert_eq!(matches(&other).await, Ok(false));
     assert_eq!(matches(&homonym).await, Ok(false));
     assert!(matches(&foreign).await.is_err());

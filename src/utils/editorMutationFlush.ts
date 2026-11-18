@@ -1,5 +1,5 @@
 import { captureDocumentLineage, nativeFileRevision, type DocumentBase } from '../lib/vaultBackend/contentRevision'
-import { inDocumentWriteLane } from './documentWriteLane'
+import { afterSuccessfulDocumentWrites } from './documentWriteLane'
 import { notePathsMatch } from './notePathIdentity'
 
 interface EditorMutationFlushOptions {
@@ -27,6 +27,7 @@ export interface MutationEditor {
 }
 
 export interface MutationCheckpoint {
+  editorPath: string
   revision: string
   assertCurrent: () => void
   isCurrent: () => boolean
@@ -48,7 +49,10 @@ function captureEditor(editor: MutationEditor, path: string) {
   return {
     bytes: base.content,
     confirmedBytes: () => base.content,
-    isCurrent: () => !base.rejected && sameLineage(openTarget(editor, path)?.base),
+    isCurrent: () => {
+      const current = openTarget(editor, path)
+      return current?.entry.path === tab.entry.path && !base.rejected && sameLineage(current.base)
+    },
   }
 }
 
@@ -64,28 +68,29 @@ function requireCurrent(isCurrent: () => boolean) {
 }
 
 async function drainMutationEditor(editor: MutationEditor, path: string) {
-  const dirty = editor.publishAndCheckDraft(path)
-  const start = captureEditor(editor, path)
-  const drained = await editor.drainEditor(path)
+  const editorPath = openTarget(editor, path)?.entry.path ?? path
+  const dirty = editor.publishAndCheckDraft(editorPath)
+  const start = captureEditor(editor, editorPath)
+  const drained = await editor.drainEditor(editorPath)
   if (dirty && !drained) throw new Error('stale')
   const bytes = start.confirmedBytes()
-  return { start, drained, bytes }
+  return { editorPath, start, drained, bytes }
 }
 
-function validateCheckpoint(revision: string, isCurrent: () => boolean): MutationCheckpoint {
-  const assertCurrent = () => requireCurrent(isCurrent)
+function checkedCheckpoint(state: Omit<MutationCheckpoint, 'assertCurrent'>): MutationCheckpoint {
+  const assertCurrent = () => requireCurrent(state.isCurrent)
   assertCurrent()
-  return { revision, assertCurrent, isCurrent }
+  return { ...state, assertCurrent }
 }
 
 export async function coordinateEditorMutation<T>(
   editor: MutationEditor, path: string, observedRevision: string,
   operation: (checkpoint: MutationCheckpoint) => Promise<T>,
 ): Promise<T> {
-  const { start, drained, bytes } = await drainMutationEditor(editor, path)
-  return inDocumentWriteLane(path, async () => {
-    const isCurrent = () => !editor.publishAndCheckDraft(path) && start.isCurrent() && bytes === start.confirmedBytes()
+  const drain = () => drainMutationEditor(editor, path)
+  return afterSuccessfulDocumentWrites(path, drain, async ({ editorPath, start, drained, bytes }) => {
+    const isCurrent = () => !editor.publishAndCheckDraft(editorPath) && start.isCurrent() && bytes === start.confirmedBytes()
     const revision = await mutationRevision(observedRevision, start.bytes, bytes, drained)
-    return operation(validateCheckpoint(revision, isCurrent))
+    return operation(checkedCheckpoint({ editorPath, revision, isCurrent }))
   })
 }

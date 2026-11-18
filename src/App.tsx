@@ -580,7 +580,7 @@ function MainApp({ noteWindowParams }: { noteWindowParams: NoteWindowParams | nu
     flushBeforeNoteSwitch: flushEditorStateBeforeAction,
     hasEditorDraft,
     locale: appLocale,
-    replacePendingMetadata: (path, content) => appSave.replacePendingMetadata(path, content),
+    cancelPendingMetadata: (path): boolean => appSave.cancelPendingMetadata(path),
     drainEditor: path => drainEditorRef.current?.(path) ?? Promise.reject(new Error('unavailable')),
     flushBeforeNoteMutation: flushEditorStateBeforeMutation,
     reloadVault: vault.reloadVault,
