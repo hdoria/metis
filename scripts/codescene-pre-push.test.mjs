@@ -206,6 +206,41 @@ test('accepts the observed complete fixed-only CLI report', () => {
   assert.deepEqual(validateReport(JSON.stringify(fixedReport())), { checked: 1, total: 1 })
 })
 
+const mixedReport = () => JSON.parse(readFileSync(new URL('../tests/fixtures/codescene/improvements.json', import.meta.url), 'utf8'))
+
+test('accepts the complete CLI report of improved complexity, unchanged penalty and fixed ratios', () => {
+  const mixed = mixedReport()
+  const paths = mixed.results.map(file => file.name)
+  assert.equal(validateReport(JSON.stringify(mixed), paths).checked, mixed.metadata['checked-file-count'])
+})
+
+test('rejects a regression, contradiction or missing evidence anywhere in a mixed report', () => {
+  for (const change of [
+    file => { file['new-score'] = 8 },
+    file => { file.findings[0]['new-pp'] = 3 },
+    file => { file.findings[0]['new-pp'] = file.findings[0]['old-pp'] },
+    file => { file.findings[1]['new-pp'] = 0.1 },
+    file => { file.findings[1]['old-pp'] = file.findings[1]['new-pp'] = 1 },
+    file => { file.findings[1]['change-details'][0].value = 130 },
+    file => { delete file.findings[0]['change-details'][0]['value-before'] },
+    file => { file.findings[0]['change-details'][0].value = '15' },
+    file => { file.findings[0]['change-details'][0].value = -1 },
+    file => { file.findings[0].category = 'Unrecognized' },
+    file => { file.findings[1]['change-details'][0]['change-type'] = 'degraded' },
+    file => { file.findings[0]['change-details'].push({ 'change-type': 'introduced' }) },
+  ]) {
+    const mixed = mixedReport()
+    change(mixed.results[0])
+    assert.throws(() => validateReport(JSON.stringify(mixed)))
+  }
+})
+
+test('rejects contradictory measurements in the fixed file of a mixed report', () => {
+  const mixed = mixedReport()
+  mixed.results[1].findings[0]['change-details'][0].value = 0.4
+  assert.throws(() => validateReport(JSON.stringify(mixed)))
+})
+
 test('requires consistent status, scores, file scope and fixed classifications at both levels', () => {
   const changed = { description: 'Existing condition grew more complex', 'change-type': 'degraded' }
   const valid = fixedFile()

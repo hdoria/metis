@@ -1,0 +1,100 @@
+{
+  "metadata": {
+    "status": "issues-found",
+    "total-modified-file-count": 253,
+    "code-health-eligible-file-count": 221,
+    "checked-file-count": 221
+  },
+  "results": [
+    {
+      "name": "src/hooks/useTabManagement.ts",
+      "findings": [
+        {
+          "category": "Complex Method",
+          "change-type": "improved",
+          "old-pp": 2.232,
+          "new-pp": 2.016,
+          "change-details": [
+            {
+              "change-type": "improved",
+              "description": "useTabManagement decreases in cyclomatic complexity from 16 to 15, threshold = 9",
+              "value": 15,
+              "value-before": 16,
+              "locations": [
+                {
+                  "function": "useTabManagement",
+                  "start-line-before": 469,
+                  "end-line-before": 604,
+                  "start-line": 536,
+                  "end-line": 661
+                }
+              ]
+            }
+          ],
+          "threshold": 9
+        },
+        {
+          "category": "Large Method",
+          "change-type": "unchanged",
+          "old-pp": 0.0,
+          "new-pp": 0.0,
+          "change-details": [
+            {
+              "change-type": "improved",
+              "description": "useTabManagement decreases from 124 to 112 lines of code, threshold = 70",
+              "value": 112,
+              "value-before": 124,
+              "locations": [
+                {
+                  "function": "useTabManagement",
+                  "start-line-before": 469,
+                  "end-line-before": 604,
+                  "start-line": 536,
+                  "end-line": 661
+                }
+              ]
+            }
+          ],
+          "threshold": 70
+        }
+      ],
+      "old-score": 9.03,
+      "new-score": 9.09
+    },
+    {
+      "name": "apps/mobile/src/workspace/fileSystemWorkspaceRepository.ts",
+      "findings": [
+        {
+          "category": "Primitive Obsession",
+          "change-type": "fixed",
+          "old-pp": 1.0,
+          "change-details": [
+            {
+              "description": "The ratio of primivite types in function arguments is no longer above the threshold",
+              "change-type": "fixed",
+              "value-before": 0.5087719298245614,
+              "value": 0.296875
+            }
+          ],
+          "threshold": 0.3
+        },
+        {
+          "category": "String Heavy Function Arguments",
+          "change-type": "fixed",
+          "old-pp": 1.0,
+          "change-details": [
+            {
+              "description": "The ratio of strings in function arguments is no longer above the threshold",
+              "change-type": "fixed",
+              "value-before": 0.5087719298245614,
+              "value": 0.296875
+            }
+          ],
+          "threshold": 0.39
+        }
+      ],
+      "old-score": 9.38,
+      "new-score": 10.0
+    }
+  ]
+}

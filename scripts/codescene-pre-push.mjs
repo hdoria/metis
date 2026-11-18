@@ -76,7 +76,7 @@ export function validateReport(output, requestedFiles) {
     validateEmptyReportStatus(report.metadata, scope)
     return scope
   }
-  if (isFixedOnlyReport(report, scope, requestedFiles)) return scope
+  if (isNonregressingReport(report, scope, requestedFiles)) return scope
   throw new Error(`CodeScene found new Code Health issues:\n${JSON.stringify(report.results, null, 2)}`)
 }
 
@@ -85,10 +85,10 @@ function validateEmptyReportStatus(metadata, scope) {
   assert.equal(metadata.status, expected, 'CodeScene returned an unexpected analysis status; the push was not approved.')
 }
 
-function isFixedOnlyReport(report, scope, requestedFiles) {
+function isNonregressingReport(report, scope, requestedFiles) {
   if (report.metadata.status !== 'issues-found') return false
   if (report.results.length > scope.checked) return false
-  if (!report.results.every(isFixedFile)) return false
+  if (!report.results.every(isNonregressingFile)) return false
   return matchesReportedFiles(report.results, requestedFiles)
 }
 
@@ -100,14 +100,14 @@ function matchesReportedFiles(results, requestedFiles) {
   return results.every((file) => included.has(file.name))
 }
 
-function isFixedFile(file) {
+function isNonregressingFile(file) {
   if (!isReportObject(file)) return false
   if (!nonemptyReportText(file.name)) return false
-  if (!validFixedFileScores(file)) return false
-  return nonemptyReportArray(file.findings) && file.findings.every(isFixedFinding)
+  if (!validFileScores(file)) return false
+  return nonemptyReportArray(file.findings) && file.findings.every(isNonregressingFinding)
 }
 
-function validFixedFileScores(file) {
+function validFileScores(file) {
   const before = file['old-score']
   const after = file['new-score']
   if (!isCodeHealthScore(before)) return false
@@ -118,12 +118,38 @@ function isCodeHealthScore(value) {
   return Number.isFinite(value) && value >= 1 && value <= 10
 }
 
+function isNonregressingFinding(finding) {
+  if (!isReportObject(finding)) return false
+  if (finding['change-type'] === 'fixed') return isFixedFinding(finding)
+  if (!validImprovementPenalty(finding)) return false
+  const details = finding['change-details']
+  return nonemptyReportArray(details) && details.every(detail => improvingMeasurement(detail, finding.threshold))
+}
+
+function validImprovementPenalty(finding) {
+  const before = finding['old-pp']
+  const after = finding['new-pp']
+  if (!Number.isFinite(before) || !Number.isFinite(after)) return false
+  if (finding.category === 'Complex Method' && finding['change-type'] === 'improved') {
+    return after >= 0 && before > after
+  }
+  return finding.category === 'Large Method' && finding['change-type'] === 'unchanged' && before === 0 && after === 0
+}
+
+function improvingMeasurement(detail, threshold) {
+  if (!isReportObject(detail) || detail['change-type'] !== 'improved') return false
+  if (!nonemptyReportText(detail.description) || Object.hasOwn(detail, 'change-details')) return false
+  const before = detail['value-before']
+  const after = detail.value
+  return [before, after, threshold].every(Number.isSafeInteger) && threshold > 0 && before > after && after >= threshold
+}
+
 function isFixedFinding(finding) {
   if (!isFixedChange(finding)) return false
   if (!nonemptyReportText(finding.category)) return false
   if (!validFixedPenalty(finding)) return false
   const details = finding['change-details']
-  return nonemptyReportArray(details) && details.every(isFixedDetail)
+  return nonemptyReportArray(details) && details.every(detail => isFixedDetail(detail, finding.threshold))
 }
 
 function validFixedPenalty(finding) {
@@ -132,9 +158,23 @@ function validFixedPenalty(finding) {
   return Number.isFinite(before) && before > 0 && (after === undefined || after === 0)
 }
 
-function isFixedDetail(detail) {
+function isFixedDetail(detail, threshold) {
   if (!isFixedChange(detail)) return false
-  return nonemptyReportText(detail.description) && !Object.hasOwn(detail, 'change-details')
+  if (!nonemptyReportText(detail.description) || Object.hasOwn(detail, 'change-details')) return false
+  return validFixedMeasurements(detail, threshold)
+}
+
+function validFixedMeasurements(detail, threshold) {
+  const before = detail['value-before']
+  const measurements = [before, detail.value, threshold].filter(value => value !== undefined)
+  if (!measurements.every(nonnegativeNumber)) return false
+  if (detail.value === undefined) return true
+  if (!(before > detail.value)) return false
+  return threshold === undefined || (before >= threshold && detail.value <= threshold)
+}
+
+function nonnegativeNumber(value) {
+  return Number.isFinite(value) && value >= 0
 }
 
 function isFixedChange(value) {
