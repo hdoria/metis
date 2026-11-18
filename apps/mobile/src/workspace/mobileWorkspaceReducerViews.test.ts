@@ -4,6 +4,7 @@ import { portableViewYaml, requiredView } from './mobileSavedViewsTestFixtures'
 import { describe, expect, it } from 'vitest'
 import { workspaceScenarioForId } from '../fixtures/workspaceFixtures'
 import { applyMobileWorkspaceEditWithWrites } from './mobileWorkspaceEditing'
+import { applyWorkspaceEditToWritableSnapshot } from '../screens/tabletWorkspacePersistence'
 import { evaluateMobileSavedView } from './mobileSavedViews'
 import type { MobileNote } from './mobileWorkspaceModel'
 
@@ -144,6 +145,45 @@ describe('applyMobileWorkspaceEdit', () => {
     const removed = applyMobileWorkspaceEditWithWrites(snapshot, { type: 'deleteView', viewId: view.id })
     const restored = applyMobileWorkspaceEditWithWrites(removed.snapshot, { type: 'restoreView', view })
     expect(restored.writes[0]).toMatchObject({ kind: 'saveView', path: 'views/projects.yml', content: source })
+  })
+
+  it('reorders a View while preserving unrelated shared metadata', () => {
+    const content = 'name: First\norder: 0\nother: &flag true\nopaque: *flag\n'
+    const first = requiredView(parseMobileSavedViewFile({ content, relativePath: 'views/first.yml' }, 0))
+    const second = requiredView(parseMobileSavedViewFile({
+      content: 'name: Second\norder: 1\n',
+      relativePath: 'views/second.yml',
+    }, 1))
+    const snapshot = { ...workspaceScenarioForId('default'), views: [first, second] }
+    const result = applyWorkspaceEditToWritableSnapshot(snapshot, {
+      direction: 'down',
+      type: 'moveView',
+      viewId: first.id,
+    })
+    const write = result.writes.find((candidate) => candidate.kind === 'saveView' && candidate.path === 'views/first.yml')
+
+    expect(write?.kind === 'saveView' && parse(write.content)).toEqual({ ...parse(content), order: 1 })
+  })
+
+  it('declines a reorder if changing a shared order scalar would rebind an opaque alias', () => {
+    const first = requiredView(parseMobileSavedViewFile({
+      content: 'name: First\nother: &rank 7\norder: &rank 0\nopaque: *rank\n',
+      relativePath: 'views/first.yml',
+    }, 0))
+    const second = requiredView(parseMobileSavedViewFile({
+      content: 'name: Second\norder: 1\n',
+      relativePath: 'views/second.yml',
+    }, 1))
+    const snapshot = { ...workspaceScenarioForId('default'), views: [first, second] }
+    const result = applyWorkspaceEditToWritableSnapshot(snapshot, {
+      direction: 'down',
+      type: 'moveView',
+      viewId: first.id,
+    })
+
+    expect(result.snapshot.sync.kind).toBe('writeFailed')
+    expect(result.snapshot.views).toBe(snapshot.views)
+    expect(result.writes).toEqual([])
   })
 
   it('moves saved views and persists desktop-style dense order values', () => {

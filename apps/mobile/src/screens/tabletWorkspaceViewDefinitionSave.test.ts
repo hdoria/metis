@@ -5,6 +5,7 @@ import { portableViewYaml, requiredView } from '../workspace/mobileSavedViewsTes
 import { applyMobileWorkspaceEditWithWrites } from '../workspace/mobileWorkspaceEditing'
 import { openViewActions } from './tabletWorkspaceActionOpeners'
 import { emptyReadOnlyForm } from './tabletWorkspaceActionForms'
+import { applyWorkspaceEditToWritableSnapshot } from './tabletWorkspacePersistence'
 import { describe, expect, it, vi } from 'vitest'
 import { requiredFixture } from '../fixtures/requiredFixture'
 import { workspaceScenarios } from '../fixtures/workspaceFixtures'
@@ -256,6 +257,85 @@ describe('tablet workspace view definition save', () => {
     })
   })
 
+  it.each([
+    ['condition', sharedFilterViewYaml('  - any: [&shared { field: status, op: equals, value: Todo, extra: keep }]')],
+    ['enclosing group', sharedFilterViewYaml('  - &shared { any: [{ field: status, op: equals, value: Todo, extra: keep }] }')],
+    ['enclosing sequence', sharedFilterViewYaml('  - { any: &shared [{ field: status, op: equals, value: Todo, extra: keep }] }')],
+    ['condition inside a detached alias group', `name: Projects
+template: &group
+  any: [&shared { field: status, op: equals, value: Todo, extra: keep }]
+  future: *shared
+filters: { all: [*group] }
+`],
+    ['group with an alias shadowed at the detached occurrence', `name: Projects
+first: &shared Original
+template: &group
+  any: [{ field: status, op: equals, value: Todo }]
+  future: *shared
+second: &shared Later
+filters: { all: [*group] }
+`],
+  ])('reports a shared %s when the edit would change opaque data', (_kind, content) => {
+    const { snapshot, result } = editFirstNestedFilterValue(content)
+
+    expect(result.snapshot.sync.kind).toBe('writeFailed')
+    expect(result.writes).toEqual([])
+    expect(result.snapshot.views).toBe(snapshot.views)
+    expect(result.snapshot.views?.[0]?.sourceYaml).toBe(content)
+  })
+
+  it('uses the original condition for an alias nested in a detached group', () => {
+    const content = `name: Projects
+first: &shared { field: status, op: equals, value: Todo, extra: original }
+template: &group { any: [*shared] }
+later: &shared { field: type, op: equals, value: Project, extra: later }
+filters: { all: [*group] }
+`
+    const { result } = editFirstNestedFilterValue(content)
+    const write = result.writes.find((candidate) => candidate.kind === 'saveView')
+
+    expect(write && parse(write.content)).toEqual({
+      ...parse(content),
+      filters: { all: [{ any: [{ field: 'status', op: 'equals', value: 'Done', extra: 'original' }] }] },
+    })
+  })
+
+  it('preserves a shared condition when changing a sibling filter and the View name', () => {
+    const content = `name: Projects
+filters:
+  all:
+    - &shared { field: status, op: equals, value: Todo, extra: keep }
+    - { field: type, op: equals, value: Project }
+presentation: { type: kanban, future: *shared }
+`
+    const view = requiredView(parseMobileSavedViewFile({ content, relativePath: 'views/projects.yml' }, 0))
+    const snapshot = { ...workspaceScenarioForId('default'), views: [view] }
+    const form = { ...emptyReadOnlyForm }
+    openViewActions({
+      snapshot,
+      selection: { id: view.id, label: view.definition.name, sectionId: 'views' },
+      setOpenAction: () => {},
+      updateReadOnlyForm: (key, value) => { form[key] = value },
+    })
+    const filters = form.viewFilters
+    if (!('all' in filters)) throw new Error('Expected all filters')
+    const [shared, sibling] = filters.all
+    form.viewFilters = { ...filters, all: [shared, { ...sibling, value: 'Program' }] }
+    form.viewName = 'Programs'
+    const edit = requiredFixture(viewDefinitionSaveEdit(form, view.id, [view]))
+    const result = applyWorkspaceEditToWritableSnapshot(snapshot, edit)
+    const write = result.writes.find((candidate) => candidate.kind === 'saveView')
+
+    expect(write && parse(write.content)).toEqual({
+      name: 'Programs',
+      filters: { all: [
+        { field: 'status', op: 'equals', value: 'Todo', extra: 'keep' },
+        { field: 'type', op: 'equals', value: 'Program' },
+      ] },
+      presentation: { type: 'kanban', future: { field: 'status', op: 'equals', value: 'Todo', extra: 'keep' } },
+    })
+  })
+
   it('rejects blank names and missing desktop saved views', () => {
     const views = workspaceScenarios.default.views ?? []
 
@@ -285,3 +365,32 @@ describe('tablet workspace view definition save', () => {
     }, 'missing-view', views)).toBeNull()
   })
 })
+
+function sharedFilterViewYaml(nestedFilter: string) {
+  return `name: Projects
+filters:
+  all:
+${nestedFilter}
+presentation: { type: kanban, future: *shared }
+`
+}
+
+function editFirstNestedFilterValue(content: string) {
+  const view = requiredView(parseMobileSavedViewFile({ content, relativePath: 'views/projects.yml' }, 0))
+  const snapshot = { ...workspaceScenarioForId('default'), views: [view] }
+  const form = { ...emptyReadOnlyForm }
+  openViewActions({
+    snapshot,
+    selection: { id: view.id, label: view.definition.name, sectionId: 'views' },
+    setOpenAction: () => {},
+    updateReadOnlyForm: (key, value) => { form[key] = value },
+  })
+  const filters = form.viewFilters
+  if (!('all' in filters)) throw new Error('Expected all filters')
+  const [group] = filters.all
+  if (!('any' in group)) throw new Error('Expected any group')
+  form.viewFilters = { ...filters, all: [{ ...group, any: [{ ...group.any[0], value: 'Done' }] }] }
+  const edit = requiredFixture(viewDefinitionSaveEdit(form, view.id, [view]))
+  const result = applyWorkspaceEditToWritableSnapshot(snapshot, edit)
+  return { snapshot, result }
+}

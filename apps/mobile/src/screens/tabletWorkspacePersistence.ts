@@ -19,6 +19,7 @@ import {
 	mobileEditNeedsNoteRead,
 } from "../workspace/mobileNoteRead";
 import { workspacePendingWritePaths } from "../workspace/mobilePendingChanges";
+import { MobileViewSharedAliasError } from "../workspace/mobileViewYaml";
 import {
 	type MobileWorkspaceActionFeedback,
 	mobileWorkspaceActionFeedback,
@@ -26,6 +27,7 @@ import {
 import {
 	applyMobileWorkspaceEditWithWrites,
 	type MobileWorkspaceEdit,
+	type MobileWorkspaceEditResult,
 } from "../workspace/mobileWorkspaceEditing";
 import type { MobileWorkspaceSnapshot } from "../workspace/mobileWorkspaceModel";
 import { requestForStaleNativeCreate } from "../workspace/mobileWorkspaceSnapshotEdits";
@@ -502,14 +504,22 @@ export function applyWorkspaceEditToWritableSnapshot(
 	snapshot: MobileWorkspaceSnapshot,
 	edit: MobileWorkspaceEdit,
 	source?: ReadOnlyWorkspaceRequest["source"],
-) {
+): MobileWorkspaceEditResult {
 	if (isMobileNoteHydration(edit))
 		return applyMobileWorkspaceEditWithWrites(snapshot, edit);
 	if (snapshot.sync.kind === "noVault" || snapshot.sync.kind === "readOnly")
 		return { snapshot, writes: [] };
 	if (mobileEditNeedsNoteRead(edit, snapshot, source))
 		return { snapshot, writes: [] };
-	return withDefaultNoteType(
-		applyMobileWorkspaceEditWithWrites(snapshot, edit),
-	);
+	try {
+		return withDefaultNoteType(
+			applyMobileWorkspaceEditWithWrites(snapshot, edit),
+		);
+	} catch (error) {
+		if (!(error instanceof MobileViewSharedAliasError)) throw error;
+		return {
+			snapshot: { ...snapshot, sync: { kind: "writeFailed" } },
+			writes: [],
+		};
+	}
 }
