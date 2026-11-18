@@ -19,7 +19,16 @@ import type { Settings } from "./types";
 import { streamAiAgent } from "./utils/streamAiAgent";
 
 describe("App.integrations", () => {
-    it("keeps a stale draft until Reload Vault is confirmed and saves against the reloaded bytes", async () => {
+    it("keeps a stale draft until Reload Vault is confirmed and saves against the reloaded bytes", async ({ onTestFinished }) => {
+        // Keep revision hashing inside React's awaited act scope while using real SHA-256 bytes.
+        const digest = vi.spyOn(crypto.subtle, "digest").mockImplementation(async (_algorithm, data) => {
+            const bytes = ArrayBuffer.isView(data)
+                ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+                : new Uint8Array(data);
+            return Uint8Array.from(createHash("sha256").update(bytes).digest()).buffer;
+        });
+        onTestFinished(() => { digest.mockRestore(); });
+
         let disk = "original";
         mockCommandResults.get_note_content = () => disk;
         mockCommandResults.save_note_content = ({ content, expectedRevision }: { content: string; expectedRevision: string }) => {
