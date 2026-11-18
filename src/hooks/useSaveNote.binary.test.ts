@@ -41,11 +41,18 @@ describe("native note persistence", () => {
 		expect(vi.mocked(invoke).mock.calls[1][0]).toBe("save_note_content_bytes");
 	});
 
-    it.each(["config/views/a.yml", "views/a.yaml", "Views/a.yml"])("keeps %s on the ordinary file path", async relative => {
+    it.each([
+        ["config/views/a.yml", false], ["views/a.yaml", false], ["Views/a.yml", false], ["boards/a.yml", true],
+    ] as const)("uses the canonical guarded status for %s", async (relative, guarded) => {
         const path = "/vault/" + relative;
-        await persistContent(path, "x".repeat(256 * 1024 + 1), { content: "old", vaultPath: "/vault" });
-        const [, , options] = vi.mocked(invoke).mock.calls[0];
-        expect(options?.headers).not.toHaveProperty("x-metis-expected-revision");
+        if (path.endsWith(".yml")) vi.mocked(invoke).mockResolvedValueOnce(guarded);
+        await persistContent(path, "x".repeat(256 * 1024 + 1), { content: "abc", vaultPath: "/vault" });
+        const save = vi.mocked(invoke).mock.calls.find(([command]) => command === "save_note_content_bytes");
+        expect(save).toBeDefined();
+        const headers = save![2]?.headers;
+        expect(headers).toMatchObject({ "x-metis-vault-path": btoa("/vault") });
+        if (guarded) expect(headers).toHaveProperty("x-metis-expected-revision", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        else expect(headers).not.toHaveProperty("x-metis-expected-revision");
     });
 
 	it("propagates native save failures without retrying through JSON", async () => {

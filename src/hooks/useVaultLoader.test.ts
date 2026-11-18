@@ -661,7 +661,11 @@ describe('useVaultLoader', () => {
 
       expect(result.current.getNoteStatus('/vault/note/draft.md')).toBe('unsaved')
 
-      act(() => { result.current.clearUnsaved('/vault/note/draft.md') })
+      const isUnsaved = result.current.isUnsaved
+      act(() => {
+        result.current.clearUnsaved('/vault/note/draft.md')
+        expect(isUnsaved('/vault/note/draft.md')).toBe(false)
+      })
 
       expect(result.current.getNoteStatus('/vault/note/draft.md')).toBe('new')
     })

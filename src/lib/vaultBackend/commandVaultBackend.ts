@@ -140,8 +140,7 @@ function createFileOps(options: CommandVaultBackendOptions): VaultFileOps {
   const { dialect, invoke, vaultPath } = options
   const isTauri = dialect === 'tauri'
 
-  const guarded = (path: string) => isTauri && nativeDocumentRequiresRevision(path, vaultPath,
-    candidate => invoke<boolean>('is_saved_view_file', { path: candidate }))
+  const guarded = (path: string) => isTauri && nativeDocumentRequiresRevision(path, vaultPath, invoke)
   const revision = async ({ path, content }: NoteDraft) =>
     await guarded(path) ? nativeFileRevision(content) : contentRevision(content)
 

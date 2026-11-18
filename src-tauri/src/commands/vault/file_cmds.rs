@@ -311,12 +311,11 @@ fn guarded_document(root: &Path, path: &Path) -> bool {
         || vault::is_saved_view_path(root, path)
 }
 
-/// An unbound backend has only an absolute path. Use the registered owning
-/// root to distinguish saved Views from ordinary YAML in nested folders.
+/// Resolve directory aliases and use the registered owner to classify YAML.
 #[tauri::command]
-pub async fn is_saved_view_file(path: String) -> Result<bool, String> {
+pub async fn is_saved_view_file(path: String, vault_path: Option<String>) -> Result<bool, String> {
     super::off_main_thread(move || {
-        super::boundary::boundary_for_path(&path, None)?.saved_view_path(&path)
+        super::boundary::boundary_for_path(&path, vault_path.as_deref())?.saved_view_path(&path)
     })
     .await
 }
@@ -330,28 +329,25 @@ pub async fn save_note_content(
 ) -> Result<(), String> {
     super::off_main_thread(move || {
         let vault = vault_path.as_deref().map(Path::to_string_lossy);
-        with_document_target(&path.to_string_lossy(), vault.as_deref(), |root, target| {
-            let canonical = crate::vault::write_scope::canonical_candidate(target)?;
-            if guarded_document(root, &canonical) {
-                let expected = expected_revision.as_deref().ok_or("stale")?;
-                return vault::guarded_write::replace_existing_checked(
-                    root,
-                    target,
-                    expected,
-                    |_| Ok(content.into_bytes()),
-                );
-            }
-            if expected_revision.is_some() {
-                return Err("ineligible".into());
-            }
-            if target
-                .symlink_metadata()
-                .is_ok_and(|metadata| metadata.file_type().is_symlink())
-            {
-                return Err("ineligible".into());
-            }
-            vault::save_note_content(&canonical.to_string_lossy(), &content)
-        })
+        with_document_target(
+            &path.to_string_lossy(),
+            vault.as_deref(),
+            |root, target, canonical| {
+                if guarded_document(root, canonical) {
+                    let expected = expected_revision.as_deref().ok_or("stale")?;
+                    return vault::guarded_write::replace_existing_checked(
+                        root,
+                        target,
+                        expected,
+                        |_| Ok(content.into_bytes()),
+                    );
+                }
+                if expected_revision.is_some() {
+                    return Err("ineligible".into());
+                }
+                vault::save_note_content(&canonical.to_string_lossy(), &content)
+            },
+        )
     })
     .await
 }

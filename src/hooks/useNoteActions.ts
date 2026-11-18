@@ -39,7 +39,7 @@ export interface NoteActionsConfig {
   removePendingSave?: (path: string) => void
   trackUnsaved?: (path: string) => void
   clearUnsaved?: (path: string) => void
-  unsavedPaths?: Set<string>
+  isUnsaved?: (path: string) => boolean
   markContentPending?: (path: string, content: string) => void
   onNewNotePersisted?: (path: string) => void
   replaceEntry?: (oldPath: string, patch: Partial<VaultEntry> & { path: string }) => void
@@ -425,7 +425,7 @@ function shouldRecordFrontmatterHistory(
 function buildTabManagementOptions(
   config: Pick<
     NoteActionsConfig,
-    'vaultPath' | 'hasEditorDraft' | 'flushBeforeNoteSwitch' | 'onMissingActiveVault' | 'reloadVault' | 'setToastMessage' | 'unsavedPaths'
+    'vaultPath' | 'hasEditorDraft' | 'flushBeforeNoteSwitch' | 'onMissingActiveVault' | 'reloadVault' | 'setToastMessage' | 'isUnsaved'
   >,
 ) {
   const options: {
@@ -437,7 +437,7 @@ function buildTabManagementOptions(
     onUnreadableNoteContent: (entry: VaultEntry) => void
   } = {
     vaultPath: config.vaultPath,
-    hasUnsavedChanges: (path) => Boolean(config.unsavedPaths?.has(path) || config.hasEditorDraft?.(path)),
+    hasUnsavedChanges: (path) => Boolean(config.isUnsaved?.(path) || config.hasEditorDraft?.(path)),
     onMissingActiveVault: (entry, error) => {
       void config.onMissingActiveVault?.(entry, error)
     },

@@ -1,4 +1,4 @@
-import { isGuardedDocument } from '../lib/vaultBackend/contentRevision'
+import { mayNeedDocumentBase } from '../lib/vaultBackend/contentRevision'
 import { invoke } from '@tauri-apps/api/core'
 import { isTauri, mockInvoke } from '../mock-tauri'
 import type { VaultEntry } from '../types'
@@ -425,9 +425,8 @@ function matchesCachedContentVault(entry: VaultEntry, cachedEntry: NoteContentCa
   return cachedEntry.vaultPath === targetVaultPath(entry)
 }
 
-function canTrustCachedContentIdentity(entry: VaultEntry, cachedEntry: NoteContentCacheEntry, vaultPath?: string): boolean {
-  const owner = targetVaultPath(entry) ?? vaultPath
-  if (isTauri() && isGuardedDocument(entry.path, owner) !== false) return false
+function canTrustCachedContentIdentity(entry: VaultEntry, cachedEntry: NoteContentCacheEntry): boolean {
+  if (isTauri() && mayNeedDocumentBase(entry.path)) return false
   return matchesCachedContentVault(entry, cachedEntry)
     && sameIdentity(noteContentIdentity(entry), cachedEntry.identity)
 }
@@ -446,13 +445,13 @@ async function loadNoteContent(target: VaultEntry, forceFresh = false): Promise<
   return requestNoteContent(target).promise
 }
 
-async function loadCachedContentIfFresh(entry: VaultEntry, cachedEntry: NoteContentCacheEntry, vaultPath?: string): Promise<string | null> {
+async function loadCachedContentIfFresh(entry: VaultEntry, cachedEntry: NoteContentCacheEntry): Promise<string | null> {
   if (cachedEntry.value === null) return null
   if (!matchesCachedContentVault(entry, cachedEntry)) {
     prefetchCache.delete(entry.path)
     return null
   }
-  if (canTrustCachedContentIdentity(entry, cachedEntry, vaultPath)) {
+  if (canTrustCachedContentIdentity(entry, cachedEntry)) {
     rememberNoteContent(cachedEntry)
     return cachedEntry.value
   }
@@ -469,7 +468,6 @@ async function loadCachedContentIfFresh(entry: VaultEntry, cachedEntry: NoteCont
 }
 
 export async function loadContentForOpen(options: {
-  vaultPath?: string
   entry: VaultEntry
   forceReload: boolean
   cachedEntry: NoteContentCacheEntry | null
@@ -477,7 +475,7 @@ export async function loadContentForOpen(options: {
   const { entry, forceReload, cachedEntry } = options
 
   if (!forceReload && hasResolvedCachedContent(cachedEntry)) {
-    const cachedContent = await loadCachedContentIfFresh(entry, cachedEntry, options.vaultPath)
+    const cachedContent = await loadCachedContentIfFresh(entry, cachedEntry)
     if (cachedContent !== null) return cachedContent
   }
 

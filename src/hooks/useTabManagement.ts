@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { VaultEntry } from '../types'
 import {
   beginNoteOpenTrace,
@@ -23,7 +23,7 @@ import {
 } from './noteContentCache'
 import { clearParsedNoteBlockCache } from './editorParsedBlockCache'
 import { isTauri } from '../mock-tauri'
-import { documentGeneration, isGuardedDocument } from '../lib/vaultBackend/contentRevision'
+import { documentGeneration, mayNeedDocumentBase } from '../lib/vaultBackend/contentRevision'
 import { getNoteWindowParams, isNoteWindow } from '../utils/windowMode'
 import { workspacePathForEntry } from '../utils/workspaces'
 import type { DocumentBase } from '../lib/vaultBackend/contentRevision'
@@ -38,7 +38,7 @@ interface Tab {
 
 export function loadedTabContent(path: string, content: string, vaultPath?: string): Pick<Tab, 'content' | 'base'> {
   if (!isTauri()) return { content }
-  if (isGuardedDocument(path, vaultPath) === false) return { content }
+  if (!mayNeedDocumentBase(path)) return { content }
   return { content, base: { content, vaultPath } }
 }
 
@@ -473,7 +473,6 @@ async function loadTextEntry(options: Required<Pick<NavigateToEntryOptions, 'for
   try {
     markNoteOpenTrace(entry.path, 'contentLoadStart')
     const content = await loadContentForOpen({
-      vaultPath: options.vaultPath,
       entry,
       forceReload,
       cachedEntry,
@@ -522,6 +521,12 @@ async function navigateToEntry(options: NavigateToEntryOptions) {
   await loadTextEntry({ ...options, forceReload })
 }
 
+function useCurrentDirtyCheck(check: TabManagementOptions['hasUnsavedChanges']) {
+  const latest = useRef(check)
+  useLayoutEffect(() => { latest.current = check }, [check])
+  return useCallback((path: string) => !!latest.current?.(path), [])
+}
+
 export function useTabManagement(options: TabManagementOptions = {}) {
   // Single-note model: tabs has 0 or 1 elements.
   const [tabs, setTabs] = useState<Tab[]>([])
@@ -535,7 +540,9 @@ export function useTabManagement(options: TabManagementOptions = {}) {
   // Sequence counter for rapid-switch safety: only the latest navigation wins.
   const navSeqRef = useRef(0)
   const beforeNavigateSeqRef = useRef(0)
-  const { beforeNavigate, hasUnsavedChanges, onMissingActiveVault, onMissingNotePath, onUnreadableNoteContent } = options
+  const { beforeNavigate, onMissingActiveVault, onMissingNotePath, onUnreadableNoteContent } = options
+
+  const hasUnsavedChanges = useCurrentDirtyCheck(options.hasUnsavedChanges)
 
   const navigation = useMemo(() => ({
     navSeqRef, tabsRef, activeTabPathRef, setTabs, setActiveTabPath, hasUnsavedChanges,
@@ -570,7 +577,7 @@ export function useTabManagement(options: TabManagementOptions = {}) {
     if (!openEntry) return
     requestedActiveTabPathRef.current = openEntry.path
     const alreadyViewingDirtyEntry = notePathsMatch(openEntry.path, activeTabPathRef.current)
-      && !!hasUnsavedChanges?.(openEntry.path)
+      && hasUnsavedChanges(openEntry.path)
     if (!alreadyViewingDirtyEntry) {
       beginNoteOpenTrace(openEntry.path, 'select-note')
     }

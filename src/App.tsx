@@ -589,7 +589,7 @@ function MainApp({ noteWindowParams }: { noteWindowParams: NoteWindowParams | nu
     removePendingSave: vault.removePendingSave,
     trackUnsaved: vault.trackUnsaved,
     clearUnsaved: vault.clearUnsaved,
-    unsavedPaths: vault.unsavedPaths,
+    isUnsaved: vault.isUnsaved,
     markContentPending: (path, content) => appSave.contentChangeRef.current(path, content),
     onNewNotePersisted: handleCreatedVaultEntryPersisted,
     onMissingActiveVault: handleMissingActiveVault,
@@ -1381,7 +1381,7 @@ function MainApp({ noteWindowParams }: { noteWindowParams: NoteWindowParams | nu
     const path = notes.activeTabPathRef.current
     const entry = notes.tabs.find(tab => tab.entry.path === path)?.entry
     if (path && entry) {
-      const confirm = appSave.prepareDraftRecovery({
+      const confirm = await appSave.prepareDraftRecovery({
         path,
         vaultPath: entry.workspace?.path ?? resolvedPath,
         flushBuffers: () => { hasEditorDraft(path) },

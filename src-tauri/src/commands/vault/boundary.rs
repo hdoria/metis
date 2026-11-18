@@ -273,7 +273,7 @@ pub(crate) fn with_registered_vault_mutation<T>(
 pub(crate) fn with_document_target<T>(
     path: &str,
     vault: Option<&str>,
-    action: impl FnOnce(&Path, &Path) -> Result<T, String>,
+    action: impl FnOnce(&Path, &Path, &Path) -> Result<T, String>,
 ) -> Result<T, String> {
     let boundary = boundary_for_path(path, vault).map_err(|error| {
         if error == ACTIVE_VAULT_MISMATCH_ERROR || error == ACTIVE_VAULT_PATH_ERROR {
@@ -284,8 +284,8 @@ pub(crate) fn with_document_target<T>(
     })?;
     with_worktree_mutation(&[&boundary.canonical_root], || {
         let target = boundary.requested_path(path);
-        WriteScope::new(&boundary.canonical_root)?.validate(&target)?;
-        action(&boundary.canonical_root, &target)
+        let canonical = WriteScope::new(&boundary.canonical_root)?.resolve(&target)?;
+        action(&boundary.canonical_root, &target, &canonical)
     })
 }
 

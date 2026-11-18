@@ -355,3 +355,82 @@ async fn outer_vault_refuses_a_document_owned_by_a_nested_worktree() {
     .await;
     assert_eq!(result, Err("ineligible".into()));
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn internal_ordinary_link_updates_its_target_but_other_link_targets_are_refused() {
+    use std::os::unix::fs::symlink;
+    let dir = TempDir::new().unwrap();
+    let outside = TempDir::new().unwrap();
+    let local = dir.path().join("ordinary.txt");
+    let link = dir.path().join("alias.txt");
+    fs::write(&local, b"old").unwrap();
+    symlink(&local, &link).unwrap();
+    save_note_content(link.clone(), "updated".into(), Some(vault_root(&dir)), None)
+        .await
+        .unwrap();
+    assert!(link.symlink_metadata().unwrap().is_symlink());
+    assert_eq!(fs::read(local).unwrap(), b"updated");
+
+    for (name, target) in [
+        ("foreign", outside.path().join("private.txt")),
+        ("dangling", dir.path().join("absent.txt")),
+        ("guarded", dir.path().join("note.md")),
+    ] {
+        if name != "dangling" {
+            fs::write(&target, b"keep").unwrap();
+        }
+        let link = dir.path().join(name);
+        symlink(&target, &link).unwrap();
+        let expected =
+            (name == "guarded").then(|| crate::vault::guarded_write::file_revision(b"keep"));
+        assert!(
+            save_note_content(link, "updated".into(), Some(vault_root(&dir)), expected)
+                .await
+                .is_err()
+        );
+        if name != "dangling" {
+            assert_eq!(fs::read(target).unwrap(), b"keep");
+        }
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn directory_alias_and_canonical_saved_view_share_classification_and_revision() {
+    use std::os::unix::fs::symlink;
+    let dir = TempDir::new().unwrap();
+    let views = dir.path().join("views");
+    fs::create_dir(&views).unwrap();
+    symlink(&views, dir.path().join("boards")).unwrap();
+    let canonical = views.join("status.yml");
+    let alias = dir.path().join("boards/status.yml");
+    fs::write(&canonical, "name: old").unwrap();
+    let root = Some(vault_root(&dir));
+    for path in [&canonical, &alias] {
+        assert!(is_saved_view_file(
+            path.to_string_lossy().into_owned(),
+            Some(dir.path().to_string_lossy().into_owned())
+        )
+        .await
+        .unwrap());
+        assert_eq!(
+            get_note_content(path.clone(), root.clone()).await.unwrap(),
+            "name: old"
+        );
+    }
+    let original = Some(crate::vault::guarded_write::file_revision(b"name: old"));
+    save_note_content(
+        alias.clone(),
+        "name: current".into(),
+        root.clone(),
+        original.clone(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        save_note_content(canonical, "name: stale".into(), root, original).await,
+        Err("stale".into())
+    );
+    assert_eq!(fs::read_to_string(alias).unwrap(), "name: current");
+}

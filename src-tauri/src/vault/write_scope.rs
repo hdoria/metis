@@ -37,6 +37,10 @@ impl WriteScope {
     }
 
     pub(crate) fn validate(&self, path: &Path) -> Result<(), String> {
+        self.resolve(path).map(|_| ())
+    }
+
+    pub(crate) fn resolve(&self, path: &Path) -> Result<PathBuf, String> {
         let resolved = canonical_candidate(path)?;
         if !resolved.starts_with(&self.root) {
             return Err("ineligible".into());
@@ -46,7 +50,7 @@ impl WriteScope {
                 return Err("ineligible".into());
             }
         }
-        Ok(())
+        Ok(resolved)
     }
 
     fn visit(&self, entry: &walkdir::DirEntry) -> bool {

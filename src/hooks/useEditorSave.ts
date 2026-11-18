@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import type { SetStateAction } from 'react'
 import { createVaultBackend } from '../lib/vaultBackend'
+import { invoke } from '@tauri-apps/api/core'
 import { isTauri } from '../mock-tauri'
-import { documentGeneration, isGuardedDocument, recordDocumentEdit, type DocumentBase } from '../lib/vaultBackend/contentRevision'
+import { documentGeneration, mayNeedDocumentBase, nativeDocumentRequiresRevision, recordDocumentEdit, type DocumentBase } from '../lib/vaultBackend/contentRevision'
 import { cacheNoteContent } from './noteContentCache'
 import { notePathsMatch } from '../utils/notePathIdentity'
 import { useSaveNote } from './useSaveNote'
@@ -686,9 +687,9 @@ function useDraftRecovery(
   pendingRef: MutableRefObject<PendingContent | null>,
   timerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>,
 ) {
-  return useCallback((target: RecoveryTarget) => {
+  return useCallback(async (target: RecoveryTarget) => {
     const { path, vaultPath, flushBuffers, isActive } = target
-    if (!isTauri() || !isGuardedDocument(path, vaultPath)) return null
+    if (!isTauri() || !mayNeedDocumentBase(path)) return null
     flushBuffers()
     const pending = pendingRef.current
     const base = options.getDocumentBase?.(path)
@@ -696,10 +697,11 @@ function useDraftRecovery(
     const generation = documentGeneration(base)
     const current = () => isActive() && pendingRef.current === pending
       && options.getDocumentBase?.(path) === base && documentGeneration(base) === generation
+    const owner = base?.vaultPath ?? vaultPath
+    if (!await nativeDocumentRequiresRevision(path, owner, invoke) || !current()) return null
     return async () => {
       flushBuffers()
       if (!current()) return false
-      const owner = base?.vaultPath ?? vaultPath
       const { content } = await createVaultBackend(owner).files.read(path)
       flushBuffers()
       if (!current()) return false

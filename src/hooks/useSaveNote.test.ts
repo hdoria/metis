@@ -49,7 +49,8 @@ describe('useSaveNote', () => {
     const first = { content: disk, vaultPath: '/vault' }
     const detached = { content: disk, vaultPath: '/vault' }
     const acknowledged = vi.fn()
-    vi.mocked(invoke).mockImplementation(async (_cmd, payload) => {
+    vi.mocked(invoke).mockImplementation(async (cmd, payload) => {
+      if (cmd === 'is_saved_view_file') return true
       const { expectedRevision, content } = payload as { expectedRevision: string; content: string }
       if (expectedRevision !== createHash('sha256').update(disk).digest('hex')) throw new Error('stale')
       disk = content

@@ -239,25 +239,24 @@ function useNewNoteTracker() {
 function useUnsavedTracker() {
   const [unsavedPaths, setUnsavedPaths] = useState<Set<string>>(new Set())
 
+  const current = useRef(unsavedPaths)
+  const publish = useCallback((next: Set<string>) => {
+    current.current = next
+    setUnsavedPaths(next)
+  }, [])
+  const isUnsaved = useCallback((path: string) => current.current.has(path), [])
   const trackUnsaved = useCallback((path: string) => {
-    setUnsavedPaths((prev) => {
-      if (prev.has(path)) return prev
-      return new Set(prev).add(path)
-    })
-  }, [])
-
+    if (!current.current.has(path)) publish(new Set(current.current).add(path))
+  }, [publish])
   const clearUnsaved = useCallback((path: string) => {
-    setUnsavedPaths((prev) => {
-      if (!prev.has(path)) return prev
-      const next = new Set(prev)
-      next.delete(path)
-      return next
-    })
-  }, [])
+    if (!current.current.has(path)) return
+    const next = new Set(current.current)
+    next.delete(path)
+    publish(next)
+  }, [publish])
+  const clearAll = useCallback(() => publish(new Set()), [publish])
 
-  const clearAll = useCallback(() => setUnsavedPaths(new Set()), [])
-
-  return { unsavedPaths, trackUnsaved, clearUnsaved, clearAll }
+  return { unsavedPaths, isUnsaved, trackUnsaved, clearUnsaved, clearAll }
 }
 
 function usePendingSaveTracker() {
@@ -1218,6 +1217,7 @@ function useVaultLoaderResult({
     addPendingSave: pendingSave.addPendingSave,
     removePendingSave: pendingSave.removePendingSave,
     unsavedPaths: unsaved.unsavedPaths,
+    isUnsaved: unsaved.isUnsaved,
     trackUnsaved: unsaved.trackUnsaved,
     clearUnsaved: unsaved.clearUnsaved,
   }

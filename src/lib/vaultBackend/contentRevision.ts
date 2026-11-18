@@ -1,4 +1,4 @@
-import { normalizeNotePathForIdentity } from '../../utils/notePathIdentity'
+import type { CommandInvoker } from './commandVaultBackend'
 import type { VaultRevision } from './types'
 
 // Client-side revision for stores that keep no version of their own (local
@@ -47,22 +47,15 @@ export function recordDocumentEdit(base?: DocumentBase) {
   if (base) editGenerations.set(base, documentGeneration(base) + 1)
 }
 
-// An unbound absolute YAML path needs the registered native owner to classify it.
-export function isGuardedDocument(path: string, vaultPath?: string): boolean | undefined {
-  if (/\.(md|markdown)$/iu.test(path)) return true
-  if (!vaultPath && path.endsWith('.yml')) return undefined
-  const normalized = normalizeNotePathForIdentity(path)
-  const root = vaultPath && normalizeNotePathForIdentity(vaultPath)
-  const relative = root && normalized.startsWith(root + '/') ? normalized.slice(root.length + 1) : normalized
-  return /^views\/[^/]+\.yml$/u.test(relative)
+// A directory alias can expose a saved View anywhere in the vault. Only the
+// native owner can distinguish those YAML paths from ordinary files.
+export function mayNeedDocumentBase(path: string): boolean {
+  return /\.(md|markdown)$/iu.test(path) || path.endsWith('.yml')
 }
 
-export function nativeDocumentRequiresRevision(
-  path: string,
-  vaultPath: string | undefined,
-  classifyView: (path: string) => Promise<boolean>,
-): boolean | Promise<boolean> {
-  return isGuardedDocument(path, vaultPath) ?? classifyView(path)
+export function nativeDocumentRequiresRevision(path: string, vaultPath: string | undefined, invoke: CommandInvoker) {
+  if (path.endsWith('.yml')) return invoke<boolean>('is_saved_view_file', { path, vaultPath })
+  return mayNeedDocumentBase(path)
 }
 
 export async function nativeFileRevision(content: string): Promise<string> {

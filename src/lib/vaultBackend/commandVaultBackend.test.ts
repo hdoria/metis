@@ -380,3 +380,19 @@ it.each([true, false])('uses the actual owner for an unbound YAML file (saved Vi
     await expect(backend.files.write(path, 'ordinary')).resolves.toMatchObject({ status: 'written' })
   }
 })
+
+it.each([
+  ['views/status.yml', true],
+  ['board-alias/status.yml', true],
+  ['views/status.yml', false],
+])('uses the canonical saved View classification for bound %s (%s)', async (relative, savedView) => {
+  const path = VAULT + '/' + relative
+  const store = fileStore('old')
+  const { backend, calls } = harness('tauri', { ...store.responders, is_saved_view_file: () => savedView })
+  const read = await backend.files.read(path)
+  expect(read.revision).toBe(savedView ? sha('old') : contentRevision('old'))
+  await expect(backend.files.write(path, 'new', { baseRevision: read.revision })).resolves.toMatchObject({ status: 'written' })
+  expect(calls).toContainEqual({ command: 'is_saved_view_file', args: { path, vaultPath: VAULT } })
+  const save = calls.find(call => call.command === 'save_note_content')
+  expect(save?.args?.expectedRevision).toBe(savedView ? read.revision : undefined)
+})

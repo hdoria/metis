@@ -12,6 +12,7 @@ import {
   NOTE_CONTENT_ENTRY_MAX_BYTES,
   NOTE_CONTENT_PREFETCH_CONCURRENCY,
 } from './useTabManagement'
+import { createDeferred, makeEntry } from './useTabManagement.test-utils'
 import { getCachedNoteContentEntry } from './noteContentCache'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
@@ -19,30 +20,6 @@ vi.mock('../mock-tauri', () => ({
   isTauri: vi.fn(() => false),
   mockInvoke: vi.fn().mockResolvedValue('# Mock content'),
 }))
-
-const makeEntry = (overrides: Partial<VaultEntry> = {}): VaultEntry => ({
-  path: '/vault/note/test.md',
-  filename: 'test.md',
-  title: 'Test Note',
-  isA: 'Note',
-  aliases: [],
-  belongsTo: [],
-  relatedTo: [],
-  status: 'Active',
-  archived: false,
-  modifiedAt: 1700000000,
-  createdAt: 1700000000,
-  fileSize: 100,
-  snippet: '',
-  wordCount: 0,
-  relationships: {},
-  icon: null,
-  color: null,
-  order: null,
-  template: null, sort: null,
-  outgoingLinks: [],
-  ...overrides,
-})
 
 type HookState = { current: ReturnType<typeof useTabManagement> }
 
@@ -147,14 +124,6 @@ async function selectFailingNote(options: FailedSelectionOptions) {
       expect.any(Error),
     )
   }
-}
-
-function createDeferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((res) => {
-    resolve = res
-  })
-  return { promise, resolve }
 }
 
 type Deferred = ReturnType<typeof createDeferred<void>>

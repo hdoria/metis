@@ -263,7 +263,7 @@ describe('useEditorSave', () => {
     })
     const { result } = renderHook(() => useEditorSave({ updateVaultContent, setTabs, setToastMessage, getDocumentBase: () => base }))
     act(() => result.current.handleContentChange(path, 'first draft'))
-    const confirm = result.current.prepareDraftRecovery({ path, vaultPath: '/vault', flushBuffers: vi.fn(), isActive: () => true })
+    const confirm = await result.current.prepareDraftRecovery({ path, vaultPath: '/vault', flushBuffers: vi.fn(), isActive: () => true })
     expect(confirm).not.toBeNull()
     const recovery = confirm!()
     act(() => result.current.handleContentChange(path, 'later draft'))
@@ -691,4 +691,18 @@ describe('useEditorSave', () => {
       content: 'version 2',
     })
   })
+})
+
+it('offers stale draft recovery for a bound directory alias of a saved View', async () => {
+  vi.mocked(isTauri).mockReturnValue(true)
+  const path = '/vault/boards/status.yml'
+  const base = { content: 'original', rejected: true, vaultPath: '/vault' }
+  vi.mocked(invoke).mockImplementation(async command => command === 'is_saved_view_file' ? true : 'disk')
+  const setTabs = vi.fn()
+  const { result } = renderHook(() => useEditorSave({ updateVaultContent: vi.fn(), setTabs, setToastMessage: vi.fn(), getDocumentBase: () => base }))
+  const confirm = await result.current.prepareDraftRecovery({ path, vaultPath: '/vault', flushBuffers: vi.fn(), isActive: () => true })
+  expect(confirm).toBeTypeOf('function')
+  expect(setTabs).not.toHaveBeenCalled()
+  await expect(confirm!()).resolves.toBe(true)
+  expect(setTabs).toHaveBeenCalledOnce()
 })
