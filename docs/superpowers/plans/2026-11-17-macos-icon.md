@@ -14,7 +14,7 @@
 
 - Preserve Métis artwork, colors, theme selection, vault-color mapping and alpha during recoloring.
 - Use a 1024px transparent canvas, centered 824px tile at (100,100), radius 185px, with consistent scaling. These dimensions are our implementation choice, not a claim that the user supplied them.
-- Keep non-macOS assets and behavior, updater/Sentry/credential/license configuration and version unchanged. No dependencies, Icon Composer migration or public distribution.
+- Keep non-macOS assets and behavior and updater/Sentry/credential/license configuration unchanged. Align only package, Cargo package/lock and Tauri release versions to 0.1.1. No dependency versions, Icon Composer migration or public distribution.
 - Test only disposable profiles/preview apps; do not read real vaults, close the running app or overwrite an installed app.
 
 ## Review Focus
@@ -38,12 +38,22 @@
 - [x] Run focused Rust tests and `cargo check --locked`; verify all ICNS representations, original/non-Mac asset hashes, regeneration determinism, and visual previews at normal Dock sizes. Record exact commands/results and limitations.
 - [x] Commit only assigned files with `fix(macos): normalize dock icon shape and padding`, write the implementation report and await independent spec/quality review. Never push, install or spawn agents.
 
+### Task 2: Align the private correction release version
+
+**Files:** Modify only `package.json` version, `src-tauri/Cargo.toml` package version, `src-tauri/Cargo.lock` root `metis` package version and `src-tauri/tauri.conf.json` version.
+
+**Interfaces:** All four release versions become exactly `0.1.1`; the existing `v0.1.0` draft remains untouched. No dependency, key, workflow, feature or asset changes.
+
+- [ ] Update the four version fields, preserving every dependency/lock entry and Task 1 generator command. Do not replace all `0.1.0` lock entries.
+- [ ] Run the existing release guard tests, version-related tests, focused native icon tests and `cargo check --locked`. Confirm metadata consistency and unchanged dependency graph. No new tests that merely mirror the metadata edits.
+- [ ] Commit assigned files with `chore(release): prepare private macos v0.1.1`; verify `pnpm release:macos plan v0.1.1` from a clean checkout and report actual results for scoped independent review. No pushes, workflow dispatch or credentials access.
+
 ### Integration and delivery
 
 - [ ] Obtain a fresh combined review, including the separately prepared Kanban proposal's builder check. Resolve material findings with focused checks.
 - [ ] Run lint, locale validation, frontend build, relevant native/release tests, full application tests and targeted CodeScene analysis. Preserve the actual pre-push hook.
 - [ ] Integrate on main and confirm hosted CI. Preserve the identical untracked research note in the original checkout through comparison and an external backup before removing only that owned duplicate.
-- [ ] Use the existing private macOS release pipeline to prepare and verify the exact packaged ICNS/runtime source provenance if preflight permits. No draft replacement, public release or installed-app overwrite. Record native preview/package evidence and actual limitations.
+- [ ] Dispatch the existing private macOS release workflow for `v0.1.1` on verified main, using its existing GitHub credentials. Download and independently verify the new draft's exact packaged ICNS/runtime source provenance. No earlier draft replacement, public release, key export or installed-app overwrite. Record native preview/package evidence and actual limitations.
 - [ ] Present the completed icon correction and concrete Kanban scope; request only genuinely remaining installation/product decisions after the artifacts are reviewable.
 
 ## Implementation evidence
