@@ -1,6 +1,6 @@
 # Saved View Kanban verification
 
-Reviewed repair source: `cf69fc41df415f375b16c9e9cbcdad29a33f558a`. The complete frontend aggregate is on `5669190b620462288a5eedbec323698bc5fc1b82`; the strengthened View-observation test is on `21e6ec32a22ab61fcc2c66830fb9ea425b818009`. The subsequent repair changes native persistence and the CodeScene script, with covering checks below. All implementation task gates and the final independent repair verification are approved. Hosted main CI is the remaining delivery gate; its exact SHA and result are recorded in the delivery handoff.
+Reviewed runtime repair source: `cf69fc41df415f375b16c9e9cbcdad29a33f558a`. The complete application aggregate with CI settings is on `ac4c177b81cdc190f5013efcc31fff327a62a9e2`, which repairs only test synchronization after the first hosted run. All implementation and independent repair reviews are approved. A fresh hosted main CI run remains the delivery gate; its exact SHA and result are recorded in the handoff.
 
 ## Resulting behavior
 
@@ -18,11 +18,12 @@ The separate raw-editor compatibility fix consumes a fired debounce, preventing 
 
 | Check | Recorded result |
 |---|---|
-| Full `pnpm test`: desktop | 6,757 passed, 1 skipped, 694 files on 5669190 |
+| Full `pnpm test`: desktop | 6,758 passed, 1 skipped, 694 files on ac4c177 with CI coverage/settings |
 | Packaging helpers / web configuration / development mock | 79 / 45 / 4 passed in that aggregate |
-| Server | 1,055 passed, 2 skipped, 49 files; 94.84% statements |
+| Server | 1,055 passed, 2 skipped, 49 files; 94.56% statements on ac4c177 |
 | Final focused renderer/editor/View observation tests | 181 passed, five files on 21e6ec3; no unwrapped-act diagnostics |
 | Mobile typecheck, lint and complete suite | Passed; 2,818 tests, 461 files |
+| Related App/save/reload CI-repair tests | 221 passed, seven files on ac4c177; focused ESLint passed |
 | Shared mobile producer/codec tests | 30 passed, two files |
 | Rust fmt and locked check | Passed on committed macOS source |
 | Rust library suite | 1,259 passed, 2 ignored on cf69fc4 |
@@ -32,11 +33,12 @@ The separate raw-editor compatibility fix consumes a fired debounce, preventing 
 | Separately selected successful-pull Chromium case | 1 passed, zero retries |
 | CodeScene hook tests | 26 passed, zero skipped on cf69fc4 |
 | Actual CodeScene comparison 1c36918..cf69fc4 | 259 changed files, all 226 eligible checked; passed |
+| CodeScene committed CI-test correction | 1cfa4b0..ac4c177 passed, one eligible file |
 | Targeted CodeScene MCP review | Four original fix files and three repair targets scored 10.0, no findings |
 
 The desktop skip is the existing opt-in 6,000-line performance benchmark (`METIS_PERF_TESTS=1`). Server skips are existing commit-on-write and background-push SSE cases. Native ignores are existing Claude/Codex subprocess entrypoints. They are not counted as passing. An older macOS Swift bridge run passed 99 tests in Task2b; no current full iOS app/device build is implied.
 
-The current native aggregate and committed locked check verify cf69fc4 on macOS. Windows partial-failure states are injected through the actual production staging, destructor and reconciliation path on disposable macOS files. The Windows API adapter and Windows-only alternate-stream integration test were not executed; Linux/Windows runtime behavior was not exercised. The last test-only commit's 181-test run supplements the complete product-source aggregate; it does not relabel the older aggregate as a run on the new test tree.
+The current native aggregate and committed locked check verify cf69fc4 on macOS. Windows partial-failure states are injected through the actual production staging, destructor and reconciliation path on disposable macOS files. The Windows API adapter and Windows-only alternate-stream integration test were not executed; Linux/Windows runtime behavior was not exercised. The full aggregate on ac4c177 uses CI=true, two workers, the existing 30-second test timeout and coverage with unchanged source scope/thresholds. Frontend coverage is 86.68% statements, 77.98% branches, 89.06% functions and 90.10% lines; server coverage is 94.56%, 88.86%, 94.65% and 95.65% respectively. Both LCOV files are nonempty. Earlier mobile, native, focused View and Chromium results remain tied to their stated revisions; the CI repair changes no product code.
 
 ## Native metadata and durability
 
@@ -57,6 +59,8 @@ Tests cover pointer and keyboard moves, cancellation before/after activation, pe
 ## Review and failed-run record
 
 All per-task reviews approved their final scopes. Whole-branch review found 11 issues: native ACL/xattr loss, stale View observations, opaque decimal changes, false CodeScene rejection, backlink partial-success reporting, sibling label collision, English drag role, search-close focus, wall-clock smoke timing, React diagnostics and superseded autosave feedback. The first sequential fix wave closed nine original findings. Independent scoped review retained numeric type preservation and contradictory CodeScene metrics, and found a Windows partial-failure cleanup path that could remove both copies. The bounded repair adds recoverable Windows publication, preserves explicit string types across tags/anchors with complete opaque-map validation, and rejects incomplete/contradictory measured ratios while keeping documented positive forms. Native483 targeted/1,259 aggregate,26 hook and30 mobile codec tests passed. A fresh-context independent verifier approved all three repairs at cf69fc4 with no new Critical, Important or Minor finding in the repair diff. All blocking findings are closed. Integration and hosted CI follow the project delivery workflow. A Unicode block-scalar followed by a high-precision number safely refuses the edit; that usability limitation is explicitly deferred without weakening byte validation.
+
+The first hosted run, [44306578327](https://github.com/hdoria/metis/actions/runs/44306578327), failed one App integration test after 6,757 passes and one skip. It queried Cancel before an asynchronous recovery dialog committed. An unchanged diagnostic preload delayed React scheduling and reproduced the exact original failure. Awaited async act around both reload dispatches and confirmation, with queries scoped to the live dialog, passed the same probe. All original stale-write, cancel/draft/disk, reloaded-content and final guarded-write assertions remain. The exact hosted scheduler timing is unknown. A fresh independent reviewer approved this test-only correction without findings; the subsequent local CI-like aggregate passed 7,941 tests with three existing skips. No timeout, retry, skip, production guard or coverage threshold was changed. The next hosted result belongs in the delivery handoff.
 
 The original full-range CodeScene wrapper rejected improved/unchanged findings with improving scores. The interpreter now accepts only the demonstrated consistent nonregressing shapes, with exact positive and adversarial fixtures. The actual gate subsequently caught new source regressions introduced during the fix; these were refactored. No threshold, exclusion, authentication rule or error block was relaxed for those regressions.
 
