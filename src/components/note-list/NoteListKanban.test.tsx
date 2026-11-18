@@ -506,3 +506,34 @@ it('announces toolbar success after the requested property is published before c
   await act(async () => result.resolve())
   expect(screen.getByRole('status')).toHaveTextContent('Presentation updated.')
 })
+
+it.each(['success', 'failure'] as const)('drops old toolbar %s when an observed change is reverted', async outcome => {
+  const oldChoice = Promise.withResolvers<void>()
+  const newChoice = Promise.withResolvers<void>()
+  const props = toolbarOptions()
+  props.onPropertyChange.mockReturnValueOnce(oldChoice.promise).mockReturnValueOnce(newChoice.promise)
+  const { rerender } = render(<KanbanToolbar {...props} />)
+  const groupBy = () => screen.getByRole('combobox', { name: 'Group by' })
+
+  await selectOption(groupBy(), 'Stage')
+  rerender(<KanbanToolbar {...props} view={{ ...view, revision: 'view-2' }} property="Stage" />)
+  expect(groupBy()).toHaveTextContent('Stage')
+  expect(groupBy()).toHaveAttribute('aria-disabled', 'true')
+
+  rerender(<KanbanToolbar {...props} view={{ ...view, revision: 'view-3' }} />)
+  expect(groupBy()).toHaveTextContent('Status')
+  expect(groupBy()).not.toHaveAttribute('aria-disabled', 'true')
+  expect(screen.getByRole('status')).toBeEmptyDOMElement()
+
+  await selectOption(groupBy(), 'Priority')
+  expect(props.onPropertyChange.mock.calls).toEqual([['Stage'], ['Priority']])
+  await act(async () => {
+    if (outcome === 'success') oldChoice.resolve()
+    else oldChoice.reject(new Error('old request'))
+  })
+  expect(groupBy()).toHaveAttribute('aria-disabled', 'true')
+  expect(screen.getByRole('status')).toBeEmptyDOMElement()
+
+  await act(async () => newChoice.resolve())
+  expect(screen.getByRole('status')).toHaveTextContent('Presentation updated.')
+})

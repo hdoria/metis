@@ -89,14 +89,18 @@ function presentationKey(mode: CollectionPresentationType, property: string) {
 
 function useToolbarPresentation(mode: CollectionPresentationType, property: string) {
   const current = presentationKey(mode, property)
-  const [intent, setIntent] = useState({ scope: 0, origin: current, requested: current })
+  const [intent, setIntent] = useState({
+    scope: 0, observed: current, requested: null as string | null,
+  })
 
-  if (current !== intent.origin && current !== intent.requested) {
-    setIntent({ scope: intent.scope + 1, origin: current, requested: current })
+  if (current !== intent.observed) {
+    // Acknowledgement advances the observed presentation within this action's scope.
+    const scope = current === intent.requested ? intent.scope : intent.scope + 1
+    setIntent({ scope, observed: current, requested: null })
   }
 
   function expect(nextMode: CollectionPresentationType, nextProperty: string) {
-    setIntent({ scope: intent.scope, origin: current, requested: presentationKey(nextMode, nextProperty) })
+    setIntent({ ...intent, requested: presentationKey(nextMode, nextProperty) })
   }
 
   return { scope: intent.scope, expect }
