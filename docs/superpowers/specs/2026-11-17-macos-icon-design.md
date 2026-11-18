@@ -20,7 +20,7 @@ Geometry is an implementation call: a 1024px transparent canvas, a centered 824p
 - Use existing dependencies and the ICNS fallback. No Icon Composer, Xcode migration, updater/Sentry/credential/license changes, public release or automatic modification of an installed application.
 - Prepare version 0.1.1 with the existing GitHub draft-only signed/notarized pipeline after quality CI succeeds for the exact source. Update only the four release-version fields; preserve all dependency versions and the updater public key. Preserve earlier artifacts and the 0.1.0 draft. Installation or closing an open application is a separate final action.
 
-Release-route correction: the initial local build stopped before running commands because the local updater key files are absent. The configured repository secrets include the existing signing key and all release credentials. Use that established CI boundary without exporting or recreating a key. The existing 0.1.0 draft belongs to different source and cannot be replaced under release policy; the patch increment is an implementation decision needed for the new private package, not a new product feature.
+Release-route correction: the initial local build stopped before running commands because the local updater key files are absent. GitHub lists all nine required release secret names. The signing run will verify that their values work. Use that established CI boundary without exporting or recreating a key. The existing 0.1.0 draft belongs to different source and cannot be replaced under release policy; the patch increment is an implementation decision needed for the new private package, not a new product feature.
 
 ## Acceptance and stopping condition
 
