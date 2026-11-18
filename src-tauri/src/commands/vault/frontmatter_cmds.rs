@@ -153,3 +153,6 @@ mod tests {
         assert!(error.contains("Path must stay inside the active vault"));
     }
 }
+
+mod kanban_cmds;
+pub use kanban_cmds::*;

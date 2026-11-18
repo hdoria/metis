@@ -283,6 +283,8 @@ macro_rules! app_invoke_handler {
             commands::create_note_content,
             commands::save_note_content,
             commands::save_note_content_bytes,
+            commands::inspect_kanban_cards,
+            commands::move_kanban_card,
             commands::update_frontmatter,
             commands::delete_frontmatter_property,
             commands::rename_note,

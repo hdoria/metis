@@ -117,7 +117,7 @@ impl VaultBoundary {
         Ok(path_to_string(&requested))
     }
 
-    fn requested_path(&self, raw_path: &str) -> PathBuf {
+    pub(super) fn requested_path(&self, raw_path: &str) -> PathBuf {
         let expanded = PathBuf::from(expand_tilde(raw_path).into_owned());
         if expanded.is_absolute() {
             expanded
