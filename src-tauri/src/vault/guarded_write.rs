@@ -288,7 +288,7 @@ pub(crate) fn replace_existing_checked(
     metadata::preserve(original.handle.as_file(), staged.as_file()).map_err(io_code)?;
     staged.as_file().sync_all().map_err(io_code)?;
     revalidate()?;
-    metadata::publish(staged, target).map_err(io_code)
+    metadata::publish(staged, target, &original.handle).map_err(io_code)
 }
 
 #[cfg(test)]

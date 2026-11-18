@@ -123,37 +123,26 @@ pub(super) fn preserve(_source: &File, _staged: &File) -> io::Result<()> {
 }
 
 #[cfg(not(windows))]
-pub(super) fn publish(staged: NamedTempFile, target: &Path) -> io::Result<()> {
+pub(super) fn publish(
+    staged: NamedTempFile,
+    target: &Path,
+    _original: &same_file::Handle,
+) -> io::Result<()> {
     staged
         .persist(target)
         .map(|_| ())
         .map_err(|error| error.error)
 }
 
+#[cfg(any(windows, test))]
+#[path = "guarded_windows_publish.rs"]
+mod windows_publish;
+
 #[cfg(windows)]
-pub(super) fn publish(staged: NamedTempFile, target: &Path) -> io::Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-    use std::ptr::null;
-    use windows_sys::Win32::Storage::FileSystem::ReplaceFileW;
-    let wide =
-        |path: &Path| -> Vec<u16> { path.as_os_str().encode_wide().chain(Some(0)).collect() };
-    let target = wide(target);
-    let mut temporary = staged.into_temp_path();
-    let replacement = wide(&temporary);
-    // Zero flags: Windows must merge the original DACL and named streams.
-    if unsafe {
-        ReplaceFileW(
-            target.as_ptr(),
-            replacement.as_ptr(),
-            null(),
-            0,
-            null(),
-            null(),
-        )
-    } == 0
-    {
-        return Err(io::Error::last_os_error());
-    }
-    temporary.disable_cleanup(true);
-    Ok(())
+pub(super) fn publish(
+    staged: NamedTempFile,
+    target: &Path,
+    original: &same_file::Handle,
+) -> io::Result<()> {
+    windows_publish::publish_with(staged, target, original, windows_publish::replace_file)
 }
