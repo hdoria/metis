@@ -1,4 +1,6 @@
 //! Cooperative writers share one OS lock per worktree, including sibling vaults.
+#[path = "guarded_metadata.rs"]
+mod metadata;
 use fs2::FileExt;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
@@ -179,6 +181,8 @@ struct ExistingTarget {
     handle: same_file::Handle,
     bytes: Vec<u8>,
     permissions: fs::Permissions,
+    #[cfg(unix)]
+    change_time: (i64, i64),
 }
 
 fn read_target(root: &Path, path: &Path) -> Result<ExistingTarget, String> {
@@ -203,7 +207,13 @@ fn read_target(root: &Path, path: &Path) -> Result<ExistingTarget, String> {
             .map_err(io_code)?,
     )
     .map_err(io_code)?;
-    let permissions = handle.as_file().metadata().map_err(io_code)?.permissions();
+    let metadata = handle.as_file().metadata().map_err(io_code)?;
+    let permissions = metadata.permissions();
+    #[cfg(unix)]
+    let change_time = {
+        use std::os::unix::fs::MetadataExt;
+        (metadata.ctime(), metadata.ctime_nsec())
+    };
     if permissions.readonly() {
         return Err("read_only".into());
     }
@@ -216,6 +226,8 @@ fn read_target(root: &Path, path: &Path) -> Result<ExistingTarget, String> {
         handle,
         bytes,
         permissions,
+        #[cfg(unix)]
+        change_time,
     })
 }
 
@@ -273,16 +285,10 @@ pub(crate) fn replace_existing_checked(
     let mut staged =
         tempfile::NamedTempFile::new_in(target.parent().ok_or("ineligible")?).map_err(io_code)?;
     staged.write_all(&replacement).map_err(io_code)?;
-    staged
-        .as_file()
-        .set_permissions(original.permissions.clone())
-        .map_err(io_code)?;
+    metadata::preserve(original.handle.as_file(), staged.as_file()).map_err(io_code)?;
     staged.as_file().sync_all().map_err(io_code)?;
     revalidate()?;
-    staged
-        .persist(target)
-        .map_err(|error| io_code(error.error))?;
-    Ok(())
+    metadata::publish(staged, target).map_err(io_code)
 }
 
 #[cfg(test)]
@@ -486,6 +492,39 @@ mod tests {
         let failure = write(&linked, &note, &file_revision(b"original"), b"new").unwrap_err();
         assert!(matches!(failure.as_str(), "git_conflict" | "unavailable"));
         assert_eq!(fs::read(note).unwrap(), b"original");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn guarded_save_retains_acl_and_extended_attribute() {
+        let dir = tempfile::tempdir().unwrap();
+        let note = dir.path().join("Example.md");
+        fs::write(&note, b"old").unwrap();
+        let run = |command: &str, args: &[&str]| {
+            let result = Command::new(command)
+                .args(args)
+                .arg(&note)
+                .output()
+                .unwrap();
+            assert!(result.status.success(), "{:?}", result.stderr);
+            String::from_utf8(result.stdout).unwrap()
+        };
+        let old_time = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(123456);
+        File::open(&note).unwrap().set_modified(old_time).unwrap();
+        run("chmod", &["+a", "everyone deny execute"]);
+        run("xattr", &["-w", "org.example.metis.tag", "fixture"]);
+        write(dir.path(), &note, &file_revision(b"old"), b"new").unwrap();
+        assert!(note.metadata().unwrap().modified().unwrap() > old_time);
+        assert!(run("ls", &["-le"]).contains("everyone deny execute"));
+        assert_eq!(
+            run("xattr", &["-p", "org.example.metis.tag"]).trim(),
+            "fixture"
+        );
+        assert_eq!(fs::read(&note).unwrap(), b"new");
+        let plain = dir.path().join("plain.md");
+        fs::write(&plain, b"old").unwrap();
+        write(dir.path(), &plain, &file_revision(b"old"), b"new").unwrap();
+        assert_eq!(fs::read(plain).unwrap(), b"new");
     }
 
     #[cfg(target_os = "macos")]

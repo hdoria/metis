@@ -2533,6 +2533,7 @@ dependencies = [
  "futures-util",
  "gray_matter",
  "ironcalc_base",
+ "libc",
  "log",
  "notify",
  "objc2",
@@ -2561,6 +2562,8 @@ dependencies = [
  "tokio",
  "uuid",
  "walkdir",
+ "windows-sys 0.59.0",
+ "xattr",
  "yaml-rust2",
 ]
 
