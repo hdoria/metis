@@ -3,6 +3,8 @@ import { APP_STORAGE_KEYS } from '../constants/appStorage'
 import type { VaultConfig } from '../types'
 import { migrateLocalStorageToVaultConfig } from './configMigration'
 
+const persist = () => true
+
 function makeConfig(overrides: Partial<VaultConfig> = {}): VaultConfig {
   return {
     zoom: null,
@@ -29,7 +31,7 @@ describe('migrateLocalStorageToVaultConfig', () => {
 
   // 1. Fresh install, no localStorage data
   it('returns default config unchanged when localStorage is empty', () => {
-    const result = migrateLocalStorageToVaultConfig(makeConfig())
+    const result = migrateLocalStorageToVaultConfig(makeConfig(), persist)
     expect(result).toEqual(makeConfig())
   })
 
@@ -39,7 +41,7 @@ describe('migrateLocalStorageToVaultConfig', () => {
     store[APP_STORAGE_KEYS.zoom] = '120'
 
     const config = makeConfig()
-    const result = migrateLocalStorageToVaultConfig(config)
+    const result = migrateLocalStorageToVaultConfig(config, persist)
     expect(result.zoom).toBeNull()
   })
 
@@ -50,70 +52,81 @@ describe('migrateLocalStorageToVaultConfig', () => {
     ['150', 1.5],
   ])('migrates zoom "%s" → %s', (raw, expected) => {
     store[APP_STORAGE_KEYS.zoom] = raw
-    const result = migrateLocalStorageToVaultConfig(makeConfig())
+    const result = migrateLocalStorageToVaultConfig(makeConfig(), persist)
     expect(result.zoom).toBe(expected)
   })
 
   it('ignores invalid zoom values', () => {
     store[APP_STORAGE_KEYS.zoom] = 'banana'
-    expect(migrateLocalStorageToVaultConfig(makeConfig()).zoom).toBeNull()
+    expect(migrateLocalStorageToVaultConfig(makeConfig(), persist).zoom).toBeNull()
 
     store[APP_STORAGE_KEYS.zoom] = '50'
-    expect(migrateLocalStorageToVaultConfig(makeConfig()).zoom).toBeNull()
+    expect(migrateLocalStorageToVaultConfig(makeConfig(), persist).zoom).toBeNull()
 
     store[APP_STORAGE_KEYS.zoom] = '200'
-    expect(migrateLocalStorageToVaultConfig(makeConfig()).zoom).toBeNull()
+    expect(migrateLocalStorageToVaultConfig(makeConfig(), persist).zoom).toBeNull()
   })
 
   // 4. View mode migration
   it.each(['editor-only', 'editor-list', 'all'])('migrates view mode "%s"', (mode) => {
     store[APP_STORAGE_KEYS.viewMode] = mode
-    const result = migrateLocalStorageToVaultConfig(makeConfig())
+    const result = migrateLocalStorageToVaultConfig(makeConfig(), persist)
     expect(result.view_mode).toBe(mode)
   })
 
   it('ignores invalid view mode strings', () => {
     store[APP_STORAGE_KEYS.viewMode] = 'split-screen'
-    const result = migrateLocalStorageToVaultConfig(makeConfig())
+    const result = migrateLocalStorageToVaultConfig(makeConfig(), persist)
     expect(result.view_mode).toBeNull()
   })
 
   // 5. Tag colors migration
   it('migrates populated tag colors', () => {
     store[APP_STORAGE_KEYS.tagColors] = JSON.stringify({ project: '#ff0000' })
-    const result = migrateLocalStorageToVaultConfig(makeConfig())
+    const result = migrateLocalStorageToVaultConfig(makeConfig(), persist)
     expect(result.tag_colors).toEqual({ project: '#ff0000' })
   })
 
   it('ignores empty tag colors object', () => {
     store[APP_STORAGE_KEYS.tagColors] = JSON.stringify({})
-    const result = migrateLocalStorageToVaultConfig(makeConfig())
+    const result = migrateLocalStorageToVaultConfig(makeConfig(), persist)
     expect(result.tag_colors).toBeNull()
   })
 
   // 6. Status colors migration
   it('migrates populated status colors', () => {
     store[APP_STORAGE_KEYS.statusColors] = JSON.stringify({ done: '#00ff00', wip: '#ffaa00' })
-    const result = migrateLocalStorageToVaultConfig(makeConfig())
+    const result = migrateLocalStorageToVaultConfig(makeConfig(), persist)
     expect(result.status_colors).toEqual({ done: '#00ff00', wip: '#ffaa00' })
   })
 
   it('ignores empty status colors object', () => {
     store[APP_STORAGE_KEYS.statusColors] = JSON.stringify({})
-    const result = migrateLocalStorageToVaultConfig(makeConfig())
+    const result = migrateLocalStorageToVaultConfig(makeConfig(), persist)
     expect(result.status_colors).toBeNull()
   })
 
   // 7. Property display modes migration
   it('migrates populated property display modes', () => {
-    store[APP_STORAGE_KEYS.propertyModes] = JSON.stringify({ tags: 'inline' })
-    const result = migrateLocalStorageToVaultConfig(makeConfig())
-    expect(result.property_display_modes).toEqual({ tags: 'inline' })
+    store[APP_STORAGE_KEYS.propertyModes] = JSON.stringify({ tags: 'tags' })
+    const result = migrateLocalStorageToVaultConfig(makeConfig(), persist)
+    expect(result.property_display_modes).toEqual({ tags: 'tags' })
+  })
+
+  it.each([
+    '["text"]',
+    '{"Status":"text","Future":"future"}',
+    '{"Status":true}',
+    '"status"',
+  ])('ignores an invalid legacy display mode map %s', (raw) => {
+    store[APP_STORAGE_KEYS.propertyModes] = raw
+    const result = migrateLocalStorageToVaultConfig(makeConfig(), persist)
+    expect(result.property_display_modes).toBeNull()
   })
 
   it('ignores empty property display modes object', () => {
     store[APP_STORAGE_KEYS.propertyModes] = JSON.stringify({})
-    const result = migrateLocalStorageToVaultConfig(makeConfig())
+    const result = migrateLocalStorageToVaultConfig(makeConfig(), persist)
     expect(result.property_display_modes).toBeNull()
   })
 
@@ -133,7 +146,7 @@ describe('migrateLocalStorageToVaultConfig', () => {
       property_display_modes: { existing: 'full' },
     })
 
-    const result = migrateLocalStorageToVaultConfig(existing)
+    const result = migrateLocalStorageToVaultConfig(existing, persist)
     expect(result.zoom).toBe(0.9)
     expect(result.view_mode).toBe('editor-only')
     expect(result.tag_colors).toEqual({ existing: '#aaa' })
@@ -145,7 +158,7 @@ describe('migrateLocalStorageToVaultConfig', () => {
   it('migrates from localStorage when loaded is null', () => {
     store[APP_STORAGE_KEYS.zoom] = '110'
     store[APP_STORAGE_KEYS.viewMode] = 'editor-list'
-    const result = migrateLocalStorageToVaultConfig(null)
+    const result = migrateLocalStorageToVaultConfig(null, persist)
     expect(result.zoom).toBe(1.1)
     expect(result.view_mode).toBe('editor-list')
   })
@@ -153,12 +166,23 @@ describe('migrateLocalStorageToVaultConfig', () => {
   // 11. Migration flag is set after migration
   it('sets migration flag so next call returns unchanged', () => {
     store[APP_STORAGE_KEYS.zoom] = '80'
-    const first = migrateLocalStorageToVaultConfig(makeConfig())
+    const first = migrateLocalStorageToVaultConfig(makeConfig(), persist)
     expect(first.zoom).toBe(0.8)
     expect(store[APP_STORAGE_KEYS.configMigrationFlag]).toBe('1')
 
-    const second = migrateLocalStorageToVaultConfig(makeConfig())
+    const second = migrateLocalStorageToVaultConfig(makeConfig(), persist)
     expect(second.zoom).toBeNull()
+  })
+
+  it('keeps the previous settings and migration marker when persistence refuses the candidate', () => {
+    store[APP_STORAGE_KEYS.propertyModes] = '{"Status":"text"}'
+    const config = makeConfig({ editor_mode: 'raw' })
+    const failToPersist = vi.fn(() => false)
+    expect(migrateLocalStorageToVaultConfig(config, failToPersist)).toBe(config)
+    expect(failToPersist).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      editor_mode: 'raw', property_display_modes: { Status: 'text' },
+    }))
+    expect(store[APP_STORAGE_KEYS.configMigrationFlag]).toBeUndefined()
   })
 
   // 12. localStorage.getItem throws — handles gracefully
@@ -167,7 +191,7 @@ describe('migrateLocalStorageToVaultConfig', () => {
       getItem: vi.fn(() => { throw new Error('SecurityError') }),
       setItem: vi.fn(),
     })
-    const result = migrateLocalStorageToVaultConfig(makeConfig())
+    const result = migrateLocalStorageToVaultConfig(makeConfig(), persist)
     expect(result).toEqual(makeConfig())
   })
 
@@ -175,7 +199,7 @@ describe('migrateLocalStorageToVaultConfig', () => {
   it('skips fields with invalid JSON without affecting other migrations', () => {
     store[APP_STORAGE_KEYS.tagColors] = '{bad json'
     store[APP_STORAGE_KEYS.zoom] = '90'
-    const result = migrateLocalStorageToVaultConfig(makeConfig())
+    const result = migrateLocalStorageToVaultConfig(makeConfig(), persist)
     expect(result.tag_colors).toBeNull()
     expect(result.zoom).toBe(0.9)
   })

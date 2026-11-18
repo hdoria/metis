@@ -87,6 +87,104 @@ describe('owner property display policy', () => {
     }
   })
 
+  it('skips an invalid legacy policy while preserving owner fields and migrating other preferences', () => {
+    localStorage.removeItem(APP_STORAGE_KEYS.configMigrationFlag)
+    localStorage.setItem(APP_STORAGE_KEYS.propertyModes, '{"Status":"text","Future":"future"}')
+    localStorage.setItem(APP_STORAGE_KEYS.zoom, '120')
+    localStorage.setItem(keyA, '{"future":{"version":2},"editor_mode":"raw"}')
+    const notify = vi.fn()
+    const unsubscribe = subscribeOwnerDisplayModeChanges(notify)
+    try {
+      const { result } = renderHook(() => useVaultConfig(ownerA))
+      expect(readOwnerDisplayModeOverrides(ownerA)).toEqual({})
+      expect(result.current.config.property_display_modes).toBeNull()
+      expect(loadDisplayModeOverrides()).toEqual({})
+      expect(result.current.config.zoom).toBe(1.2)
+      expect(JSON.parse(localStorage.getItem(keyA)!)).toMatchObject({
+        future: { version: 2 }, editor_mode: 'raw', zoom: 1.2, property_display_modes: null,
+      })
+      expect(notify).not.toHaveBeenCalled()
+      act(() => { updateOwnerDisplayModeOverride(ownerA, { property: 'Status', mode: 'status' }) })
+      expect(readOwnerDisplayModeOverrides(ownerA)).toEqual({ Status: 'status' })
+      expect(notify).toHaveBeenCalledExactlyOnceWith(ownerA)
+    } finally {
+      unsubscribe()
+    }
+  })
+
+  it('binds the persisted settings after a failed migration write and retries on remount', () => {
+    const markerKey = APP_STORAGE_KEYS.configMigrationFlag
+    localStorage.removeItem(markerKey)
+    localStorage.setItem(APP_STORAGE_KEYS.propertyModes, '{"Status":"text"}')
+    const initial = '{"future":{"version":2},"editor_mode":"raw","property_display_modes":null}'
+    localStorage.setItem(keyA, initial)
+
+    const write = Storage.prototype.setItem
+    const markerAtOwnerWrite: (string | null)[] = []
+    let failOwnerWrite = true
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+      if (key === keyA) {
+        markerAtOwnerWrite.push(this.getItem(markerKey))
+        if (failOwnerWrite) throw new Error('fixed quota for this owner')
+      }
+      write.call(this, key, value)
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    const notices: unknown[] = []
+    const unsubscribe = subscribeOwnerDisplayModeChanges((root) => {
+      notices.push([root, readOwnerDisplayModeOverrides(ownerA), localStorage.getItem(markerKey)])
+    })
+    try {
+      const first = renderHook(() => useVaultConfig(ownerA))
+      expect(localStorage.getItem(keyA)).toBe(initial)
+      expect(readOwnerDisplayModeOverrides(ownerA)).toEqual({})
+      expect(first.result.current.config.property_display_modes).toBeNull()
+      expect(first.result.current.config.editor_mode).toBe('raw')
+      expect(loadDisplayModeOverrides()).toEqual({})
+      expect(localStorage.getItem(markerKey)).toBeNull()
+      expect(notices).toEqual([])
+      first.unmount()
+
+      failOwnerWrite = false
+      const second = renderHook(() => useVaultConfig(ownerA))
+      expect(second.result.current.config.property_display_modes).toEqual({ Status: 'text' })
+      expect(loadDisplayModeOverrides()).toEqual({ Status: 'text' })
+      expect(readOwnerDisplayModeOverrides(ownerA)).toEqual({ Status: 'text' })
+      expect(JSON.parse(localStorage.getItem(keyA)!)).toMatchObject({ future: { version: 2 }, editor_mode: 'raw' })
+      expect(markerAtOwnerWrite).toEqual([null, null])
+      expect(localStorage.getItem(markerKey)).toBe('1')
+      expect(notices).toEqual([[ownerA, { Status: 'text' }, '1']])
+    } finally {
+      unsubscribe()
+    }
+  })
+
+  it('exposes and publishes the persisted policy when only the completion marker write fails', () => {
+    const markerKey = APP_STORAGE_KEYS.configMigrationFlag
+    localStorage.removeItem(markerKey)
+    localStorage.setItem(APP_STORAGE_KEYS.propertyModes, '{"Status":"text"}')
+    const write = Storage.prototype.setItem
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+      if (key === markerKey) throw new Error('completion marker unavailable')
+      write.call(this, key, value)
+    })
+    const notices: unknown[] = []
+    const unsubscribe = subscribeOwnerDisplayModeChanges((root) => {
+      notices.push([root, readOwnerDisplayModeOverrides(ownerA)])
+    })
+    try {
+      const { result } = renderHook(() => useVaultConfig(ownerA))
+      expect(localStorage.getItem(markerKey)).toBeNull()
+      expect(readOwnerDisplayModeOverrides(ownerA)).toEqual({ Status: 'text' })
+      expect(result.current.config.property_display_modes).toEqual({ Status: 'text' })
+      expect(loadDisplayModeOverrides()).toEqual({ Status: 'text' })
+      expect(notices).toEqual([[ownerA, { Status: 'text' }]])
+    } finally {
+      unsubscribe()
+    }
+  })
+
   it('publishes neither unreadable nor unwritable policy as saved', () => {
     const notify = vi.fn()
     const unsubscribe = subscribeOwnerDisplayModeChanges(notify)

@@ -3,8 +3,10 @@ import type { KanbanDisplayModeOverrides } from '../collections/kanbanTypes'
 import type { VaultConfig } from '../types'
 import { initStatusColors } from '../utils/statusStyles'
 import { initTagColors } from '../utils/tagStyles'
-import { DISPLAY_MODE_ICONS, initDisplayModeOverrides, type PropertyDisplayMode } from '../utils/propertyTypes'
+import { initDisplayModeOverrides } from '../utils/propertyTypes'
 import {
+  type PropertyDisplayMode,
+  isDisplayModeOverrides,
   getVaultConfig,
   bindVaultConfigStore,
   resetVaultConfigStore,
@@ -27,10 +29,6 @@ function isConfigObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function isKnownMode(value: unknown) {
-  return typeof value === 'string' && Object.hasOwn(DISPLAY_MODE_ICONS, value)
-}
-
 function parseStoredConfig(raw: string | null): Record<string, unknown> {
   const stored: unknown = raw === null ? {} : JSON.parse(raw)
   if (!isConfigObject(stored)) throw new Error('unavailable')
@@ -39,8 +37,8 @@ function parseStoredConfig(raw: string | null): Record<string, unknown> {
 
 function readStoredDisplayModes(value: unknown): KanbanDisplayModeOverrides {
   const modes = value ?? {}
-  if (!isConfigObject(modes) || !Object.values(modes).every(isKnownMode)) throw new Error('unavailable')
-  return modes as KanbanDisplayModeOverrides
+  if (!isDisplayModeOverrides(modes)) throw new Error('unavailable')
+  return modes
 }
 
 export function readOwnerDisplayModeOverrides(vaultPath: string): KanbanDisplayModeOverrides {
@@ -141,7 +139,7 @@ export function useOwnerDisplayModeOverrides(vaultPath: string | undefined): Kan
   return useMemo(() => displayModesForUI(raw) ?? EMPTY_DISPLAY_MODES, [raw])
 }
 
-function loadFromStorage(vaultPath: string): VaultConfig {
+function loadActiveVaultConfig(vaultPath: string) {
   const DEFAULT: VaultConfig = {
     zoom: null, view_mode: null, editor_mode: null, note_layout: null,
     git_setup_preference: 'prompt',
@@ -150,11 +148,13 @@ function loadFromStorage(vaultPath: string): VaultConfig {
     inbox: null, allNotes: null,
   }
   try {
-    const raw = localStorage.getItem(storageKey(vaultPath))
-    if (!raw) return DEFAULT
-    return { ...DEFAULT, ...JSON.parse(raw) }
+    const loaded = { ...DEFAULT, ...parseStoredConfig(localStorage.getItem(storageKey(vaultPath))) }
+    const config = migrateLocalStorageToVaultConfig(loaded, (migrated) => (
+      changeStoredConfig(vaultPath, () => migrated)
+    ))
+    return { config, migratedModes: config.property_display_modes !== loaded.property_display_modes }
   } catch {
-    return DEFAULT
+    return { config: DEFAULT, migratedModes: false }
   }
 }
 
@@ -177,16 +177,13 @@ export function useVaultConfig(vaultPath: string) {
   useEffect(() => {
     resetVaultConfigStore()
 
-    const loaded = loadFromStorage(vaultPath)
-    const migrated = migrateLocalStorageToVaultConfig(loaded)
-    bindVaultConfigStore(migrated, {
+    const { config: loaded, migratedModes } = loadActiveVaultConfig(vaultPath)
+    bindVaultConfigStore(loaded, {
       saveField: (c, field) => saveActiveConfigField(vaultPath, c, field),
       saveDisplayMode: (property, mode) => updateOwnerDisplayModeOverride(vaultPath, { property, mode }),
     })
-    applyToModules(migrated)
-    if (migrated !== loaded && changeStoredConfig(vaultPath, () => migrated)) {
-      if (migrated.property_display_modes !== loaded.property_display_modes) notifyOwnerPolicyChange(vaultPath)
-    }
+    applyToModules(loaded)
+    if (migratedModes) notifyOwnerPolicyChange(vaultPath)
     const unsubscribe = subscribeOwnerDisplayModeChanges((owner) => {
       if (owner !== null && owner !== vaultPath) return
       const modes = displayModesForUI(readConfigSnapshot(vaultPath))

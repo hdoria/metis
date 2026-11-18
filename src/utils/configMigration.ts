@@ -1,5 +1,6 @@
 import { APP_STORAGE_KEYS, getAppStorageItem } from '../constants/appStorage'
 import type { VaultConfig } from '../types'
+import { isDisplayModeOverrides } from './vaultConfigStore'
 
 const MIGRATION_FLAG = APP_STORAGE_KEYS.configMigrationFlag
 
@@ -12,7 +13,7 @@ const LS_KEYS = {
   propertyModes: APP_STORAGE_KEYS.propertyModes,
 } as const
 
-type JsonRecordConfigKey = 'tag_colors' | 'status_colors' | 'property_display_modes'
+type JsonRecordConfigKey = 'tag_colors' | 'status_colors'
 
 function readJson<T>(key: string): T | null {
   try {
@@ -87,12 +88,20 @@ function applyJsonRecordMigration(
   if (hasRecordValues(values)) Reflect.set(result, field, values)
 }
 
+function applyPropertyModeMigration(result: VaultConfig) {
+  if (result.property_display_modes !== null) return
+  const values = readJson<unknown>(LS_KEYS.propertyModes)
+  if (isDisplayModeOverrides(values) && Object.keys(values).length > 0) result.property_display_modes = values
+}
+
 /**
- * One-time migration: read localStorage values and merge into vault config.
- * Returns the merged config. If already migrated (flag set), returns the loaded config unchanged.
- * Passing null for `loaded` means the vault file didn't exist yet.
+ * Merge legacy preferences once the owner config write succeeds.
+ * Keep the loaded config when migration is complete or the write fails.
  */
-export function migrateLocalStorageToVaultConfig(loaded: VaultConfig | null): VaultConfig {
+export function migrateLocalStorageToVaultConfig(
+  loaded: VaultConfig | null,
+  persist: (config: VaultConfig) => boolean,
+): VaultConfig {
   const base = loaded ?? createDefaultVaultConfig()
 
   if (migrationAlreadyCompleted()) return base
@@ -103,7 +112,8 @@ export function migrateLocalStorageToVaultConfig(loaded: VaultConfig | null): Va
   applyViewModeMigration(result)
   applyJsonRecordMigration(result, 'tag_colors', LS_KEYS.tagColors)
   applyJsonRecordMigration(result, 'status_colors', LS_KEYS.statusColors)
-  applyJsonRecordMigration(result, 'property_display_modes', LS_KEYS.propertyModes)
+  applyPropertyModeMigration(result)
+  if (!persist(result)) return base
   markMigrationCompleted()
 
   return result

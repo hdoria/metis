@@ -4,7 +4,14 @@ import {
   normalizeAiAgentPermissionMode,
 } from '../lib/aiAgentPermissionMode'
 
-export type PropertyDisplayMode = 'text' | 'number' | 'date' | 'boolean' | 'status' | 'url' | 'tags' | 'color'
+const DISPLAY_MODES = ['text', 'number', 'date', 'boolean', 'status', 'url', 'tags', 'color'] as const
+const knownDisplayModes = new Set<unknown>(DISPLAY_MODES)
+export type PropertyDisplayMode = typeof DISPLAY_MODES[number]
+
+export function isDisplayModeOverrides(value: unknown): value is Record<string, PropertyDisplayMode> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  return Object.values(value).every(mode => knownDisplayModes.has(mode))
+}
 
 type SaveFn = (config: VaultConfig) => boolean | void
 interface ScopedPersistence {
