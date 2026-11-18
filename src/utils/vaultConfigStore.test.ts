@@ -4,6 +4,7 @@ import {
   bindVaultConfigStore,
   getVaultConfig,
   resetVaultConfigStore,
+  subscribeVaultConfig,
   updateVaultConfigField,
 } from './vaultConfigStore'
 
@@ -56,5 +57,18 @@ describe('vaultConfigStore', () => {
     expect(save).toHaveBeenLastCalledWith(expect.objectContaining({
       ai_agent_permission_mode: 'safe',
     }))
+  })
+
+  it('keeps the previous settings when the bound policy writer refuses a change', () => {
+    bindVaultConfigStore(vaultConfig({ property_display_modes: { Status: 'text' } }), () => false)
+    const listener = vi.fn()
+    const unsubscribe = subscribeVaultConfig(listener)
+    try {
+      updateVaultConfigField('property_display_modes', { Status: 'status' })
+      expect(getVaultConfig().property_display_modes).toEqual({ Status: 'text' })
+      expect(listener).not.toHaveBeenCalled()
+    } finally {
+      unsubscribe()
+    }
   })
 })

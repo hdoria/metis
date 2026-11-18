@@ -4,10 +4,10 @@ import { getAppStorageItem } from '../constants/appStorage'
 import { isValidCssColor, isColorKeyName } from './colorUtils'
 import { dateFromParts, parseDashDateParts, parseSlashDateParts, type DateParts } from './dateStringParts'
 import { DEFAULT_DATE_DISPLAY_FORMAT, formatDateValueForDisplay, type DateDisplayFormat } from './dateDisplay'
-import { updateVaultConfigField } from './vaultConfigStore'
+import { type PropertyDisplayMode, updateActiveDisplayModeOverride, updateVaultConfigField } from './vaultConfigStore'
 import { canonicalSystemMetadataKey } from './systemMetadata'
 
-export type PropertyDisplayMode = 'text' | 'number' | 'date' | 'boolean' | 'status' | 'url' | 'tags' | 'color'
+export type { PropertyDisplayMode } from './vaultConfigStore'
 type PropertyKey = string
 type PropertyValueText = string
 type PropertyKeyPatterns = readonly PropertyKey[]
@@ -105,18 +105,17 @@ export function loadDisplayModeOverrides(): DisplayModeOverrides {
 }
 
 function persistDisplayModeOverrides(overrides: DisplayModeOverrides): void {
-  vaultOverrides = { ...overrides }
-  const snapshot = Object.keys(overrides).length > 0 ? { ...overrides } : null
-  updateVaultConfigField('property_display_modes', snapshot as Record<PropertyKey, PropertyValueText> | null)
+  const snapshot = Object.keys(overrides).length > 0 ? overrides : null
+  if (updateVaultConfigField('property_display_modes', snapshot)) vaultOverrides = { ...overrides }
 }
 
 export function saveDisplayModeOverride(propertyName: PropertyKey, mode: PropertyDisplayMode): void {
-  const overrides = loadDisplayModeOverrides()
-  Reflect.set(overrides, propertyName, mode)
-  persistDisplayModeOverrides(overrides)
+  if (updateActiveDisplayModeOverride(propertyName, mode) !== undefined) return
+  persistDisplayModeOverrides({ ...loadDisplayModeOverrides(), [propertyName]: mode })
 }
 
 export function removeDisplayModeOverride(propertyName: PropertyKey): void {
+  if (updateActiveDisplayModeOverride(propertyName, null) !== undefined) return
   const overrides = loadDisplayModeOverrides()
   Reflect.deleteProperty(overrides, propertyName)
   persistDisplayModeOverrides(overrides)
@@ -127,7 +126,8 @@ export function getEffectiveDisplayMode(
   value: FrontmatterValue,
   overrides: DisplayModeOverrides,
 ): PropertyDisplayMode {
-  return (Reflect.get(overrides, key) as PropertyDisplayMode | undefined) ?? detectPropertyType(key, value)
+  const override = Object.hasOwn(overrides, key) ? overrides[key] : undefined
+  return override ?? detectPropertyType(key, value)
 }
 
 function parseISODateParts(value: PropertyValueText): DateParts | null {

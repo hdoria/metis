@@ -5,9 +5,11 @@ import {
   toISODate,
   getEffectiveDisplayMode,
   loadDisplayModeOverrides,
+  initDisplayModeOverrides,
   saveDisplayModeOverride,
   removeDisplayModeOverride,
 } from './propertyTypes'
+import { bindVaultConfigStore, getVaultConfig, resetVaultConfigStore } from './vaultConfigStore'
 
 // Mock localStorage (jsdom's may be incomplete)
 const localStorageMock = (() => {
@@ -200,6 +202,7 @@ describe('toISODate', () => {
 describe('display mode overrides (localStorage)', () => {
   beforeEach(() => {
     localStorage.clear()
+    resetVaultConfigStore()
   })
 
   it('returns empty object when no overrides saved', () => {
@@ -222,11 +225,26 @@ describe('display mode overrides (localStorage)', () => {
     localStorage.setItem('metis:display-mode-overrides', 'not valid json')
     expect(loadDisplayModeOverrides()).toEqual({})
   })
+
+  it('preserves the active override after a failed save or removal', () => {
+    initDisplayModeOverrides({ Status: 'text' })
+    bindVaultConfigStore(
+      { ...getVaultConfig(), property_display_modes: { Status: 'text' } },
+      () => false,
+    )
+    saveDisplayModeOverride('Status', 'status')
+    removeDisplayModeOverride('Status')
+    expect(loadDisplayModeOverrides()).toEqual({ Status: 'text' })
+  })
 })
 
 describe('getEffectiveDisplayMode', () => {
   it('uses auto-detected mode when no override', () => {
     expect(getEffectiveDisplayMode('status', 'Active', {})).toBe('status')
+  })
+
+  it('uses automatic display for names inherited from an empty override map', () => {
+    expect(getEffectiveDisplayMode('constructor', 'Weekly', {})).toBe('text')
   })
 
   it('uses override when present', () => {

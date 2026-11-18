@@ -169,6 +169,7 @@ function ValidFrontmatterPanels(options: {
     <>
       <DynamicPropertiesPanel
         entry={entryForWorkspaceActions}
+        vaultPath={vaultPath}
         frontmatter={frontmatter}
         entries={entries}
         onUpdateProperty={onUpdateProperty}

@@ -12,6 +12,7 @@ import {
 import { containsWikilinks } from '../components/DynamicPropertiesPanel'
 import { canonicalFrontmatterKey, canonicalSystemMetadataKey, isSystemMetadataKey } from '../utils/systemMetadata'
 import { isRelationshipKey } from '../utils/relationshipKeys'
+import { updateOwnerDisplayModeOverride, useOwnerDisplayModeOverrides } from './useVaultConfig'
 
 // Keys to skip showing in Properties (handled by dedicated UI or internal)
 // Compared case-insensitively via isVisibleProperty()
@@ -297,20 +298,38 @@ function saveScalarProperty({
   onUpdateProperty(key, coerceNumberValue(newValue))
 }
 
+function usePropertyDisplayOverrides(vaultPath: string | undefined) {
+  const [legacyOverrides, setLegacyOverrides] = useState(() => loadDisplayModeOverrides())
+  const ownerOverrides = useOwnerDisplayModeOverrides(vaultPath)
+  const handleDisplayModeChange = useCallback((key: string, mode: PropertyDisplayMode | null) => {
+    if (vaultPath !== undefined) {
+      updateOwnerDisplayModeOverride(vaultPath, { property: key, mode })
+      return
+    }
+    persistModeOverride(key, mode)
+    setLegacyOverrides(loadDisplayModeOverrides())
+  }, [vaultPath])
+  return {
+    displayOverrides: vaultPath === undefined ? legacyOverrides : ownerOverrides,
+    handleDisplayModeChange,
+  }
+}
+
 export interface PropertyPanelDeps {
   entries: VaultEntry[] | undefined
   entryIsA: string | null
   frontmatter: ParsedFrontmatter
+  vaultPath?: string
   onUpdateProperty?: (key: string, value: FrontmatterValue) => void
   onDeleteProperty?: (key: string) => void
   onAddProperty?: (key: string, value: FrontmatterValue) => void
 }
 
 export function usePropertyPanelState(deps: PropertyPanelDeps) {
-  const { entries, entryIsA, frontmatter, onUpdateProperty, onDeleteProperty, onAddProperty } = deps
+  const { entries, entryIsA, frontmatter, vaultPath, onUpdateProperty, onDeleteProperty, onAddProperty } = deps
   const [editingKey, setEditingKey] = useState<string | null>(null)
   const [showAddDialog, setShowAddDialog] = useState(false)
-  const [displayOverrides, setDisplayOverrides] = useState(() => loadDisplayModeOverrides())
+  const { displayOverrides, handleDisplayModeChange } = usePropertyDisplayOverrides(vaultPath)
 
   const { availableTypes, customColorKey, typeColorKeys, typeIconKeys } = useMemo(() => deriveTypeInfo(entries, entryIsA), [entries, entryIsA])
   const vaultStatuses = useMemo(() => collectVaultStatuses(entries), [entries])
@@ -356,19 +375,12 @@ export function usePropertyPanelState(deps: PropertyPanelDeps) {
   }, [onUpdateProperty, onDeleteProperty, typeArrayKeys])
 
   const handleAdd = useCallback((rawKey: string, rawValue: string, mode: PropertyDisplayMode) => {
-    if (!rawKey.trim() || !onAddProperty) return
-    onAddProperty(rawKey.trim(), parseAddedValue(rawValue, mode))
-    if (mode !== 'text') {
-      persistModeOverride(rawKey.trim(), mode)
-      setDisplayOverrides(loadDisplayModeOverrides())
-    }
+    const key = rawKey.trim()
+    if (!key || !onAddProperty) return
+    onAddProperty(key, parseAddedValue(rawValue, mode))
+    if (mode !== 'text') handleDisplayModeChange(key, mode)
     setShowAddDialog(false)
-  }, [onAddProperty])
-
-  const handleDisplayModeChange = useCallback((key: string, mode: PropertyDisplayMode | null) => {
-    persistModeOverride(key, mode)
-    setDisplayOverrides(loadDisplayModeOverrides())
-  }, [])
+  }, [handleDisplayModeChange, onAddProperty])
 
   return {
     editingKey, setEditingKey, showAddDialog, setShowAddDialog, displayOverrides,

@@ -706,6 +706,7 @@ function DynamicPropertiesPanelContent(options: {
 
     interface DynamicPropertiesPanelProps {
       entry: VaultEntry
+      vaultPath?: string
       content?: string | null
       frontmatter: ParsedFrontmatter
       entries?: VaultEntry[]
@@ -722,6 +723,7 @@ function DynamicPropertiesPanelContent(options: {
     export function DynamicPropertiesPanel(options: DynamicPropertiesPanelProps) {
       const {
         entry,
+        vaultPath,
         frontmatter,
         entries,
         onUpdateProperty,
@@ -736,6 +738,7 @@ function DynamicPropertiesPanelContent(options: {
   const propertyState = usePropertyPanelState({
     entries,
     entryIsA: entry.isA,
+    vaultPath,
     frontmatter,
     onUpdateProperty,
     onDeleteProperty,

@@ -4,7 +4,13 @@ import {
   normalizeAiAgentPermissionMode,
 } from '../lib/aiAgentPermissionMode'
 
-type SaveFn = (config: VaultConfig) => void
+export type PropertyDisplayMode = 'text' | 'number' | 'date' | 'boolean' | 'status' | 'url' | 'tags' | 'color'
+
+type SaveFn = (config: VaultConfig) => boolean | void
+interface ScopedPersistence {
+  saveField: (config: VaultConfig, field: keyof VaultConfig) => boolean | void
+  saveDisplayMode: (property: string, mode: PropertyDisplayMode | null) => boolean
+}
 type Listener = () => void
 
 const DEFAULT_CONFIG: VaultConfig = {
@@ -16,29 +22,45 @@ const DEFAULT_CONFIG: VaultConfig = {
 }
 
 let config: VaultConfig = DEFAULT_CONFIG
-let saveFn: SaveFn | null = null
+let persistence: SaveFn | ScopedPersistence | null = null
 const listeners: Set<Listener> = new Set()
 
 export function getVaultConfig(): VaultConfig {
   return config
 }
 
-export function bindVaultConfigStore(initial: VaultConfig, save: SaveFn): void {
+export function bindVaultConfigStore(initial: VaultConfig, save: SaveFn | ScopedPersistence): void {
   config = normalizeVaultConfig(initial)
-  saveFn = save
+  persistence = save
   notify()
 }
 
 export function resetVaultConfigStore(): void {
   config = DEFAULT_CONFIG
-  saveFn = null
+  persistence = null
   notify()
 }
 
-export function updateVaultConfigField<K extends keyof VaultConfig>(key: K, value: VaultConfig[K]): void {
+export function updateVaultConfigField<K extends keyof VaultConfig>(key: K, value: VaultConfig[K]): boolean {
+  const previous = config
   config = normalizeVaultConfig({ ...config, [key]: value })
-  saveFn?.(config)
+  const saved = typeof persistence === 'function' ? persistence(config) : persistence?.saveField(config, key)
+  if (saved === false) {
+    config = previous
+    return false
+  }
   notify()
+  return true
+}
+
+export function refreshVaultDisplayModes(modes: VaultConfig['property_display_modes']): void {
+  if (JSON.stringify(config.property_display_modes) === JSON.stringify(modes)) return
+  config = { ...config, property_display_modes: modes }
+  notify()
+}
+
+export function updateActiveDisplayModeOverride(property: string, mode: PropertyDisplayMode | null): boolean | undefined {
+  if (typeof persistence !== 'function') return persistence?.saveDisplayMode(property, mode)
 }
 
 export function subscribeVaultConfig(listener: Listener): () => void {

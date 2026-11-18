@@ -1,8 +1,11 @@
 import type { ComponentProps } from 'react'
-import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, beforeAll, afterEach } from 'vitest'
+import { act, render, renderHook, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { DynamicPropertiesPanel, containsWikilinks } from './DynamicPropertiesPanel'
+import { Inspector } from './Inspector'
 import type { VaultEntry } from '../types'
+import { APP_STORAGE_KEYS } from '../constants/appStorage'
+import { useVaultConfig } from '../hooks/useVaultConfig'
 import { bindVaultConfigStore, getVaultConfig, resetVaultConfigStore } from '../utils/vaultConfigStore'
 import { initDisplayModeOverrides } from '../utils/propertyTypes'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -67,6 +70,111 @@ const renderPanel = ({
       />
     </TooltipProvider>,
   )
+
+describe('mounted Inspector owner policy', () => {
+  const rootA = '/disposable/a'
+  const rootB = '/disposable/b'
+  const keyA = `metis:vault-config:${rootA}`
+  const keyB = `metis:vault-config:${rootB}`
+
+  beforeEach(() => {
+    localStorage.clear()
+    localStorage.setItem(APP_STORAGE_KEYS.configMigrationFlag, '1')
+    initDisplayModeOverrides({})
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    localStorage.clear()
+    initDisplayModeOverrides({})
+  })
+
+  function mountInspector(vaultPath: string) {
+    const entry = makeEntry({ path: `${vaultPath}/test.md` })
+    const onUpdateFrontmatter = vi.fn()
+    const { container } = render(
+      <TooltipProvider>
+        <Inspector
+          collapsed={false}
+          onToggle={vi.fn()}
+          entry={entry}
+          entries={[entry]}
+          content={'---\ncadence: Weekly\n---\n'}
+          gitHistory={[]}
+          vaultPath={vaultPath}
+          onNavigate={vi.fn()}
+          onUpdateFrontmatter={onUpdateFrontmatter}
+        />
+      </TooltipProvider>,
+    )
+    return { panel: within(container), onUpdateFrontmatter }
+  }
+
+  function chooseMode(panel: ReturnType<typeof within>, mode: string) {
+    fireEvent.click(panel.getByRole('button', { name: 'Change cadence type' }))
+    fireEvent.click(screen.getByTestId(`display-mode-option-${mode}`))
+  }
+
+  it('sets and removes a mode on B without changing the active vault A or its mounted inspector', () => {
+    const active = JSON.stringify({ property_display_modes: { cadence: 'status' }, zoom: 1.2 })
+    localStorage.setItem(keyA, active)
+    localStorage.setItem(keyB, JSON.stringify({ future: { version: 2 }, editor_mode: 'raw' }))
+    renderHook(() => useVaultConfig(rootA))
+    const { panel: a } = mountInspector(rootA)
+    const { panel: b, onUpdateFrontmatter } = mountInspector(rootB)
+    const { panel: bSibling } = mountInspector(rootB)
+
+    expect(a.getByTestId('display-mode-icon-status')).toBeInTheDocument()
+    expect(b.getByTestId('display-mode-icon-text')).toBeInTheDocument()
+    chooseMode(b, 'number')
+    expect(b.getByTestId('display-mode-icon-number')).toBeInTheDocument()
+    expect(bSibling.getByTestId('display-mode-icon-number')).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem(keyB)!)).toEqual({
+      future: { version: 2 }, editor_mode: 'raw', property_display_modes: { cadence: 'number' },
+    })
+    chooseMode(b, 'text')
+    expect(b.getByTestId('display-mode-icon-text')).toBeInTheDocument()
+    expect(bSibling.getByTestId('display-mode-icon-text')).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem(keyB)!).property_display_modes).toBeNull()
+    expect(a.getByTestId('display-mode-icon-status')).toBeInTheDocument()
+    expect(localStorage.getItem(keyA)).toBe(active)
+    expect(onUpdateFrontmatter).not.toHaveBeenCalled()
+  })
+
+  it('keeps the persisted mode visible when B cannot save its change', () => {
+    const stored = JSON.stringify({ property_display_modes: { cadence: 'status' } })
+    localStorage.setItem(keyB, stored)
+    const { panel } = mountInspector(rootB)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('quota') })
+
+    chooseMode(panel, 'number')
+
+    expect(panel.getByTestId('display-mode-icon-status')).toBeInTheDocument()
+    expect(localStorage.getItem(keyB)).toBe(stored)
+  })
+
+  it('rereads mounted B after a remote change, malformed policy, and key removal', () => {
+    localStorage.setItem(keyA, JSON.stringify({ property_display_modes: { cadence: 'status' } }))
+    renderHook(() => useVaultConfig(rootA))
+    const { panel: a } = mountInspector(rootA)
+    const { panel: b } = mountInspector(rootB)
+    const remote = (raw: string | null) => {
+      if (raw === null) localStorage.removeItem(keyB)
+      else localStorage.setItem(keyB, raw)
+      act(() => { window.dispatchEvent(new StorageEvent('storage', { key: keyB, newValue: raw, storageArea: localStorage })) })
+    }
+
+    remote('{"property_display_modes":{"cadence":"number"}}')
+    expect(b.getByTestId('display-mode-icon-number')).toBeInTheDocument()
+    remote('{"property_display_modes":{"cadence":"status","other":"future"}}')
+    expect(b.getByTestId('display-mode-icon-text')).toBeInTheDocument()
+    remote('{"property_display_modes":{"cadence":"number"}}')
+    remote(null)
+    expect(b.getByTestId('display-mode-icon-text')).toBeInTheDocument()
+    expect(a.getByTestId('display-mode-icon-status')).toBeInTheDocument()
+  })
+})
 
 describe('containsWikilinks', () => {
   it('returns true for string wikilinks', () => {
