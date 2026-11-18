@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VaultOption } from '../components/status-bar/types'
 import type { VaultEntry } from '../types'
@@ -138,6 +138,25 @@ describe('useVaultLoader startup recovery', () => {
     expect(startupMock.activeReloadCount()).toBeGreaterThanOrEqual(2)
   })
 
+  it.each(['scan', 'reconciliation'])('keeps the later full publication when an older startup %s completes', async source => {
+    const initial = createDeferred<VaultEntry[]>()
+    backendInvokeFn.mockImplementation((command: string) => {
+      if (command === 'read_vault_snapshot') return Promise.resolve(source === 'scan' ? null : [makeEntry()])
+      if (command === 'list_vault') return initial.promise
+      if (command === 'reload_vault') return Promise.resolve([makeReconciledEntry()])
+      return Promise.resolve([])
+    })
+    const onReloadConfirmed = vi.fn()
+    const { result } = renderHook(() => useVaultLoader(ACTIVE_VAULT_PATH, undefined, undefined, undefined, { onReloadConfirmed }))
+    await waitFor(() => expect(backendInvokeFn).toHaveBeenCalledWith('list_vault', { path: ACTIVE_VAULT_PATH }))
+    await act(async () => { await result.current.reloadVault() })
+    expect(result.current.entryMembershipReady).toBe(true)
+    await act(async () => { initial.resolve([]); await initial.promise })
+    expect(result.current.entries.map(entry => entry.title)).toEqual(['Reconciled'])
+    expect(result.current.isLoading).toBe(false)
+    expect(onReloadConfirmed).toHaveBeenCalledOnce()
+  })
+
   it('makes the active vault usable from a snapshot before reconciliation finishes', async () => {
     const reconciliation = createDeferred<VaultEntry[]>()
     backendInvokeFn.mockImplementation((command: string) => {
@@ -152,9 +171,11 @@ describe('useVaultLoader startup recovery', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false))
     expect(result.current.entries.map((entry) => entry.title)).toEqual(['Recovered'])
 
+    expect(result.current.entryMembershipReady).toBe(false)
     reconciliation.resolve([makeReconciledEntry()])
     await waitFor(() => {
       expect(result.current.entries.map((entry) => entry.title)).toEqual(['Reconciled'])
+      expect(result.current.entryMembershipReady).toBe(true)
     })
   })
 })

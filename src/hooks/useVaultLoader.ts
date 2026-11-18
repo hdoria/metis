@@ -29,6 +29,7 @@ import {
   recordBackgroundReconciled,
   markStartupPhase,
 } from '../lib/startupPerformance'
+import { useVaultEntryMembership, type VaultEntryMembership } from './useVaultEntryMembership'
 import { useUnavailableVaultState } from './useUnavailableVaultState'
 import { resetVaultState } from './vaultStateReset'
 import {
@@ -43,6 +44,7 @@ import {
 import { startProgressiveWorkspaceLoads } from './workspaceProgressiveLoader'
 
 interface InitialVaultLoadStateOptions {
+  membership: VaultEntryMembership
   defaultWorkspacePath?: string | null
   folderVaults?: VaultOption[]
   handleVaultAvailable: (path: string) => void
@@ -100,11 +102,31 @@ async function loadInitialVaultChromeState(options: InitialVaultChromeOptions): 
   return false
 }
 
-async function loadInitialVaultEntriesState(options: Pick<
+type InitialEntriesOptions = Pick<
   InitialVaultLoadStateOptions,
-  'defaultWorkspacePath' | 'forceReload' | 'handleVaultAvailable' | 'handleVaultUnavailable' | 'isCurrentVaultPath' | 'path' | 'reloadIfEmpty' | 'setEntries' | 'vaults'
->): Promise<InitialVaultEntriesResult> {
-  const { handleVaultAvailable, handleVaultUnavailable, isCurrentVaultPath, path, setEntries } = options
+  'membership' | 'defaultWorkspacePath' | 'forceReload' | 'handleVaultAvailable' | 'handleVaultUnavailable' | 'isCurrentVaultPath' | 'path' | 'reloadIfEmpty' | 'setEntries' | 'vaults'
+>
+
+function publishInitialEntries(options: InitialEntriesOptions, entries: VaultEntry[]) {
+  options.setEntries((currentEntries) => replaceLoadedWorkspaceEntries({
+    defaultWorkspacePath: options.defaultWorkspacePath,
+    entries: currentEntries,
+    fallbackVaultPath: options.path,
+    loadedEntries: entries,
+    vaults: options.vaults,
+  }))
+}
+
+function publishStartupScan(options: InitialEntriesOptions, entries: VaultEntry[], source: InitialVaultEntriesResult['source']) {
+  if (!options.isCurrentVaultPath(options.path)) return
+  options.handleVaultAvailable(options.path)
+  publishInitialEntries(options, entries)
+  if (source === 'scan') options.membership.confirmOwner(options.path)
+  else recordActiveVaultSnapshot(entries.length)
+}
+
+async function loadInitialVaultEntriesState(options: InitialEntriesOptions): Promise<InitialVaultEntriesResult> {
+  const { handleVaultUnavailable, isCurrentVaultPath, path } = options
 
   try {
     markStartupPhase('vault_load_started')
@@ -115,34 +137,19 @@ async function loadInitialVaultEntriesState(options: Pick<
       forceReload: options.forceReload,
       reloadIfEmpty: options.reloadIfEmpty,
     })
-    if (isCurrentVaultPath(path)) {
-      if (source === 'snapshot') recordActiveVaultSnapshot(entries.length)
-      handleVaultAvailable(path)
-      setEntries((currentEntries) => replaceLoadedWorkspaceEntries({
-        defaultWorkspacePath: options.defaultWorkspacePath,
-        entries: currentEntries,
-        fallbackVaultPath: path,
-        loadedEntries: entries,
-        vaults: options.vaults,
-      }))
-    }
+    publishStartupScan(options, entries, source)
     void reconciliation?.then((reconciledEntries) => {
       if (!isCurrentVaultPath(path)) return
       recordBackgroundReconciled(reconciledEntries.length)
-      setEntries((currentEntries) => replaceLoadedWorkspaceEntries({
-        defaultWorkspacePath: options.defaultWorkspacePath,
-        entries: currentEntries,
-        fallbackVaultPath: path,
-        loadedEntries: reconciledEntries,
-        vaults: options.vaults,
-      }))
+      publishInitialEntries(options, reconciledEntries)
+      options.membership.confirmOwner(path)
     }).catch((error: unknown) => {
       console.warn('Vault background reconciliation failed:', error)
     })
     return { entryCount: entries.length, source, unavailable: false }
   } catch (err) {
     const unavailable = await handleUnavailableVaultPath({ handleVaultUnavailable, isCurrentVaultPath, path })
-    if (unavailable) return { entryCount: 0, source: 'scan', unavailable: true }
+    if (unavailable) return { entryCount: 0, source: 'scan', unavailable: isCurrentVaultPath(path) }
     console.warn('Vault scan failed:', err)
   }
   return { entryCount: 0, source: 'scan', unavailable: false }
@@ -157,7 +164,10 @@ async function loadInitialVaultState(options: InitialVaultLoadStateOptions) {
   })
 
   setIsLoading(true)
-  const entriesResult = await loadInitialVaultEntriesState(options)
+  const canPublishScan = options.membership.captureOwnerScan(path)
+  const entriesResult = await loadInitialVaultEntriesState({
+    ...options, isCurrentVaultPath: candidate => isCurrentVaultPath(candidate) && canPublishScan(),
+  })
   vaultUnavailable = entriesResult.unavailable
   if (isCurrentVaultPath(path)) {
     setIsLoading(false)
@@ -191,37 +201,28 @@ function useCurrentVaultPathGuard(vaultPath: string) {
   return useCallback((path: string) => currentPathRef.current === path, [])
 }
 
-function useCoalescedAsyncTask<T>(runTask: () => Promise<T>) {
-  const inFlightRef = useRef<Promise<T> | null>(null)
-  const requestedDuringFlightRef = useRef(false)
-  const latestTaskRef = useRef<(() => Promise<T>) | null>(null)
+interface TaskFlight<T> {
+  readonly scope?: object
+  promise: Promise<T> | null
+  trailing: (() => Promise<T>) | null
+}
 
-  const task = useCallback(async () => {
-    if (inFlightRef.current) {
-      requestedDuringFlightRef.current = true
-      return inFlightRef.current
+/** Overlapping requests share one result and request a single trailing run within their visit. */
+function useCoalescedAsyncTask<T>(runTask: () => Promise<T>, scope?: object) {
+  const flight = useMemo<TaskFlight<T>>(() => ({ scope, promise: null, trailing: null }), [scope])
+  return useCallback(function run(): Promise<T> {
+    if (flight.promise) {
+      flight.trailing = run
+      return flight.promise
     }
-
-    const next = (async () => {
-      try {
-        return await runTask()
-      } finally {
-        inFlightRef.current = null
-        if (requestedDuringFlightRef.current) {
-          requestedDuringFlightRef.current = false
-          void latestTaskRef.current?.()
-        }
-      }
-    })()
-    inFlightRef.current = next
-    return next
-  }, [runTask])
-
-  useEffect(() => {
-    latestTaskRef.current = task
-  }, [task])
-
-  return task
+    flight.promise = runTask().finally(() => {
+      flight.promise = null
+      const trailing = flight.trailing
+      flight.trailing = null
+      void trailing?.()
+    })
+    return flight.promise
+  }, [flight, runTask])
 }
 
 function useNewNoteTracker() {
@@ -316,6 +317,7 @@ export function resolveNoteStatus({
 }
 
 interface InitialVaultLoadOptions {
+  membership: VaultEntryMembership
   defaultWorkspacePath?: string | null
   folderVaults?: VaultOption[]
   forceReload: boolean, reloadIfEmpty: boolean
@@ -409,6 +411,7 @@ function startFreshInitialVaultLoad(
   isActivePath: (candidate: string) => boolean,
 ) {
   void loadInitialVaultState({
+    membership: options.membership,
     handleVaultAvailable: options.handleVaultAvailable,
     path,
     handleVaultUnavailable: options.handleVaultUnavailable,
@@ -426,8 +429,7 @@ function startFreshInitialVaultLoad(
 
 function useInitialVaultLoad(options: InitialVaultLoadOptions) {
   const {
-    handleVaultAvailable,
-    handleVaultUnavailable,
+    membership, handleVaultAvailable, handleVaultUnavailable,
     isWorkspacePathLoaded,
     vaultPath,
     tracker,
@@ -458,6 +460,7 @@ function useInitialVaultLoad(options: InitialVaultLoadOptions) {
     const path = vaultPath
     const loadOptions = loadOptionsRef.current
     const effectOptions = {
+      membership,
       defaultWorkspacePath: loadOptions.defaultWorkspacePath, handleVaultAvailable, handleVaultUnavailable, isCurrentVaultPath,
       resetReloading,
       clearNewPaths: tracker.clear,
@@ -492,6 +495,7 @@ function useInitialVaultLoad(options: InitialVaultLoadOptions) {
     setEntries, setFolders, setHasCompletedInitialLoad, setIsLoading, setModifiedFiles, setModifiedFilesError, setViews,
     loadOptionsRef,
     loadOptionsKey,
+    membership,
     folderVaults,
   ])
 }
@@ -648,6 +652,7 @@ function useGitLoaders(vaultPath: string) {
 }
 
 interface VaultReloadOptions {
+  membership: VaultEntryMembership
   defaultWorkspacePath?: string | null
   folderVaults?: VaultOption[]
   handleVaultAvailable: (path: string) => void
@@ -656,7 +661,6 @@ interface VaultReloadOptions {
   isCurrentVaultPath: (path: string) => boolean
   loadModifiedFiles: () => Promise<void>
   setEntries: (entries: VaultEntry[]) => void
-  onReloadConfirmed?: () => void
   setFolders: (folders: FolderNode[]) => void
   setViews: (views: ViewFile[]) => void
   vaults?: VaultOption[]
@@ -711,40 +715,40 @@ function useFolderReload({
 function useEntryReload(options: EntryReloadOptions) {
   const {
     beginReload,
-    onReloadConfirmed,
     finishReload,
     handleVaultAvailable,
     handleVaultUnavailable,
-    isCurrentVaultPath,
+    membership,
     loadModifiedFiles,
     setEntries,
     vaultPath,
     vaults,
     defaultWorkspacePath,
-} = options
+  } = options
   const runEntryReload = useCallback(async () => {
     const path = vaultPath
-    if (!hasVaultPath({ vaultPath: path })) return [] as VaultEntry[]
+    if (!membership.isCurrent(path)) return [] as VaultEntry[]
     clearPrefetchCache()
+    membership.beginFullScan()
     beginReload()
     try {
       const entries = await reloadVaultEntries({ vaultPath: path, vaults, defaultWorkspacePath })
-      if (!isCurrentVaultPath(path)) return [] as VaultEntry[]
+      if (!membership.isCurrent(path)) return [] as VaultEntry[]
       handleVaultAvailable(path)
       setEntries(entries)
-      onReloadConfirmed?.()
+      membership.confirmAll()
       void loadModifiedFiles()
       return entries
     } catch (err) {
-      if (await handleUnavailableVaultPath({ handleVaultUnavailable, isCurrentVaultPath, path })) return [] as VaultEntry[]
+      if (await handleUnavailableVaultPath({ handleVaultUnavailable, isCurrentVaultPath: membership.isCurrent, path })) return [] as VaultEntry[]
       console.warn('Vault reload failed:', err)
       return [] as VaultEntry[]
     } finally {
       finishReload()
     }
-  }, [handleVaultAvailable, handleVaultUnavailable, vaultPath, vaults, defaultWorkspacePath, beginReload, onReloadConfirmed, finishReload, loadModifiedFiles, isCurrentVaultPath, setEntries])
+  }, [handleVaultAvailable, handleVaultUnavailable, vaultPath, vaults, defaultWorkspacePath, beginReload, finishReload, loadModifiedFiles, membership, setEntries])
 
-  return useCoalescedAsyncTask(runEntryReload)
+  return useCoalescedAsyncTask(runEntryReload, membership)
 }
 
 function useViewReload({
@@ -773,11 +777,12 @@ function useViewReload({
 }
 
 function useVaultReloads(options: VaultReloadOptions) {
-  const [activeReloads, setActiveReloads] = useState(0)
-  const isReloading = activeReloads > 0
-  const beginReload = useCallback(() => setActiveReloads((count) => count + 1), [])
-  const finishReload = useCallback(() => setActiveReloads((count) => Math.max(0, count - 1)), [])
-  const resetReloading = useCallback(() => setActiveReloads(0), [])
+  const { membership } = options
+  const [activeReload, setActiveReload] = useState<VaultEntryMembership | null>(null)
+  const isReloading = activeReload === membership
+  const beginReload = useCallback(() => setActiveReload(membership), [membership])
+  const finishReload = useCallback(() => setActiveReload(current => current === membership ? null : current), [membership])
+  const resetReloading = useCallback(() => setActiveReload(null), [])
   const reloadFolders = useFolderReload(options)
   const reloadVault = useEntryReload({ ...options, beginReload, finishReload })
   const reloadViews = useViewReload(options)
@@ -869,6 +874,7 @@ function useVaultUnavailable(vaultPath: string, state: ReturnType<typeof useVaul
   }
 
   interface VaultLoaderStartupOptions {
+    membership: VaultEntryMembership
     defaultWorkspacePath?: string | null
     folderVaults?: VaultOption[]
     reloadIfEmpty: boolean
@@ -882,6 +888,7 @@ function useVaultUnavailable(vaultPath: string, state: ReturnType<typeof useVaul
 
   function useVaultLoaderStartup(options: VaultLoaderStartupOptions) {
     const {
+      membership,
       defaultWorkspacePath,
       folderVaults,
       reloadIfEmpty,
@@ -894,9 +901,9 @@ function useVaultUnavailable(vaultPath: string, state: ReturnType<typeof useVaul
   } = options
 
   const isWorkspacePathLoaded = useWorkspaceEntrySync({
+    membership,
     defaultWorkspacePath,
     entries: state.entries,
-    isCurrentVaultPath: state.isCurrentVaultPath,
     isLoading: state.isLoading,
     setEntries: state.setEntries,
     vaultPath,
@@ -904,6 +911,7 @@ function useVaultUnavailable(vaultPath: string, state: ReturnType<typeof useVaul
   })
 
   useInitialVaultLoad({
+    membership,
     handleVaultAvailable: unavailableVault.markVaultAvailable,
     handleVaultUnavailable: unavailableVault.markVaultUnavailable,
     vaultPath,
@@ -915,7 +923,7 @@ function useVaultUnavailable(vaultPath: string, state: ReturnType<typeof useVaul
     isWorkspacePathLoaded,
     tracker: state.tracker,
     unsaved: state.unsaved,
-    isCurrentVaultPath: state.isCurrentVaultPath,
+    isCurrentVaultPath: membership.isCurrent,
     resetReloading: vaultReloads.resetReloading,
     setEntries: state.setEntries,
     setFolders: setInitialFolders,
@@ -971,10 +979,14 @@ function useDesiredWorkspacePaths(vaultPath: string, vaults?: VaultOption[]) {
   return { desiredWorkspaceKey, desiredWorkspacePaths }
 }
 
-function useWorkspaceLoadRefs() {
+function useWorkspaceLoadRefs(membership: VaultEntryMembership) {
   const loadedWorkspacePathsRef = useRef<Set<string>>(new Set())
   const loadingWorkspacePathsRef = useRef<Set<string>>(new Set())
   const initialLoadedVaultPathRef = useRef<string | null>(null)
+  useEffect(() => {
+    membership.noteRetainedRoots(loadedWorkspacePathsRef.current)
+    loadingWorkspacePathsRef.current = new Set()
+  }, [membership])
   const isWorkspacePathLoaded = useCallback((path: string) => (
     path.trim().length > 0 && loadedWorkspacePathsRef.current.has(path)
   ), [])
@@ -1081,7 +1093,7 @@ function useMissingWorkspaceLoads(options: {
   defaultWorkspacePath?: string | null
   desiredWorkspaceKey: string
   desiredWorkspacePaths: readonly string[]
-  isCurrentVaultPath: (path: string) => boolean
+  membership: VaultEntryMembership
   isLoading: boolean
   loadedWorkspacePathsRef: MutableRefObject<Set<string>>
   loadingWorkspacePathsRef: MutableRefObject<Set<string>>
@@ -1093,7 +1105,7 @@ function useMissingWorkspaceLoads(options: {
     defaultWorkspacePath,
     desiredWorkspaceKey,
     desiredWorkspacePaths,
-    isCurrentVaultPath,
+    membership,
     isLoading,
     loadedWorkspacePathsRef,
     loadingWorkspacePathsRef,
@@ -1108,7 +1120,7 @@ function useMissingWorkspaceLoads(options: {
     startProgressiveWorkspaceLoads({
       defaultWorkspacePath,
       desiredWorkspacePaths,
-      isCurrentVaultPath,
+      membership,
       loadedPaths: loadedWorkspacePathsRef.current,
       loadingPaths: loadingWorkspacePathsRef.current,
       setEntries,
@@ -1119,7 +1131,7 @@ function useMissingWorkspaceLoads(options: {
     defaultWorkspacePath,
     desiredWorkspaceKey,
     desiredWorkspacePaths,
-    isCurrentVaultPath,
+    membership,
     isLoading,
     loadedWorkspacePathsRef,
     loadingWorkspacePathsRef,
@@ -1132,7 +1144,7 @@ function useMissingWorkspaceLoads(options: {
 function useWorkspaceEntrySync({
   defaultWorkspacePath,
   entries,
-  isCurrentVaultPath,
+  membership,
   isLoading,
   setEntries,
   vaultPath,
@@ -1140,14 +1152,14 @@ function useWorkspaceEntrySync({
 }: {
   defaultWorkspacePath?: string | null
   entries: VaultEntry[]
-  isCurrentVaultPath: (path: string) => boolean
+  membership: VaultEntryMembership
   isLoading: boolean
   setEntries: Dispatch<SetStateAction<VaultEntry[]>>
   vaultPath: string
   vaults?: VaultOption[]
 }) {
   const { desiredWorkspaceKey, desiredWorkspacePaths } = useDesiredWorkspacePaths(vaultPath, vaults)
-  const refs = useWorkspaceLoadRefs()
+  const refs = useWorkspaceLoadRefs(membership)
 
   usePrunedWorkspaceLoadRefs(refs, desiredWorkspaceKey, desiredWorkspacePaths)
   useInitialLoadedWorkspaceMarker({ entries, vaultPath, vaults, isLoading, ...refs })
@@ -1163,7 +1175,7 @@ function useWorkspaceEntrySync({
     defaultWorkspacePath,
     desiredWorkspaceKey,
     desiredWorkspacePaths,
-    isCurrentVaultPath,
+    membership,
     isLoading,
     setEntries,
     vaultPath,
@@ -1238,7 +1250,9 @@ export function useVaultLoader(
   const entryMutations = useEntryMutations(state.setEntries, state.tracker.trackNew)
   const gitLoaders = useGitLoaders(vaultPath)
   const unavailableVault = useVaultUnavailable(vaultPath, state)
+  const { membership, entryMembershipReady, verifyCached } = useVaultEntryMembership({ vaultPath, vaults, defaultWorkspacePath }, options.onReloadConfirmed)
   const vaultReloads = useVaultReloads({
+    membership,
     handleVaultAvailable: unavailableVault.markVaultAvailable,
     handleVaultUnavailable: unavailableVault.markVaultUnavailable,
     defaultWorkspacePath,
@@ -1247,7 +1261,6 @@ export function useVaultLoader(
     vaults,
     isCurrentVaultPath: state.isCurrentVaultPath,
     loadModifiedFiles: state.modified.loadModifiedFiles,
-    onReloadConfirmed: options.onReloadConfirmed,
     setEntries: state.setEntries,
     setFolders: state.setFolders,
     setViews: state.setViews,
@@ -1258,6 +1271,7 @@ export function useVaultLoader(
   useVaultChromeReloadEffect(vaultPath, vaultReloads.reloadFolders, vaultReloads.reloadViews)
 
   useVaultLoaderStartup({
+    membership,
     defaultWorkspacePath,
     folderVaults,
     reloadIfEmpty: !isNoteWindow(),
@@ -1269,5 +1283,8 @@ export function useVaultLoader(
     vaults,
   })
 
-  return useVaultLoaderResult({ entryMutations, gitLoaders, state, unavailableVault, vaultReloads })
+  const { reloadVault } = vaultReloads
+  const verifyCachedEntryMembership = useCallback(() => verifyCached?.(reloadVault), [verifyCached, reloadVault])
+  return { ...useVaultLoaderResult({ entryMutations, gitLoaders, state, unavailableVault, vaultReloads }),
+    entryMembershipReady, verifyCachedEntryMembership }
 }

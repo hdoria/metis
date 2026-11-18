@@ -132,7 +132,7 @@ export function loadWorkspaceEntries(
       : entries)
 }
 
-function uniqueMountedVaults({ defaultWorkspacePath, vaultPath, vaults = [], includeFallbackVault = true }: MountedVaultEntriesOptions): VaultOption[] {
+export function uniqueMountedVaults({ defaultWorkspacePath, vaultPath, vaults = [], includeFallbackVault = true }: MountedVaultEntriesOptions): VaultOption[] {
   const byPath = new Map<string, VaultOption>()
   const primaryPaths = new Set(uniqueNonBlankWorkspacePaths([vaultPath, defaultWorkspacePath]))
   for (const vault of vaults) {

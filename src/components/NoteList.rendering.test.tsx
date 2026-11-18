@@ -1138,3 +1138,35 @@ describe('NoteList traffic-light padding', () => {
     expect(header.style.paddingLeft).toBe('')
   })
 })
+
+it('permits an empty board order only after the collection has loaded', async () => {
+  const verifyCachedEntryMembership = vi.fn()
+  const updatePresentation = vi.fn().mockResolvedValue(undefined)
+  const view: ViewFile = { filename: 'work.yml', revision: 'v1', definition: {
+    name: 'Work', filters: { all: [] }, icon: null, color: null, sort: null,
+  } }
+  const { props, rerender } = renderNoteList({
+    entries: [], loading: true, views: [view], selection: allSelection,
+    kanban: { vaultPath: '/vault', contentGeneration: 1, backend: 'tauri', narrow: false,
+      guardedSavedViewKanban: true, entryMembershipReady: true, verifyCachedEntryMembership, updatePresentation, moveCard: vi.fn() },
+  })
+  const selected = { ...props, selection: { kind: 'view' as const, filename: view.filename } }
+  expect(verifyCachedEntryMembership).not.toHaveBeenCalled()
+  rerender(<NoteList {...selected} kanban={{ ...props.kanban!, narrow: true }} />)
+  expect(verifyCachedEntryMembership).not.toHaveBeenCalled()
+  rerender(<NoteList {...selected} />)
+  expect(verifyCachedEntryMembership).toHaveBeenCalledOnce()
+  const enableBoard = async () => {
+    const trigger = screen.getByRole('combobox', { name: 'Presentation' })
+    trigger.focus()
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+    const item = await screen.findByRole('option', { name: 'Kanban' })
+    item.focus()
+    await act(async () => { fireEvent.keyDown(item, { key: 'Enter' }) })
+  }
+  await enableBoard()
+  expect(updatePresentation).not.toHaveBeenCalled()
+  rerender(<NoteList {...selected} loading={false} />)
+  await enableBoard()
+  expect(updatePresentation).toHaveBeenCalledExactlyOnceWith(view, { type: 'kanban', property: 'status', columnOrder: [null] })
+})

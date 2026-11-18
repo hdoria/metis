@@ -125,7 +125,7 @@ it('confirms a pointer drop using the observed card without invoking open', asyn
 
   await waitFor(() => expect(props.moveCard).toHaveBeenCalledExactlyOnceWith(first.snapshot, 'status', 'Closed'))
   expect(props.onOpenNote).not.toHaveBeenCalled()
-  expect(screen.getByText('Moved First note to Closed.')).toBeInTheDocument()
+  expect(await screen.findByText('Moved First note to Closed.')).toBeInTheDocument()
 })
 
 it.each([

@@ -9,7 +9,7 @@ vi.mock('@tauri-apps/api/core', async actual => ({ ...await actual<object>(), in
 
 function options(): SavedViewPresentationOptions {
   const note = makeEntry({ path: 'card.md' })
-  return { view: { filename: 'board.yml', revision: 'v1', definition: {
+  return { collectionReady: true, view: { filename: 'board.yml', revision: 'v1', definition: {
     name: 'Work', icon: null, color: null, sort: null, filters: { all: [] },
     presentation: { type: 'kanban', kanban: { property: 'status', columnOrder: ['Open'] } },
   } }, vaultPath: '/one', filtered: [note], searched: [note], contentGeneration: 1,
@@ -87,4 +87,26 @@ it.each([
   await act(async () => responses[0]())
   await rejected
   expect(initial.surface?.updatePresentation).not.toHaveBeenCalled()
+})
+
+it('rejects full-order handoff when collection loading resumes and keeps the type-only List action available', async () => {
+  const responses = inspections()
+  const ready = { ...options(), collectionReady: true }
+  const { result, rerender } = renderHook(useSavedViewPresentation, { initialProps: ready })
+  await waitFor(() => expect(result.current.observed.inspectionComplete).toBe(true))
+  let changing!: Promise<void>
+  act(() => { changing = result.current.onPropertyChange('Stage') })
+  const refused = expect(changing).rejects.toThrow()
+  rerender({ ...ready, collectionReady: false })
+  await act(async () => responses[0]())
+  await refused
+  await expect(result.current.onReorder([null, 'Open'])).rejects.toThrow()
+  expect(ready.surface?.updatePresentation).not.toHaveBeenCalled()
+  await result.current.onModeChange('list')
+  expect(ready.surface?.updatePresentation).toHaveBeenCalledExactlyOnceWith(ready.view, { type: 'list' })
+  rerender(ready)
+  act(() => { changing = result.current.onPropertyChange('Stage') })
+  await act(async () => responses[1]())
+  await changing
+  expect(ready.surface?.updatePresentation).toHaveBeenLastCalledWith(ready.view, { property: 'Stage', columnOrder: ['Review', null] })
 })

@@ -253,9 +253,11 @@ describe('useVaultLoader workspaces', () => {
     )
 
     await waitForEntries(result, 2)
+    expect(result.current.entryMembershipReady).toBe(true)
     const vaultLoadCalls = backendInvokeFn.mock.calls.filter(([command]) => isVaultLoadCommand(command)).length
 
     rerender({ path: '/team' })
+    expect(result.current.entryMembershipReady).toBe(false)
 
     expect(result.current.isLoading).toBe(false)
     expect(result.current.entries.map((entry) => entry.workspace?.path).sort()).toEqual(['/personal', '/team'])
@@ -312,6 +314,7 @@ describe('useVaultLoader workspaces', () => {
     const { result } = renderHook(() => useVaultLoader('/caio', vaults, '/caio', vaults))
 
     await waitFor(() => expect(result.current.entries.map((entry) => entry.workspace?.path)).toEqual(['/caio']))
+    expect(result.current.entryMembershipReady).toBe(false)
     expect(backendInvokeFn.mock.calls.some(([command, args]) => (
       isVaultLoadCommand(command) && args?.path === '/team'
     ))).toBe(false)
@@ -322,6 +325,7 @@ describe('useVaultLoader workspaces', () => {
 
     await waitFor(() => {
       expect(result.current.entries.map((entry) => entry.workspace?.path).sort()).toEqual(['/caio', '/sumi', '/team'])
+      expect(result.current.entryMembershipReady).toBe(true)
     })
   })
 
@@ -343,6 +347,7 @@ describe('useVaultLoader workspaces', () => {
     await waitFor(() => {
       expect(result.current.entries.find((entry) => entry.path.endsWith('inside.md'))?.workspace?.path)
         .toBe('/vault/nested')
+      expect(result.current.entryMembershipReady).toBe(true)
     })
     expect(backendInvokeFn.mock.calls.filter(([command, args]) => (
       isVaultLoadCommand(command) && args?.path === '/vault/nested'
@@ -420,5 +425,122 @@ describe('useVaultLoader workspaces', () => {
     await waitFor(() => {
       expect(result.current.views).toEqual([])
     })
+  })
+
+  it('keeps failed progressive membership unavailable until every owner confirms a full reload', async () => {
+    const secondary = createDeferred<VaultEntry[]>()
+    mockWorkspaceBackend({ entriesByPath: { '/other': secondary.promise } })
+    const roots = [{ path: '/personal', label: 'Personal' }, { path: '/other', label: 'Other' }]
+    const onReloadConfirmed = vi.fn()
+    const { result } = renderHook(() => useVaultLoader('/personal', roots, undefined, undefined, { onReloadConfirmed }))
+    await waitForEntries(result, 1)
+    expect(onReloadConfirmed).toHaveBeenCalled()
+    onReloadConfirmed.mockClear()
+    await waitFor(() => expect(backendInvokeFn).toHaveBeenCalledWith('list_vault', { path: '/other' }))
+    await act(async () => { secondary.reject(new Error('unreadable')); await secondary.promise.catch(() => {}) })
+    expect(onReloadConfirmed).not.toHaveBeenCalled()
+    expect(result.current.isLoading).toBe(false)
+    expect(result.current.entryMembershipReady).toBe(false)
+    mockWorkspaceBackend({ entriesByPath: { '/personal': [], '/other': [] } })
+    await act(async () => { await result.current.reloadVault() })
+    expect(result.current.entries).toEqual([])
+    expect(result.current.entryMembershipReady).toBe(true)
+  })
+
+  it('lets a new visit reload while an earlier flight finishes without clearing its progress', async () => {
+    const roots = [{ path: '/personal', label: 'Personal' }, { path: '/other', label: 'Other' }]
+    const { result, rerender } = renderHook(({ path }) => useVaultLoader(path, roots), { initialProps: { path: '/personal' } })
+    await waitFor(() => expect(result.current.entryMembershipReady).toBe(true))
+    const old = createDeferred<VaultEntry[]>()
+    mockWorkspaceBackend({ entriesByPath: { '/personal': old.promise } })
+    let previous!: Promise<VaultEntry[]>
+    act(() => { previous = result.current.reloadVault() })
+    rerender({ path: '/other' })
+    rerender({ path: '/personal' })
+    const fresh = createDeferred<VaultEntry[]>()
+    mockWorkspaceBackend({ entriesByPath: { '/personal': fresh.promise, '/other': [] } })
+    let current!: Promise<VaultEntry[]>
+    act(() => { current = result.current.reloadVault() })
+    expect(current).not.toBe(previous)
+    await act(async () => { old.resolve([]); await previous })
+    expect(result.current.isReloading).toBe(true)
+    expect(result.current.entryMembershipReady).toBe(false)
+    await act(async () => { fresh.resolve([]); await current })
+    expect(result.current.isReloading).toBe(false)
+    expect(result.current.entryMembershipReady).toBe(true)
+    expect(result.current.entries).toEqual([])
+  })
+
+  it('preserves newer confirmed entries when a pre-reload owner listing settles later', async () => {
+    const delayed = createDeferred<VaultEntry[]>()
+    const roots = [{ path: '/personal', label: 'Personal' }, { path: '/other', label: 'Other' }]
+    mockWorkspaceBackend({ entriesByPath: { '/other': delayed.promise } })
+    const { result } = renderHook(() => useVaultLoader('/personal', roots))
+    await waitFor(() => expect(backendInvokeFn).toHaveBeenCalledWith('list_vault', { path: '/other' }))
+    mockWorkspaceBackend({ entriesByPath: { '/other': [{ ...entryForPath('/other'), title: 'Fresh' }] } })
+    await act(async () => { await result.current.reloadVault() })
+    expect(result.current.entryMembershipReady).toBe(true)
+    expect(result.current.entries.map(entry => entry.title)).toContain('Fresh')
+    await act(async () => { delayed.resolve([]); await delayed.promise })
+    expect(result.current.entries.map(entry => entry.title)).toContain('Fresh')
+  })
+
+  it.each(['pending', 'failed'])('publishes a current owner while a full reload is %s and keeps order writes blocked', async outcome => {
+    const delayedOwner = createDeferred<VaultEntry[]>()
+    const roots = [{ path: '/personal', label: 'Personal' }, { path: '/other', label: 'Other' }]
+    mockWorkspaceBackend({ entriesByPath: { '/other': delayedOwner.promise } })
+    const onReloadConfirmed = vi.fn()
+    const { result } = renderHook(() => useVaultLoader('/personal', roots, undefined, undefined, { onReloadConfirmed }))
+    await waitFor(() => expect(backendInvokeFn).toHaveBeenCalledWith('list_vault', { path: '/other' }))
+    const full = createDeferred<VaultEntry[]>()
+    mockWorkspaceBackend({ entriesByPath: { '/personal': full.promise } })
+    let reload!: Promise<VaultEntry[]>
+    act(() => { reload = result.current.reloadVault() })
+    if (outcome === 'failed') await act(async () => { full.reject(new Error('unreadable')); await reload })
+    onReloadConfirmed.mockClear()
+    await act(async () => { delayedOwner.resolve([entryForPath('/other')]); await delayedOwner.promise })
+    expect(result.current.entries.map(entry => entry.workspace?.path)).toContain('/other')
+    expect(onReloadConfirmed).toHaveBeenCalledOnce()
+    expect(result.current.entryMembershipReady).toBe(false)
+    if (outcome === 'pending') await act(async () => { full.resolve([]); await reload })
+  })
+
+  it('verifies a retained membership once on demand and keeps a failed visit blocked', async () => {
+    mockWorkspaceBackend()
+    const roots = [{ path: '/personal', label: 'Personal' }, { path: '/other', label: 'Other' }]
+    const { result, rerender } = renderHook(({ path }) => useVaultLoader(path, roots), { initialProps: { path: '/personal' } })
+    await waitFor(() => expect(result.current.entryMembershipReady).toBe(true))
+    const before = backendInvokeFn.mock.calls.filter(([cmd]) => isVaultLoadCommand(cmd)).length
+    rerender({ path: '/other' })
+    expect(result.current.entries).toHaveLength(2)
+    expect(result.current.entryMembershipReady).toBe(false)
+    expect(backendInvokeFn.mock.calls.filter(([cmd]) => isVaultLoadCommand(cmd))).toHaveLength(before)
+    const check = createDeferred<VaultEntry[]>()
+    mockWorkspaceBackend({ entriesByPath: { '/other': check.promise } })
+    act(() => { result.current.verifyCachedEntryMembership(); result.current.verifyCachedEntryMembership() })
+    expect(result.current.isReloading).toBe(true)
+    await act(async () => { check.reject(new Error('unreadable')); await check.promise.catch(() => {}) })
+    await waitFor(() => expect(result.current.isReloading).toBe(false))
+    expect(result.current.entryMembershipReady).toBe(false)
+    act(() => { result.current.verifyCachedEntryMembership() })
+    expect(backendInvokeFn.mock.calls.filter(([cmd]) => isVaultLoadCommand(cmd))).toHaveLength(before + 2)
+    rerender({ path: '/personal' })
+    expect(result.current.entryMembershipReady).toBe(false)
+    mockWorkspaceBackend({ entriesByPath: { '/personal': [], '/other': [] } })
+    act(() => { result.current.verifyCachedEntryMembership() })
+    await waitFor(() => expect(result.current.entryMembershipReady).toBe(true))
+    expect(result.current.entries).toHaveLength(0)
+  })
+
+  it('requires a successful current scan even when a failed startup reports loading finished', async () => {
+    const first = createDeferred<VaultEntry[]>()
+    backendInvokeFn.mockImplementation((cmd, args) => cmd === 'list_vault' ? first.promise : defaultMockInvoke(cmd, args))
+    const { result } = renderHook(() => useVaultLoader('/vault'))
+    await act(async () => { first.reject(new Error('unreadable')); await first.promise.catch(() => {}) })
+    await waitFor(() => expect(result.current.hasCompletedInitialLoad).toBe(true))
+    expect(result.current.isLoading).toBe(false)
+    expect(result.current.entryMembershipReady).toBe(false)
+    await act(async () => { await result.current.reloadVault() })
+    expect(result.current.entryMembershipReady).toBe(true)
   })
 })

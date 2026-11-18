@@ -1042,6 +1042,8 @@ describe('useVaultLoader', () => {
       const onReloadConfirmed = vi.fn()
       const { result } = renderHook(() => useVaultLoader('/vault', undefined, undefined, undefined, { onReloadConfirmed }))
       await waitForEntries(result)
+      onReloadConfirmed.mockClear()
+      expect(result.current.entryMembershipReady).toBe(true)
 
       let pendingReload: Promise<VaultEntry[]> | null = null
       act(() => {
@@ -1049,6 +1051,7 @@ describe('useVaultLoader', () => {
       })
 
       expect(result.current.isReloading).toBe(true)
+      expect(result.current.entryMembershipReady).toBe(false)
       expect(onReloadConfirmed).not.toHaveBeenCalled()
 
       await act(async () => {
@@ -1060,20 +1063,38 @@ describe('useVaultLoader', () => {
       expect(onReloadConfirmed).toHaveBeenCalledOnce()
     })
 
-    it('ignores a previous owner’s in-flight explicit reload when confirming content', async () => {
-      const reload = createDeferred<VaultEntry[]>()
-      backendInvokeFn.mockImplementation((cmd, args) => cmd === 'reload_vault'
-        ? reload.promise : defaultMockInvoke(cmd, args))
+    it.each(['revisit', 'mounted roots'])('discards a previous explicit reload and its trailing request after %s change', async change => {
+      const old = createDeferred<VaultEntry[]>()
       const onReloadConfirmed = vi.fn()
-      const { result, rerender } = renderHook(({ path }) => useVaultLoader(
-        path, undefined, undefined, undefined, { onReloadConfirmed },
-      ), { initialProps: { path: '/vault-a' } })
-      await waitFor(() => expect(result.current.entries).toHaveLength(1))
+      const first = { path: '/vault-a', mounts: undefined as { path: string; label: string }[] | undefined }
+      const { result, rerender } = renderHook(({ path, mounts }) => useVaultLoader(
+        path, mounts, undefined, undefined, { onReloadConfirmed },
+      ), { initialProps: first })
+      await waitForEntries(result)
+      const requests = vi.fn(() => old.promise)
+      backendInvokeFn.mockImplementation((cmd, args) => {
+        if (cmd === 'reload_vault') return requests()
+        if (cmd === 'list_vault') return Promise.resolve([entryAt(String(args?.path) + '/note.md', 'Current')])
+        return defaultMockInvoke(cmd, args)
+      })
       let pending!: Promise<VaultEntry[]>
-      act(() => { pending = result.current.reloadVault() })
-      rerender({ path: '/vault-b' })
-      await act(async () => { reload.resolve([]); await pending })
+      act(() => {
+        pending = result.current.reloadVault()
+        void result.current.reloadVault()
+      })
+      if (change === 'revisit') {
+        rerender({ ...first, path: '/vault-b' })
+        rerender(first)
+        await waitFor(() => expect(result.current.entryMembershipReady).toBe(true))
+      } else {
+        rerender({ ...first, mounts: [{ path: '/vault-a', label: 'A' }, { path: '/other', label: 'Other' }] })
+        await waitFor(() => expect(result.current.entries.map(entry => entry.workspace?.path)).toContain('/other'))
+      }
+      onReloadConfirmed.mockClear()
+      await act(async () => { old.resolve([]); await pending })
       expect(onReloadConfirmed).not.toHaveBeenCalled()
+      expect(result.current.entries.length).toBeGreaterThan(0)
+      expect(requests).toHaveBeenCalledTimes(1)
     })
 
     it('serializes overlapping vault reloads and runs one trailing reload', async () => {
@@ -1165,6 +1186,7 @@ describe('useVaultLoader', () => {
       const onReloadConfirmed = vi.fn()
       const { result } = renderHook(() => useVaultLoader('/vault', undefined, undefined, undefined, { onReloadConfirmed }))
       await waitForEntries(result)
+      onReloadConfirmed.mockClear()
 
       let entries: VaultEntry[] = []
       await act(async () => {
@@ -1172,6 +1194,7 @@ describe('useVaultLoader', () => {
       })
 
       expect(entries).toEqual([])
+      expect(result.current.entryMembershipReady).toBe(false)
       expect(onReloadConfirmed).not.toHaveBeenCalled()
       expect(result.current.entries).toEqual(mockEntries)
       warnSpy.mockRestore()

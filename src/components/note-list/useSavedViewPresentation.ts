@@ -16,6 +16,7 @@ interface PresentationSurface {
 
 export type SavedViewPresentationOptions = Omit<KanbanCardsOptions, 'enabled' | 'property'> & {
   surface?: PresentationSurface
+  collectionReady: boolean
 }
 
 interface PendingInspection {
@@ -74,26 +75,31 @@ function useInspectionIntent(options: SavedViewPresentationOptions, scope: strin
   return { inspect, pending }
 }
 
+function layoutInspectionScope(context: ReturnType<typeof activeSurface>, ready: boolean) {
+  return context && ready ? JSON.stringify([context.hostKey, context.view.revision]) : ''
+}
+
 export function useSavedViewPresentation(options: SavedViewPresentationOptions) {
   const context = activeSurface(options)
   const mode = context?.mode ?? 'list'
   const observed = useKanbanCards({ ...options, enabled: mode === 'kanban' })
-  const scope = context ? JSON.stringify([context.hostKey, context.view.revision]) : ''
+  const scope = layoutInspectionScope(context, options.collectionReady)
   const intent = useInspectionIntent(options, scope)
 
   const write = (patch: ViewPresentationPatch) => context ? context.write(context.view, patch) : Promise.reject(new Error('unavailable'))
   function stage(property: string, patch: ViewPresentationPatch) {
-    if (!context) return Promise.reject(new Error('unavailable'))
+    if (!scope) return Promise.reject(new Error('unavailable'))
     return intent.inspect(property, columnOrder => write({ ...patch, property, columnOrder }))
   }
   function onModeChange(nextMode: CollectionPresentationType) {
     return nextMode === 'list' ? write({ type: 'list' }) : stage(observed.property, { type: 'kanban' })
   }
+  const canReorder = options.collectionReady && observed.inspectionComplete
   function onReorder(columnOrder: (string | null)[]) {
-    if (!observed.inspectionComplete || intent.pending.current) return Promise.reject(new Error('unavailable'))
+    if (!canReorder || intent.pending.current) return Promise.reject(new Error('unavailable'))
     return write({ columnOrder })
   }
 
-  return { context, mode, observed, onModeChange,
+  return { context, mode, observed, canReorder, onModeChange,
     onPropertyChange: (property: string) => stage(property, {}), onReorder }
 }

@@ -9,11 +9,12 @@ import {
   replaceWorkspaceEntries,
   retagNestedWorkspaceEntries,
 } from './vaultWorkspaceEntries'
+import type { VaultEntryMembership } from './useVaultEntryMembership'
 
 interface ProgressiveWorkspaceLoadOptions {
   defaultWorkspacePath?: string | null
   desiredWorkspacePaths: readonly string[]
-  isCurrentVaultPath: (path: string) => boolean
+  membership: Pick<VaultEntryMembership, 'captureOwnerScan' | 'confirmOwner'>
   loadedPaths: Set<string>
   loadingPaths: Set<string>
   setEntries: Dispatch<SetStateAction<VaultEntry[]>>
@@ -40,6 +41,7 @@ function reuseLoadedAncestor(options: ProgressiveWorkspaceLoadOptions, vault: Va
     entries,
     nestedVault: vault,
   }))
+  options.membership.confirmOwner(vault.path, ancestorPath)
   return true
 }
 
@@ -51,14 +53,15 @@ function repeatsInitialRemoteLoad(options: ProgressiveWorkspaceLoadOptions, vaul
   return vault.path === options.vaultPath && !isTauri() && resolveBrowserBackendKind() === 'remote'
 }
 
-async function loadWorkspace(options: ProgressiveWorkspaceLoadOptions, vault: VaultOption): Promise<void> {
+async function loadWorkspace(options: ProgressiveWorkspaceLoadOptions, vault: VaultOption, canPublish: () => boolean): Promise<void> {
   try {
+    if (!canPublish()) return
     if (repeatsInitialRemoteLoad(options, vault) || reuseLoadedAncestor(options, vault)) return
     const loadedEntries = await loadWorkspaceEntries(vault, options.defaultWorkspacePath, {
       forceReload: vault.path === options.vaultPath,
       reloadIfEmpty: true,
     })
-    if (!options.isCurrentVaultPath(options.vaultPath)) return
+    if (!canPublish()) return
     options.loadedPaths.add(vault.path)
     options.setEntries((entries) => replaceWorkspaceEntries({
       defaultWorkspacePath: options.defaultWorkspacePath,
@@ -68,6 +71,7 @@ async function loadWorkspace(options: ProgressiveWorkspaceLoadOptions, vault: Va
       loadedWorkspacePath: vault.path,
       vaults: options.vaults,
     }))
+    options.membership.confirmOwner(vault.path)
   } catch (error) {
     console.warn(`Failed to load workspace entries for ${vault.path}:`, error)
   } finally {
@@ -78,13 +82,13 @@ async function loadWorkspace(options: ProgressiveWorkspaceLoadOptions, vault: Va
 export function startProgressiveWorkspaceLoads(options: ProgressiveWorkspaceLoadOptions): void {
   const missingVaults = missingWorkspaceVaults(options)
   if (missingVaults.length === 0) return
+  const canPublish = options.membership.captureOwnerScan(options.vaultPath)
   for (const vault of missingVaults) options.loadingPaths.add(vault.path)
 
   window.setTimeout(() => {
     void (async () => {
       for (const vault of missingVaults) {
-        if (!options.isCurrentVaultPath(options.vaultPath)) break
-        await loadWorkspace(options, vault)
+        await loadWorkspace(options, vault, canPublish)
       }
     })()
   }, 0)

@@ -16,6 +16,8 @@ import {
 type KanbanSurface = NonNullable<SavedViewPresentationOptions["surface"]> & {
 	vaultPath: string;
 	contentGeneration: number;
+	entryMembershipReady: boolean;
+	verifyCachedEntryMembership?: () => void;
 	moveCard: NoteListKanbanProps["moveCard"];
 };
 
@@ -37,7 +39,7 @@ function savedViewControls({ kanban, presentation, onOpenNote, selectedNote, loc
 			availableKeys={observed.candidateKeys} onModeChange={onModeChange} onPropertyChange={onPropertyChange} locale={locale} />,
 		board: mode === "kanban" && <NoteListKanban key={"board:" + hostKey} view={view} columns={observed.columns}
 			property={observed.property} selectedNote={selectedNote} moveCard={kanban.moveCard} onOpenNote={onOpenNote}
-			canReorder={observed.inspectionComplete} onReorder={onReorder} locale={locale} />,
+			canReorder={presentation.canReorder} onReorder={onReorder} locale={locale} />,
 	};
 }
 
@@ -87,6 +89,10 @@ function useListBulkActions({ model, boardActive, multiSelectionCommandRef, onBu
 	return organizeSelected;
 }
 
+function useVerifySelectedView(hostKey?: string, verify?: () => void) {
+	useEffect(() => { if (hostKey) verify?.(); }, [hostKey, verify]);
+}
+
 function NoteListInner({
 	onBulkOrganize,
 	kanban,
@@ -99,8 +105,10 @@ function NoteListInner({
 	const view = model.selectedView;
 	const presentation = useSavedViewPresentation({
 		view, filtered: model.filtered, searched: model.searched, vaultPath: kanban?.vaultPath ?? "",
+		collectionReady: !props.loading && kanban?.entryMembershipReady === true,
 		contentGeneration: kanban?.contentGeneration ?? 0, surface: kanban,
 	});
+	useVerifySelectedView(presentation.context?.hostKey, kanban?.verifyCachedEntryMembership);
 	const boardActive = presentation.mode === "kanban";
 	useNoteListPaintedMark(model.visibleEntries.length > 0);
 	useNoteListDeletionFocus({
