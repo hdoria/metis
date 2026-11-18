@@ -58,8 +58,9 @@ fn rewrite_plain(
     let mut scanner = Scanner::new(source.chars());
     let mut result = String::new();
     let mut cursor = 0;
+    let mut string_tag = false;
     for Token(mark, token) in scanner.by_ref() {
-        let Some(scalar) = plain_scalar(token)? else {
+        let Some(scalar) = plain_scalar(token, &mut string_tag)? else {
             continue;
         };
         let Some(substitute) = replace(&scalar) else {
@@ -81,16 +82,30 @@ fn rewrite_plain(
     Ok(result)
 }
 
-fn plain_scalar(token: TokenType) -> Result<Option<String>, String> {
+fn plain_scalar(token: TokenType, string_tag: &mut bool) -> Result<Option<String>, String> {
     match token {
         // Explicit tags may coerce quoted or folded text to a number. Refuse forms
         // that cannot carry their original spelling through the mapping editor.
         TokenType::Tag(handle, suffix) if numeric_tag(&handle, &suffix) => {
             Err("invalid_view".into())
         }
+        TokenType::Tag(handle, suffix) => {
+            *string_tag = matches!(
+                (handle.as_str(), suffix.as_str()),
+                ("!!", "str") | (_, "tag:yaml.org,2002:str")
+            );
+            Ok(None)
+        }
+        // The anchor and tag can appear in either order on the same YAML node.
+        TokenType::Anchor(_) => Ok(None),
         TokenType::TagDirective(_, _) => Err("invalid_view".into()),
-        TokenType::Scalar(TScalarStyle::Plain, scalar) => Ok(Some(scalar)),
-        _ => Ok(None),
+        TokenType::Scalar(TScalarStyle::Plain, scalar) => {
+            Ok((!std::mem::take(string_tag)).then_some(scalar))
+        }
+        _ => {
+            *string_tag = false;
+            Ok(None)
+        }
     }
 }
 

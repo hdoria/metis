@@ -31,14 +31,14 @@ pub enum ViewMutation {
     },
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum LayoutType {
     List,
     Kanban,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ViewPresentationPatch {
     #[serde(rename = "type")]
@@ -74,13 +74,13 @@ pub(crate) fn save_view(
             expected_revision,
             patch,
         } => patch_view(scope.root(), target, &expected_revision, |root| {
-            edit_definition(root, patch)
+            edit_definition(root, patch.clone())
         }),
         ViewMutation::Presentation {
             expected_revision,
             patch,
         } => patch_view(scope.root(), target, &expected_revision, |root| {
-            edit_presentation(root, patch)
+            edit_presentation(root, patch.clone())
         }),
     }
 }
@@ -116,19 +116,24 @@ fn patch_view(
     root: &Path,
     target: &Path,
     revision: &str,
-    edit: impl FnOnce(&mut Mapping) -> Result<(), String>,
+    edit: impl Fn(&mut Mapping) -> Result<(), String>,
 ) -> Result<ViewWriteReceipt, String> {
     let mut receipt = None;
     replace_existing_checked(root, target, revision, |content| {
         let source = std::str::from_utf8(content).map_err(|_| "invalid_view")?;
-        let _: Mapping = serde_yaml::from_str(source).map_err(|_| "invalid_view")?;
+        let mut expected: Mapping = serde_yaml::from_str(source).map_err(|_| "invalid_view")?;
         let (original, tokens) = super::scalar_tokens::ScalarTokens::parse(source)?;
         let mut updated = original.clone();
         edit(&mut updated)?;
         let published = if updated == original {
             source.to_owned()
         } else {
+            edit(&mut expected)?;
             let published = tokens.render(&updated)?;
+            let actual: Mapping = serde_yaml::from_str(&published).map_err(|_| "invalid_view")?;
+            if actual != expected {
+                return Err("invalid_view".into());
+            }
             let _: ViewDefinition = serde_yaml::from_str(&published).map_err(|_| "invalid_view")?;
             published
         };

@@ -124,6 +124,43 @@ fn editing_a_saved_view_preserves_unedited_yaml_nodes() {
 }
 
 #[test]
+fn tagged_opaque_text_stays_text_on_unrelated_edit() {
+    let decimal = "1.234567890123456789";
+    for field in [
+        format!("future: !!str {decimal}"),
+        format!("future: !!str &amount {decimal}\nalias: *amount"),
+        format!("future: &amount !!str {decimal}\nalias: *amount"),
+        format!("future: !<tag:yaml.org,2002:str> {decimal}"),
+        format!("future: '{decimal}'"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let source = format!("name: Example\nfilters: {{all: []}}\n{field}\n");
+        let file = view_file(dir.path(), &source);
+        let mut expected = read_yaml(&file);
+        assert_eq!(expected["future"].as_str(), Some(decimal));
+        expected["name"] = "Changed".into();
+        let observed = scan_views(dir.path()).remove(0);
+        patch_observed(&observed, "edit", json!({"name": "Changed"})).unwrap();
+        assert_eq!(read_yaml(&file), expected);
+    }
+}
+
+#[test]
+fn opaque_aliases_and_local_tags_retain_distinct_decimal_tokens() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = "name: Example\nfilters: {all: []}\nvalues: [&v 1.234567890123456789, *v, 1.234567890123456788]\ntagged: !metis 1.234567890123456789\n";
+    let file = view_file(dir.path(), source);
+    let mut expected = read_yaml(&file);
+    expected["name"] = "Changed".into();
+    let observed = scan_views(dir.path()).remove(0);
+    patch_observed(&observed, "edit", json!({"name": "Changed"})).unwrap();
+    assert_eq!(read_yaml(&file), expected);
+    let content = fs::read_to_string(file).unwrap();
+    assert_eq!(content.matches("1.234567890123456789").count(), 3);
+    assert_eq!(content.matches("1.234567890123456788").count(), 1);
+}
+
+#[test]
 fn unsupported_tagged_numeric_edit_preserves_original_bytes() {
     let dir = tempfile::tempdir().unwrap();
     let source = "name: Tagged\nfilters: { all: [] }\nfuture: !!float '1.234567890123456789'\n";
