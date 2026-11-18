@@ -312,6 +312,8 @@ export type FilterNode = SavedViewFilterNode
 export type ViewDefinition = SavedViewDefinition
 
 export interface ViewFile extends ViewFileCore {
+  /** Owning vault captured when the native file was read. */
+  sourceVaultPath?: string
   rootPath?: string
   workspace?: WorkspaceIdentity
 }

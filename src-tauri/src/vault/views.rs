@@ -1,13 +1,13 @@
 use chrono::Utc;
 use regex::{Regex, RegexBuilder};
-use serde::de::{self, MapAccess, Visitor};
+use serde::de;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::cmp::Ordering;
-use std::fmt;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use super::guarded_write::file_revision;
 use super::view_date_filters::parse_date_filter_timestamp;
 use super::view_relationships::{evaluate_relationship_op, relationship_candidates};
 use super::view_value_conversions::{
@@ -16,6 +16,13 @@ use super::view_value_conversions::{
 };
 use super::write_scope::WriteScope;
 use super::VaultEntry;
+
+#[path = "views_filter_edits.rs"]
+mod filter_edits;
+#[path = "views_persistence.rs"]
+mod persistence;
+pub(crate) use persistence::save_view;
+pub use persistence::ViewMutation;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ViewDefinition {
@@ -35,6 +42,23 @@ pub struct ViewDefinition {
     )]
     pub list_properties_display: Vec<String>,
     pub filters: FilterGroup,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_presentation"
+    )]
+    pub presentation: Option<serde_json::Value>,
+}
+
+fn deserialize_presentation<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<serde_json::Value>, D::Error> {
+    let yaml = serde_yaml::Value::deserialize(deserializer)?;
+    // Some YAML values cannot cross the JSON command boundary. Keep those
+    // layouts visible as unsupported; writes always start from the raw YAML.
+    Ok(Some(
+        serde_json::to_value(yaml).unwrap_or(serde_json::Value::Null),
+    ))
 }
 
 #[derive(Debug, Clone)]
@@ -57,34 +81,18 @@ impl Serialize for FilterGroup {
 
 impl<'de> Deserialize<'de> for FilterGroup {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct FilterGroupVisitor;
-
-        impl<'de> Visitor<'de> for FilterGroupVisitor {
-            type Value = FilterGroup;
-
-            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-                f.write_str("a map with key 'all' or 'any'")
-            }
-
-            fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<FilterGroup, M::Error> {
-                let key: String = map
-                    .next_key()?
-                    .ok_or_else(|| de::Error::custom("expected 'all' or 'any' key"))?;
-                match key.as_str() {
-                    "all" => {
-                        let nodes: Vec<FilterNode> = map.next_value()?;
-                        Ok(FilterGroup::All(nodes))
-                    }
-                    "any" => {
-                        let nodes: Vec<FilterNode> = map.next_value()?;
-                        Ok(FilterGroup::Any(nodes))
-                    }
-                    other => Err(de::Error::unknown_field(other, &["all", "any"])),
-                }
-            }
+        #[derive(Deserialize)]
+        struct GroupFields {
+            all: Option<Vec<FilterNode>>,
+            any: Option<Vec<FilterNode>>,
         }
 
-        deserializer.deserialize_map(FilterGroupVisitor)
+        let group = GroupFields::deserialize(deserializer)?;
+        match (group.all, group.any) {
+            (Some(nodes), None) => Ok(FilterGroup::All(nodes)),
+            (None, Some(nodes)) => Ok(FilterGroup::Any(nodes)),
+            _ => Err(de::Error::custom("expected a single 'all' or 'any' key")),
+        }
     }
 }
 
@@ -160,6 +168,9 @@ pub enum FilterOp {
 #[derive(Debug, Serialize, Clone)]
 pub struct ViewFile {
     pub filename: String,
+    pub revision: String,
+    #[serde(rename = "sourceVaultPath")]
+    pub source_vault_path: String,
     pub definition: ViewDefinition,
 }
 
@@ -173,14 +184,14 @@ fn read_view_file(scope: &WriteScope, path: &Path) -> Option<ViewFile> {
     if !target.is_file() {
         return None;
     }
-    let content = match fs::read_to_string(target) {
+    let content = match fs::read(target) {
         Ok(content) => content,
         Err(error) => {
             log::warn!("Failed to read view file {}: {}", filename, error);
             return None;
         }
     };
-    let definition = match serde_yaml::from_str::<ViewDefinition>(&content) {
+    let definition = match serde_yaml::from_slice::<ViewDefinition>(&content) {
         Ok(definition) => definition,
         Err(error) => {
             log::warn!("Failed to parse view {}: {}", filename, error);
@@ -190,6 +201,8 @@ fn read_view_file(scope: &WriteScope, path: &Path) -> Option<ViewFile> {
 
     Some(ViewFile {
         filename,
+        revision: file_revision(&content),
+        source_vault_path: scope.root().to_string_lossy().into_owned(),
         definition,
     })
 }
@@ -274,34 +287,6 @@ fn compare_views(left: &ViewFile, right: &ViewFile) -> Ordering {
         .unwrap_or(i64::MAX)
         .cmp(&right.definition.order.unwrap_or(i64::MAX));
     order.then_with(|| left.filename.cmp(&right.filename))
-}
-
-/// Save a view definition as YAML to `vault_path/views/{filename}`.
-pub fn save_view(
-    vault_path: &Path,
-    filename: &str,
-    definition: &ViewDefinition,
-) -> Result<(), String> {
-    if !filename.ends_with(".yml") {
-        return Err("Filename must end with .yml".to_string());
-    }
-    let views_dir = vault_path.join("views");
-    fs::create_dir_all(&views_dir)
-        .map_err(|e| format!("Failed to create views directory: {}", e))?;
-    let yaml = serde_yaml::to_string(definition)
-        .map_err(|e| format!("Failed to serialize view: {}", e))?;
-    fs::write(views_dir.join(filename), yaml)
-        .map_err(|e| format!("Failed to write view file: {}", e))
-}
-
-/// Delete a view file at `vault_path/views/{filename}`.
-pub fn delete_view(vault_path: &Path, filename: &str) -> Result<(), String> {
-    let path = vault_path.join("views").join(filename);
-    match fs::remove_file(&path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(format!("Failed to delete view: {}", error)),
-    }
 }
 
 /// Evaluate a view definition against vault entries, returning indices of matching entries.

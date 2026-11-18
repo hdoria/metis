@@ -16,5 +16,5 @@ export function viewMatchesSelection(view: ViewFile, selection: SidebarSelection
 }
 
 export function viewVaultPath(view: ViewFile, fallbackVaultPath: string): string {
-  return view.rootPath ?? fallbackVaultPath
+  return view.sourceVaultPath ?? view.rootPath ?? fallbackVaultPath
 }

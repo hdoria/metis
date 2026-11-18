@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeVaultEntries } from './vaultMetadataNormalization'
+import { normalizeVaultEntries, normalizeViewFiles } from './vaultMetadataNormalization'
 
 describe('normalizeVaultEntries', () => {
   it('repairs missing string metadata when the entry path is present', () => {
@@ -36,5 +36,23 @@ describe('normalizeVaultEntries', () => {
       filename: 'valid.md',
       title: 'Valid',
     })
+  })
+})
+
+describe('normalizeViewFiles', () => {
+  it('keeps the native revision and the original future layout for display', () => {
+    const presentation = { type: 'timeline', timeline: { field: 'Date' } }
+    const revision = '3'.repeat(64)
+    expect(normalizeViewFiles([{
+      filename: 'future.yml',
+      revision,
+      sourceVaultPath: '/owning-vault',
+      definition: { name: 'Future', presentation },
+    }])).toEqual([{
+      filename: 'future.yml',
+      revision,
+      sourceVaultPath: '/owning-vault',
+      definition: { name: 'Future', icon: null, color: null, sort: null, filters: { all: [] }, presentation },
+    }])
   })
 })

@@ -222,8 +222,13 @@ function normalizeViewFile({ rawView, index }: ViewNormalizationArgs): ViewFile 
   const source = recordFrom(rawView)
   const filename = stringFrom(source.filename) || `view-${index + 1}.yml`
 
+  const revision = stringFrom(source.revision)
+  const sourceVaultPath = stringFrom(source.sourceVaultPath)
+
   return {
     filename,
+    ...(revision ? { revision } : {}),
+    ...(sourceVaultPath ? { sourceVaultPath } : {}),
     definition: normalizeViewDefinition({
       rawDefinition: source.definition,
       filename,

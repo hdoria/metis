@@ -60,6 +60,7 @@ mod tests {
     fn sample_view_definition() -> ViewDefinition {
         ViewDefinition {
             name: "Inbox".to_string(),
+            presentation: None,
             icon: None,
             color: None,
             order: None,
@@ -75,7 +76,9 @@ mod tests {
         let err = save_view_cmd(
             dir.path().to_string_lossy().to_string(),
             filename.to_string(),
-            sample_view_definition(),
+            crate::vault::ViewMutation::Create {
+                definition: sample_view_definition(),
+            },
         )
         .expect_err("expected invalid filename to be rejected");
 

@@ -1,10 +1,19 @@
+#[path = "view_persistence_tests.rs"]
+mod persistence;
+
 use super::views::*;
 use super::VaultEntry;
 use std::fs;
 
 mod tests {
     use super::*;
+    use crate::commands::{delete_view_cmd, save_view_cmd};
     use std::collections::HashMap;
+    use std::path::Path;
+
+    fn command_path(path: &Path) -> String {
+        path.to_str().unwrap().into()
+    }
 
     fn make_entry(overrides: impl FnOnce(&mut VaultEntry)) -> VaultEntry {
         let mut entry = VaultEntry::default();
@@ -20,6 +29,7 @@ mod tests {
             order: None,
             sort: None,
             list_properties_display: Vec::new(),
+            presentation: None,
             filters: FilterGroup::All(vec![FilterNode::Condition(FilterCondition {
                 field: "type".to_string(),
                 op: FilterOp::Equals,
@@ -313,7 +323,12 @@ filters:
         def.sort = Some("modified:desc".to_string());
         def.list_properties_display = vec!["Priority".to_string(), "Owner".to_string()];
 
-        save_view(dir.path(), "test.yml", &def).unwrap();
+        save_view_cmd(
+            command_path(dir.path()),
+            "test.yml".into(),
+            ViewMutation::Create { definition: def },
+        )
+        .unwrap();
 
         let views = scan_views(dir.path());
         assert_eq!(views.len(), 1);
@@ -324,28 +339,31 @@ filters:
             vec!["Priority".to_string(), "Owner".to_string()]
         );
 
-        delete_view(dir.path(), "test.yml").unwrap();
+        delete_view_cmd(
+            command_path(dir.path()),
+            "test.yml".into(),
+            views[0].revision.clone(),
+        )
+        .unwrap();
         let views = scan_views(dir.path());
         assert_eq!(views.len(), 0);
     }
 
     #[test]
     fn test_delete_view_treats_missing_file_as_deleted() {
-        let dir = tempfile::TempDir::new().unwrap();
-        fs::create_dir_all(dir.path().join("views")).unwrap();
-
-        delete_view(dir.path(), "missing.yml").unwrap();
-
-        assert!(scan_views(dir.path()).is_empty());
-    }
-
-    #[test]
-    fn test_delete_view_treats_missing_views_directory_as_deleted() {
-        let dir = tempfile::TempDir::new().unwrap();
-
-        delete_view(dir.path(), "missing.yml").unwrap();
-
-        assert!(scan_views(dir.path()).is_empty());
+        for views_dir_exists in [false, true] {
+            let dir = tempfile::TempDir::new().unwrap();
+            if views_dir_exists {
+                fs::create_dir_all(dir.path().join("views")).unwrap();
+            }
+            delete_view_cmd(
+                command_path(dir.path()),
+                "missing.yml".into(),
+                "observed".into(),
+            )
+            .unwrap();
+            assert!(scan_views(dir.path()).is_empty());
+        }
     }
 
     #[test]
@@ -355,7 +373,12 @@ filters:
         let mut def = make_project_view("Monday");
         def.icon = Some("🗂️".to_string());
 
-        save_view(dir.path(), "monday.yml", &def).unwrap();
+        save_view_cmd(
+            command_path(dir.path()),
+            "monday.yml".into(),
+            ViewMutation::Create { definition: def },
+        )
+        .unwrap();
 
         let views = scan_views(dir.path());
         assert_eq!(views.len(), 1);

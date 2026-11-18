@@ -29,9 +29,20 @@ export interface ViewDefinition {
   sort: string | null
   listPropertiesDisplay?: string[]
   filters: FilterGroup
+  presentation?: unknown
 }
 
 export interface ViewFileCore {
   filename: string
+  /** Hash of the native YAML bytes observed at read time. */
+  revision?: string
   definition: ViewDefinition
 }
+
+export type ViewPresentationPatch = {
+  type?: 'list' | 'kanban'
+  property?: string
+  columnOrder?: (string | null)[]
+}
+
+export type ViewDefinitionPatch = Partial<Omit<ViewDefinition, 'presentation'>>

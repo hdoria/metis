@@ -377,20 +377,25 @@ pub(crate) fn with_existing_path_in_requested_vault<T>(
 pub(crate) fn with_view_file<T>(
     vault_path: &str,
     filename: &str,
-    action: impl FnOnce(&str, &str) -> Result<T, String>,
+    action: impl FnOnce(&WriteScope, &Path) -> Result<T, String>,
 ) -> Result<T, String> {
     with_boundary(Some(vault_path), |boundary| {
         with_worktree_mutation(&[&boundary.canonical_root], || {
             validate_view_filename(filename)?;
-            let target = boundary.child_path("views")?.join(filename);
+            let scope = WriteScope::new(&boundary.canonical_root)?;
+            let views = scope.resolve(&boundary.requested_root().join("views"))?;
+            let target = views.join(filename);
+            if scope.resolve(&target)? != target {
+                return Err("ineligible".into());
+            }
             match target.symlink_metadata() {
                 Ok(metadata) if !metadata.is_file() => return Err("ineligible".into()),
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                    return Err("unavailable".into())
+                    return Err("unavailable".into());
                 }
                 _ => (),
             }
-            action(&boundary.requested_root_str(), filename)
+            action(&scope, &target)
         })
     })
 }

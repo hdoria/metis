@@ -491,7 +491,9 @@ async fn saved_view_leaf_link_is_readable_and_cannot_modify_an_ordinary_backing_
         crate::commands::vault::save_view_cmd(
             dir.path().to_string_lossy().into_owned(),
             "status.yml".into(),
-            listed[0].definition.clone()
+            crate::vault::ViewMutation::Create {
+                definition: listed[0].definition.clone()
+            },
         ),
         Err("ineligible".into())
     );

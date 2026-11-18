@@ -1,5 +1,4 @@
-use crate::vault::{self, ViewDefinition, ViewFile};
-use std::path::Path;
+use crate::vault::{self, guarded_write::remove_existing_checked, ViewFile, ViewMutation};
 
 use super::boundary::{with_boundary, with_view_file};
 
@@ -14,36 +13,33 @@ pub fn list_views(vault_path: String) -> Result<Vec<ViewFile>, String> {
 pub fn save_view_cmd(
     vault_path: String,
     filename: String,
-    definition: ViewDefinition,
+    mutation: ViewMutation,
 ) -> Result<(), String> {
-    with_view_file(
-        &vault_path,
-        &filename,
-        |requested_root, validated_filename| {
-            vault::save_view(Path::new(requested_root), validated_filename, &definition)
-        },
-    )
+    with_view_file(&vault_path, &filename, |scope, target| {
+        vault::save_view(scope, target, mutation)
+    })
 }
 
 #[tauri::command]
-pub fn delete_view_cmd(vault_path: String, filename: String) -> Result<(), String> {
-    with_view_file(
-        &vault_path,
-        &filename,
-        |requested_root, validated_filename| {
-            vault::delete_view(Path::new(requested_root), validated_filename)
-        },
-    )
+pub fn delete_view_cmd(
+    vault_path: String,
+    filename: String,
+    expected_revision: String,
+) -> Result<(), String> {
+    with_view_file(&vault_path, &filename, |scope, target| {
+        remove_existing_checked(scope.root(), target, &expected_revision)
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::vault::{FilterCondition, FilterGroup, FilterNode, FilterOp};
+    use crate::vault::{FilterCondition, FilterGroup, FilterNode, FilterOp, ViewDefinition};
 
     fn definition(name: &str) -> ViewDefinition {
         ViewDefinition {
             name: name.to_string(),
+            presentation: None,
             icon: Some("star".to_string()),
             color: None,
             order: None,
@@ -68,7 +64,9 @@ mod tests {
         save_view_cmd(
             vault_path.clone(),
             "active-projects.yml".to_string(),
-            definition("Active Projects"),
+            ViewMutation::Create {
+                definition: definition("Active Projects"),
+            },
         )
         .unwrap();
 
@@ -77,7 +75,12 @@ mod tests {
         assert_eq!(views[0].filename, "active-projects.yml");
         assert_eq!(views[0].definition.name, "Active Projects");
 
-        delete_view_cmd(vault_path.clone(), "active-projects.yml".to_string()).unwrap();
+        delete_view_cmd(
+            vault_path.clone(),
+            "active-projects.yml".to_string(),
+            views[0].revision.clone(),
+        )
+        .unwrap();
 
         assert!(list_views(vault_path).unwrap().is_empty());
     }
@@ -87,7 +90,12 @@ mod tests {
         let dir = tempfile::TempDir::new().unwrap();
         let vault_path = dir.path().to_string_lossy().to_string();
 
-        delete_view_cmd(vault_path.clone(), "stale-view.yml".to_string()).unwrap();
+        delete_view_cmd(
+            vault_path.clone(),
+            "stale-view.yml".to_string(),
+            "observed".into(),
+        )
+        .unwrap();
 
         assert!(list_views(vault_path).unwrap().is_empty());
     }

@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react'
-import type { ViewDefinition } from '../types'
+import type { ViewFile } from '../types'
 
 export function useDialogs() {
   const [showCreateTypeDialog, setShowCreateTypeDialog] = useState(false)
@@ -11,7 +11,7 @@ export function useDialogs() {
   const [showSearch, setShowSearch] = useState(false)
   const [showConflictResolver, setShowConflictResolver] = useState(false)
   const [showCreateViewDialog, setShowCreateViewDialog] = useState(false)
-  const [editingView, setEditingView] = useState<{ filename: string; definition: ViewDefinition; rootPath?: string } | null>(null)
+  const [editingView, setEditingView] = useState<ViewFile | null>(null)
 
   const openCreateType = useCallback(() => setShowCreateTypeDialog(true), [])
   const closeCreateType = useCallback(() => setShowCreateTypeDialog(false), [])
@@ -32,8 +32,8 @@ export function useDialogs() {
   const closeConflictResolver = useCallback(() => setShowConflictResolver(false), [])
   const openCreateView = useCallback(() => { setEditingView(null); setShowCreateViewDialog(true) }, [])
   const closeCreateView = useCallback(() => { setShowCreateViewDialog(false); setEditingView(null) }, [])
-  const openEditView = useCallback((filename: string, definition: ViewDefinition, rootPath?: string) => {
-    setEditingView({ filename, definition, rootPath })
+  const openEditView = useCallback((view: ViewFile) => {
+    setEditingView(view)
     setShowCreateViewDialog(true)
   }, [])
 

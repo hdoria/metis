@@ -4,19 +4,21 @@ import type { SidebarSelection, ViewFile } from '../types'
 import { useSavedViewOrdering } from './useSavedViewOrdering'
 
 const mockInvokeFn = vi.fn()
+let nativeTransport = false
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: (...args: unknown[]) => mockInvokeFn(...args),
 }))
 
 vi.mock('../mock-tauri', () => ({
-  isTauri: () => false,
+  isTauri: () => nativeTransport,
   mockInvoke: (...args: unknown[]) => mockInvokeFn(...args),
 }))
 
 function makeView(filename: string, name: string, order: number): ViewFile {
   return {
     filename,
+    revision: name.toLowerCase(),
     definition: {
       name,
       icon: null,
@@ -51,6 +53,7 @@ function renderOrdering(selection: SidebarSelection = { kind: 'view', filename: 
 
 describe('useSavedViewOrdering', () => {
   beforeEach(() => {
+    nativeTransport = false
     mockInvokeFn.mockReset()
     mockInvokeFn.mockResolvedValue(null)
   })
@@ -75,6 +78,34 @@ describe('useSavedViewOrdering', () => {
     expect(reloadViews).toHaveBeenCalledOnce()
     expect(loadModifiedFiles).toHaveBeenCalledOnce()
     expect(onToast).toHaveBeenCalledWith('Views reordered')
+  })
+
+  it('writes guarded order patches serially and reloads after a partial failure', async () => {
+    nativeTransport = true
+    const { result, reloadViews, loadModifiedFiles, onToast } = renderOrdering()
+    let finishFirstWrite!: () => void
+    mockInvokeFn.mockImplementationOnce(() => new Promise<void>((resolve) => { finishFirstWrite = resolve }))
+    mockInvokeFn.mockRejectedValueOnce('stale')
+
+    const reorder = result.current.onMoveView('beta.yml', 'up')
+    void Promise.resolve(reorder).catch(() => {})
+    expect(mockInvokeFn).toHaveBeenCalledTimes(1)
+    expect(mockInvokeFn).toHaveBeenNthCalledWith(1, 'save_view_cmd', {
+      vaultPath: '/vault',
+      filename: 'beta.yml',
+      mutation: { kind: 'edit', expectedRevision: 'beta', patch: { order: 0 } },
+    })
+    finishFirstWrite()
+    await reorder
+
+    expect(mockInvokeFn).toHaveBeenNthCalledWith(2, 'save_view_cmd', {
+      vaultPath: '/vault',
+      filename: 'alpha.yml',
+      mutation: { kind: 'edit', expectedRevision: 'alpha', patch: { order: 1 } },
+    })
+    expect(reloadViews).toHaveBeenCalledOnce()
+    expect(loadModifiedFiles).toHaveBeenCalledOnce()
+    expect(onToast).not.toHaveBeenCalledWith('Views reordered')
   })
 
   it('exposes command state for the selected saved view', () => {

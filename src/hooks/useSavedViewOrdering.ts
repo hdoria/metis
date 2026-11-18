@@ -1,10 +1,7 @@
 import { useCallback, useMemo } from 'react'
-import { invoke } from '@tauri-apps/api/core'
-import { isTauri, mockInvoke } from '../mock-tauri'
 import type { SidebarSelection, ViewFile } from '../types'
 import { createTranslator, type AppLocale } from '../lib/i18n'
 import {
-  buildViewOrderUpdates,
   canMoveView,
   moveView,
   orderViewsByFilename,
@@ -13,6 +10,7 @@ import {
   type ViewReorderHandler,
 } from '../utils/viewOrdering'
 import { viewMatchesSelection } from '../utils/viewIdentity'
+import { editSavedView } from '../utils/viewPersistence'
 
 interface SavedViewOrderingConfig {
   views: ViewFile[]
@@ -55,6 +53,14 @@ function viewMoveCommand(
   return () => { void onMoveView(filename, direction) }
 }
 
+async function writeViewOrder(orderedViews: ViewFile[], vaultPath: string) {
+  // The native worktree lock is exclusive even for edits of different Views.
+  for (const [order, view] of orderedViews.entries()) {
+    if (view.definition.order === order) continue
+    await editSavedView(view, vaultPath, { kind: 'edit', patch: { order } })
+  }
+}
+
 export function useSavedViewOrdering({
   views,
   selection,
@@ -67,13 +73,15 @@ export function useSavedViewOrdering({
   const t = useMemo(() => createTranslator(locale), [locale])
 
   const persistViewOrder = useCallback(async (orderedViews: ViewFile[]) => {
-    const target = isTauri() ? invoke : mockInvoke
-    await Promise.all(buildViewOrderUpdates(orderedViews).map(({ filename, definition }) => (
-      target('save_view_cmd', { vaultPath, filename, definition })
-    )))
-    await reloadViews()
-    await loadModifiedFiles()
-    onToast(t('savedViews.reordered'))
+    try {
+      await writeViewOrder(orderedViews, vaultPath)
+      onToast(t('savedViews.reordered'))
+    } catch {
+      onToast(t('viewDialog.saveError'))
+    } finally {
+      await reloadViews()
+      await loadModifiedFiles()
+    }
   }, [loadModifiedFiles, onToast, reloadViews, t, vaultPath])
 
   const onReorderViews = useCallback<ViewReorderHandler>(async (orderedFilenames) => {

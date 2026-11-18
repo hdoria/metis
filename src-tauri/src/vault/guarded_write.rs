@@ -9,7 +9,7 @@ pub(crate) fn file_revision(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-fn io_code(error: io::Error) -> String {
+pub(crate) fn io_code(error: io::Error) -> String {
     match error.kind() {
         io::ErrorKind::NotFound => "missing",
         io::ErrorKind::PermissionDenied => "read_only",
@@ -202,6 +202,37 @@ fn read_target(root: &Path, path: &Path) -> Result<ExistingTarget, String> {
     })
 }
 
+fn read_at_revision(
+    root: &Path,
+    target: &Path,
+    expected_revision: &str,
+) -> Result<ExistingTarget, String> {
+    check_git_state(root)?;
+    let original = read_target(root, target)?;
+    if file_revision(&original.bytes) != expected_revision {
+        return Err("stale".into());
+    }
+    Ok(original)
+}
+
+/// The caller holds the worktree lock through the revision check and removal.
+pub(crate) fn remove_existing_checked(
+    root: &Path,
+    target: &Path,
+    expected_revision: &str,
+) -> Result<(), String> {
+    let original = match read_at_revision(root, target, expected_revision) {
+        Ok(original) => original,
+        Err(error) if error == "missing" => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    check_git_state(root)?;
+    if read_target(root, target)? != original {
+        return Err("stale".into());
+    }
+    fs::remove_file(target).map_err(io_code)
+}
+
 /// The caller holds the worktree lock through the transform and publish.
 /// A noncooperating process can still race the final check and rename.
 pub(crate) fn replace_existing_checked(
@@ -210,11 +241,7 @@ pub(crate) fn replace_existing_checked(
     expected_revision: &str,
     transform: impl FnOnce(&[u8]) -> Result<Vec<u8>, String>,
 ) -> Result<(), String> {
-    check_git_state(root)?;
-    let original = read_target(root, target)?;
-    if file_revision(&original.bytes) != expected_revision {
-        return Err("stale".into());
-    }
+    let original = read_at_revision(root, target, expected_revision)?;
     let replacement = transform(&original.bytes)?;
     let revalidate = || {
         check_git_state(root)?;
