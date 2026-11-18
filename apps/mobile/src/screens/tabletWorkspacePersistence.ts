@@ -49,7 +49,6 @@ import {
 	type MobileWorkspaceHistoryEntry,
 } from "./tabletWorkspaceHistory";
 import {
-	clearWorkspaceWriteFailure,
 	recordWorkspaceEditHistory,
 	settleWorkspaceViewHistory,
 	useWorkspaceHistoryControls,
@@ -59,6 +58,7 @@ import {
 	type WorkspaceEditOptions,
 } from "./usePreparedWorkspaceEdits";
 import { useWorkspaceSnapshotFrame } from "./useWorkspaceSnapshotFrame";
+import { WorkspaceViewWriteOrder } from "./workspaceViewWriteOrder";
 
 type WorkspaceHistory = typeof emptyMobileWorkspaceHistory;
 type WorkspaceHistorySetter = Dispatch<SetStateAction<WorkspaceHistory>>;
@@ -82,7 +82,7 @@ type StartWorkspacePersistence = {
 	versions: WriteVersions;
 	optimisticSnapshot: MobileWorkspaceSnapshot;
 	previousSnapshot: MobileWorkspaceSnapshot;
-	unacknowledgedViewCreates: Set<string>;
+	viewWriteOrder: WorkspaceViewWriteOrder;
 	repository: ReadOnlyWorkspaceRepository;
 	repositoryRequest?: ReadOnlyWorkspaceRequest;
 	result: ReturnType<typeof applyWorkspaceEditToWritableSnapshot>;
@@ -236,13 +236,13 @@ function useWorkspaceEditApplier({
 		useState<WorkspaceUndoFeedback>(null);
 	const latestWriteVersion = useRef(0);
 	const writeVersions = useRef(new Map<string, number>());
-	const viewCreatesByFrame = useRef(new WeakMap<object, Set<string>>());
+	const viewWritesByFrame = useRef(new WeakMap<object, WorkspaceViewWriteOrder>());
 	const { generation } = snapshotState;
 	const apply = useCallback(
 		(edit: MobileWorkspaceEdit, options: WorkspaceEditOptions = {}) => {
 			const frame = snapshotState.workspaceSnapshotRef;
-			const unacknowledgedViewCreates = viewCreatesByFrame.current.get(frame) ?? new Set<string>();
-			viewCreatesByFrame.current.set(frame, unacknowledgedViewCreates);
+			const viewWriteOrder = viewWritesByFrame.current.get(frame) ?? new WorkspaceViewWriteOrder();
+			viewWritesByFrame.current.set(frame, viewWriteOrder);
 			return applyWorkspaceEditNow({
 				analytics,
 				edit,
@@ -250,7 +250,7 @@ function useWorkspaceEditApplier({
 				options,
 				repository,
 				repositoryRequest,
-				unacknowledgedViewCreates,
+				viewWriteOrder,
 				setFailedWrite,
 				setLatestUndoFeedback,
 				setWorkspaceHistory,
@@ -333,17 +333,6 @@ function applyCurrentWorkspaceEdit(
 		services.edit,
 		services.repositoryRequest?.source,
 	);
-	if (result.writes.some((write) =>
-		(write.kind === "saveView" || write.kind === "deleteView") &&
-		services.unacknowledgedViewCreates.has(write.path))) {
-		const snapshot: MobileWorkspaceSnapshot = {
-			...previousSnapshot,
-			sync: { ...previousSnapshot.sync, kind: "writeFailed" },
-		};
-		services.snapshotState.replaceWorkspaceSnapshot(snapshot);
-		services.options.onViewPersistence?.(Promise.resolve(false));
-		return { snapshot, writes: [] };
-	}
 	if (services.edit.type === "createNote")
 		logMobileMotionEvent("workspace-create-result", {
 			previousNoteCount: previousSnapshot.notes.length,
@@ -376,7 +365,7 @@ function publishAndPersistOptimisticEdit(
 		setLatestUndoFeedback,
 		setWorkspaceHistory,
 		snapshotState,
-		unacknowledgedViewCreates,
+		viewWriteOrder,
 		syncEditors,
 		versions,
 		options,
@@ -400,7 +389,7 @@ function publishAndPersistOptimisticEdit(
 		versions,
 		optimisticSnapshot,
 		previousSnapshot,
-		unacknowledgedViewCreates,
+		viewWriteOrder,
 		repository,
 		repositoryRequest,
 		result,
@@ -486,53 +475,37 @@ function publishOptimisticWorkspaceEdit(services: {
 }
 
 function startWorkspaceEditPersistence(services: StartWorkspacePersistence) {
-	const {
-		analytics,
-		edit,
-		generation,
-		optimisticSnapshot,
-		previousSnapshot,
-		unacknowledgedViewCreates,
+	const { analytics, edit, repository, repositoryRequest, result, setFailedWrite, snapshotState, viewWriteOrder } = services;
+	const currency = workspaceWriteCurrency(services);
+	return viewWriteOrder.submit(result.writes, (prerequisites) => persistWorkspaceWrites({
 		repository,
 		repositoryRequest,
-		result,
-		setFailedWrite,
-		snapshotState,
-		syncEditors,
-		versions,
-	} = services;
-	const createdViewPaths = result.writes.flatMap((write) =>
-		write.kind === "saveView" && write.expectedSource === null ? [write.path] : [],
-	);
-	for (const path of createdViewPaths) unacknowledgedViewCreates.add(path);
-	const version = ++versions.latest.current;
-	const paths = writePathKeys(result.writes);
-	for (const path of paths) versions.byPath.current.set(path, version);
-	const isCurrentWorkspace = () => generation === syncEditors?.generation();
-	const isCurrentWrite = () =>
-		isCurrentWorkspace() && paths.every((path) => versions.byPath.current.get(path) === version);
-	return persistWorkspaceWrites({
-		repository,
-		repositoryRequest,
-		isCurrentWorkspace,
-		isCurrentWrite,
-		rollback: isOptimisticNoteListEdit(edit)
-			? { edit, previous: previousSnapshot, optimistic: optimisticSnapshot }
-			: undefined,
+		...currency,
+		prerequisites,
+		rollback: optimisticListRollback(services),
 		setFailedWrite,
 		setWorkspaceSnapshot: snapshotState.setWorkspaceSnapshot,
 		workspaceSnapshotRef: snapshotState.workspaceSnapshotRef,
 		writes: result.writes,
-		clearFailure: () =>
-			clearWorkspaceWriteFailure(
-				snapshotState.workspaceSnapshotRef,
-				snapshotState.setWorkspaceSnapshot,
-			),
-		onSaved: () => {
-			for (const path of createdViewPaths) unacknowledgedViewCreates.delete(path);
-			trackSuccessfulMobileEdit(edit, result.writes.length, analytics.capture);
-		},
-	});
+		onSaved: () => trackSuccessfulMobileEdit(edit, result.writes.length, analytics.capture),
+	}));
+}
+
+function workspaceWriteCurrency({ generation, result, syncEditors, versions }: StartWorkspacePersistence) {
+	const paths = writePathKeys(result.writes);
+	const isLatest = assignWorkspaceWriteVersion(versions, paths);
+	const isCurrentWorkspace = () => generation === syncEditors?.generation();
+	return { isCurrentWorkspace, isCurrentWrite: () => isCurrentWorkspace() && isLatest() };
+}
+
+function assignWorkspaceWriteVersion(versions: WriteVersions, paths: string[]) {
+	const version = ++versions.latest.current;
+	for (const path of paths) versions.byPath.current.set(path, version);
+	return () => paths.every((path) => versions.byPath.current.get(path) === version);
+}
+
+function optimisticListRollback({ edit, previousSnapshot, optimisticSnapshot }: StartWorkspacePersistence) {
+	if (isOptimisticNoteListEdit(edit)) return { edit, previous: previousSnapshot, optimistic: optimisticSnapshot };
 }
 
 export function applyWorkspaceEditToWritableSnapshot(
@@ -553,7 +526,7 @@ export function applyWorkspaceEditToWritableSnapshot(
 	} catch (error) {
 		if (!(error instanceof MobileViewYamlEditError)) throw error;
 		return {
-			snapshot: { ...snapshot, sync: { kind: "writeFailed" } },
+			snapshot: { ...snapshot, sync: { ...snapshot.sync, kind: "writeFailed" } },
 			writes: [],
 		};
 	}

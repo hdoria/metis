@@ -32,7 +32,6 @@ describe('createFileSystemWorkspaceRepository', () => {
       const blocker = withWorkspaceOperation(vault.root, () => waiting)
       const snapshotRef = { current: reorder.snapshot }
       const persisted = persistWorkspaceWrites({
-        clearFailure: () => {},
         isCurrentWrite: () => true,
         onSaved: () => {},
         repository,

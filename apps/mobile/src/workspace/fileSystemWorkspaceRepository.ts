@@ -31,13 +31,15 @@ import {
 export { normalizedWorkspaceRelativePath } from "./workspaceWriteValidation";
 
 type WorkspaceMutation = void | Promise<void>;
+type GuardedViewDeletion = { path: string; expectedSource: string };
+type WorkspaceRoot = { fileSystem: WorkspaceFileSystem; rootUri: string };
 
 export type WorkspaceFileSystem = {
 	recoverPendingWrites?: (rootUri: string) => boolean;
 	createDirectory: (rootUri: string, relativePath: string) => WorkspaceMutation;
 	deleteDirectory: (rootUri: string, relativePath: string) => WorkspaceMutation;
 	deleteTextFile: (rootUri: string, relativePath: string) => WorkspaceMutation;
-	deleteGuardedView?: (rootUri: string, relativePath: string, expectedSource: string) => WorkspaceMutation;
+	deleteGuardedView?: (rootUri: string, source: GuardedViewDeletion) => WorkspaceMutation;
 	moveDirectory: (
 		rootUri: string,
 		fromRelativePath: string,
@@ -84,7 +86,7 @@ export function createFileSystemWorkspaceRepository(
 			if (!rootUri) throw new Error("workspaceNotSelected");
 			validateWorkspaceWrites(writes);
 
-			const operations = workspaceWriteOperations(fileSystem, rootUri, writes);
+			const operations = workspaceWriteOperations({ fileSystem, rootUri }, writes);
 			trackWorkspacePathWrites(rootUri, workspaceWritePaths(writes));
 			await persistWorkspaceOperations(rootUri, operations);
 		},
@@ -92,14 +94,14 @@ export function createFileSystemWorkspaceRepository(
 			const rootUri = workspaceRootUri(request);
 			if (!rootUri) return note.rawContent ?? null;
 			return withWorkspaceRead(rootUri, (duringLinkedSync) =>
-				readWorkspaceNote(fileSystem, rootUri, note, duringLinkedSync),
+				readWorkspaceNote({ fileSystem, rootUri }, note, duringLinkedSync),
 			);
 		},
 		readSnapshot: (request) => {
 			const rootUri = workspaceRootUri(request);
 			if (!rootUri) return emptyFileSystemSnapshot(request);
 
-			const options = workspaceSnapshotOptions(fileSystem, rootUri, request);
+			const options = workspaceSnapshotOptions({ fileSystem, rootUri }, request);
 			return (
 				takePreparedWorkspaceSnapshot(
 					request?.workspaceIndex ?? undefined,
@@ -119,200 +121,162 @@ function workspaceWritePaths(writes: MobileWorkspaceWrite[]): string[] {
 	});
 }
 
-function workspaceSnapshotOptions(
-	fileSystem: WorkspaceFileSystem,
-	root: string,
-	request?: ReadOnlyWorkspaceRequest,
-) {
-	const index = recoveredWorkspaceIndex(fileSystem, root, request);
+function workspaceSnapshotOptions(target: WorkspaceRoot, request?: ReadOnlyWorkspaceRequest) {
+	const { fileSystem, rootUri } = target;
+	const index = recoveredWorkspaceIndex(target, request);
 	return {
-		...workspaceSnapshotIdentity(root, request),
-		files: index?.files ?? fileSystem.readVaultFiles(root),
-		folderPaths: index?.directories ?? fileSystem.readVaultDirectories(root),
-		vaultConfig: fileSystem.readVaultConfig?.(root) ?? null,
+		...workspaceSnapshotIdentity(target, request),
+		files: index?.files ?? fileSystem.readVaultFiles(rootUri),
+		folderPaths: index?.directories ?? fileSystem.readVaultDirectories(rootUri),
+		vaultConfig: fileSystem.readVaultConfig?.(rootUri) ?? null,
 	};
 }
 
-function workspaceSnapshotIdentity(
-	root: string,
-	request?: ReadOnlyWorkspaceRequest,
-) {
+function workspaceSnapshotIdentity(target: WorkspaceRoot, request?: ReadOnlyWorkspaceRequest) {
 	return {
 		vaultAlias: request?.vaultAlias,
-		vaultLabel: workspaceLabel(root, request),
-		vaultPath: root,
+		vaultLabel: workspaceLabel(target, request),
+		vaultPath: target.rootUri,
 	};
 }
 
 async function readWorkspaceNote(
-	fileSystem: WorkspaceFileSystem,
-	root: string,
+	{ fileSystem, rootUri }: WorkspaceRoot,
 	note: MobileNote,
 	duringLinkedSync = false,
 ) {
-	if (!duringLinkedSync) fileSystem.recoverPendingWrites?.(root);
+	if (!duringLinkedSync) fileSystem.recoverPendingWrites?.(rootUri);
 	const relativePath = noteRelativePath(note);
 	if (!relativePath) return null;
 	return fileSystem.readTextFileAsync
-		? fileSystem.readTextFileAsync(root, relativePath)
-		: fileSystem.readTextFile(root, relativePath);
+		? fileSystem.readTextFileAsync(rootUri, relativePath)
+		: fileSystem.readTextFile(rootUri, relativePath);
 }
 
-function workspaceWriteOperations(
-	fileSystem: WorkspaceFileSystem,
-	root: string,
-	writes: MobileWorkspaceWrite[],
-) {
-	const hasViewWrites = writes.some((write) => write.kind === "saveView");
-	const batchWriter = hasViewWrites ? fileSystem.writeGuardedTextBatch : fileSystem.writeTextBatch;
-	if (batchWriter && (hasViewWrites || writes.length > 1)) {
-		const batch = workspaceTextBatch(writes);
-		if (batch) return [() => batchWriter(root, batch)];
-	}
-	const operations: (() => WorkspaceMutation)[] = [];
+type WorkspaceOperation = () => WorkspaceMutation;
+type ViewWrite = Extract<MobileWorkspaceWrite, { kind: "saveView" }>;
+
+function workspaceWriteOperations(target: WorkspaceRoot, writes: MobileWorkspaceWrite[]) {
+	const batch = batchWriteOperation(target, writes);
+	return batch ? [batch] : individualWriteOperations(target, writes);
+}
+
+function batchWriteOperation(target: WorkspaceRoot, writes: MobileWorkspaceWrite[]): WorkspaceOperation | null {
+	const guarded = writes.some(isViewSave);
+	const minimumBatchSize = guarded ? 1 : 2;
+	if (writes.length < minimumBatchSize) return null;
+
+	const { fileSystem, rootUri } = target;
+	const writer = guarded ? fileSystem.writeGuardedTextBatch : fileSystem.writeTextBatch;
+	if (!writer) return null;
+	const batch = workspaceTextBatch(writes);
+	return batch ? () => writer(rootUri, batch) : null;
+}
+
+function individualWriteOperations(target: WorkspaceRoot, writes: MobileWorkspaceWrite[]) {
+	const operations: WorkspaceOperation[] = [];
 	let views: ViewWrite[] = [];
 	for (const write of writes) {
-		if (write.kind === "saveView") {
+		if (isViewSave(write)) {
 			views.push(write);
 			continue;
 		}
-		if (views.length) {
-			operations.push(workspaceViewWriteOperation(fileSystem, root, views));
-			views = [];
-		}
-		operations.push(() => persistWorkspaceWrite(fileSystem, root, write));
+		appendViewWriteOperation(operations, target, views);
+		views = [];
+		operations.push(() => persistWorkspaceWrite(target, write));
 	}
-	if (views.length) operations.push(workspaceViewWriteOperation(fileSystem, root, views));
+	appendViewWriteOperation(operations, target, views);
 	return operations;
 }
 
-type ViewWrite = Extract<MobileWorkspaceWrite, { kind: "saveView" }>;
+function isViewSave(write: MobileWorkspaceWrite): write is ViewWrite {
+	return write.kind === "saveView";
+}
 
-function workspaceViewWriteOperation(
-	fileSystem: WorkspaceFileSystem,
-	root: string,
-	writes: ViewWrite[],
-) {
-	let pending: WorkspaceTextChange[] | null = null;
-	return async () => {
-		pending ??= workspaceTextBatch(writes);
-		if (!pending) throw new Error("invalidWorkspaceViewWrites");
-		if (fileSystem.writeGuardedTextBatch) {
-			await fileSystem.writeGuardedTextBatch(root, pending);
-			return;
-		}
+function appendViewWriteOperation(operations: WorkspaceOperation[], target: WorkspaceRoot, writes: ViewWrite[]) {
+	if (writes.length) operations.push(workspaceViewWriteOperation(target, writes));
+}
 
-		const requireExpectedSource = ({ path, expectedSource }: WorkspaceTextChange) =>
-			requireExpectedViewSource(fileSystem, root, path, expectedSource);
-		for (const change of pending) requireExpectedSource(change);
-		while (pending.length) {
-			const change = pending[0];
-			requireExpectedSource(change);
-			await fileSystem.writeTextFile(root, change.path, change.content);
-			pending.shift();
-		}
-	};
+function workspaceViewWriteOperation(target: WorkspaceRoot, writes: ViewWrite[]): WorkspaceOperation {
+	const pending = workspaceTextBatch(writes);
+	if (!pending) throw new Error("invalidWorkspaceViewWrites");
+
+	const writer = target.fileSystem.writeGuardedTextBatch;
+	if (writer) return () => writer(target.rootUri, pending);
+
+	return () => writeViewsThroughFallback(target, pending);
+}
+
+async function writeViewsThroughFallback(target: WorkspaceRoot, pending: WorkspaceTextChange[]) {
+	for (const change of pending) requireExpectedViewSource(target, change);
+	while (pending.length) {
+		const change = pending[0];
+		requireExpectedViewSource(target, change);
+		await target.fileSystem.writeTextFile(target.rootUri, change.path, change.content);
+		pending.shift();
+	}
 }
 
 function recoveredWorkspaceIndex(
-	fileSystem: WorkspaceFileSystem,
-	root: string,
+	{ fileSystem, rootUri }: WorkspaceRoot,
 	request?: ReadOnlyWorkspaceRequest,
 ) {
-	if (fileSystem.recoverPendingWrites?.(root)) return undefined;
+	if (fileSystem.recoverPendingWrites?.(rootUri)) return undefined;
 	return request?.workspaceIndex;
 }
 
-function persistWorkspaceWrite(
-	fileSystem: WorkspaceFileSystem,
-	rootUri: string,
-	write: Exclude<MobileWorkspaceWrite, ViewWrite>,
-) {
-	if (write.kind === "saveVaultConfig") {
-		return persistVaultConfig(fileSystem, rootUri, write.config);
-	}
+function persistWorkspaceWrite(target: WorkspaceRoot, write: Exclude<MobileWorkspaceWrite, ViewWrite>) {
+	const { fileSystem, rootUri } = target;
+	if (write.kind === "saveVaultConfig") return persistVaultConfig(target, write.config);
 
-	const relativePath = requireWorkspaceWritePath(write.path);
+	const path = requireWorkspaceWritePath(write.path);
+	if (write.kind === "deleteView") return deleteExpectedView(target, { ...write, path });
+	if (write.kind === "deleteNote") return fileSystem.deleteTextFile(rootUri, path);
+	if (write.kind === "createFolder") return fileSystem.createDirectory(rootUri, path);
+	if (write.kind === "deleteFolder") return fileSystem.deleteDirectory(rootUri, path);
 
-	if (write.kind === "deleteView") {
-		const deleteGuardedView = fileSystem.deleteGuardedView;
-		if (deleteGuardedView) return deleteGuardedView(rootUri, relativePath, write.expectedSource);
-		requireExpectedViewSource(fileSystem, rootUri, relativePath, write.expectedSource);
-		return fileSystem.deleteTextFile(rootUri, relativePath);
-	}
-	if (write.kind === "deleteNote") return fileSystem.deleteTextFile(rootUri, relativePath);
-
-	if (write.kind === "createFolder") {
-		return fileSystem.createDirectory(rootUri, relativePath);
-	}
-
-	if (write.kind === "deleteFolder") {
-		return fileSystem.deleteDirectory(rootUri, relativePath);
-	}
-
-	return persistMoveOrTextWrite(fileSystem, rootUri, relativePath, write);
+	return persistMoveOrTextWrite(target, { ...write, path });
 }
 
-function persistVaultConfig(
-	fileSystem: WorkspaceFileSystem,
-	rootUri: string,
-	config?: MobileVaultConfig,
-) {
-	if (!config || !fileSystem.writeVaultConfig)
-		throw new Error("unsupportedWorkspaceConfig");
+function persistVaultConfig({ fileSystem, rootUri }: WorkspaceRoot, config?: MobileVaultConfig) {
+	if (!config || !fileSystem.writeVaultConfig) throw new Error("unsupportedWorkspaceConfig");
 	return fileSystem.writeVaultConfig(rootUri, config);
 }
 
 function persistMoveOrTextWrite(
-	fileSystem: WorkspaceFileSystem,
-	rootUri: string,
-	relativePath: string,
-	write: Extract<
-		MobileWorkspaceWrite,
-		{
-			kind:
-				| "createNote"
-				| "moveNote"
-				| "renameFolder"
-				| "saveNote";
-		}
-	>,
+	{ fileSystem, rootUri }: WorkspaceRoot,
+	write: Extract<MobileWorkspaceWrite, { kind: "createNote" | "moveNote" | "renameFolder" | "saveNote" }>,
 ) {
+	const path = write.path;
 	if (write.kind === "moveNote") {
-		return fileSystem.moveTextFile(
-			rootUri,
-			relativePath,
-			requireWorkspaceWritePath(write.toPath),
-		);
+		return fileSystem.moveTextFile(rootUri, path, requireWorkspaceWritePath(write.toPath));
 	}
-
 	if (write.kind === "renameFolder") {
-		return fileSystem.moveDirectory(
-			rootUri,
-			relativePath,
-			requireWorkspaceWritePath(write.toPath),
-		);
+		return fileSystem.moveDirectory(rootUri, path, requireWorkspaceWritePath(write.toPath));
 	}
+	return fileSystem.writeTextFile(rootUri, path, write.content);
+}
 
-	return fileSystem.writeTextFile(rootUri, relativePath, write.content);
+function deleteExpectedView(target: WorkspaceRoot, write: Extract<MobileWorkspaceWrite, { kind: "deleteView" }>) {
+	const { fileSystem, rootUri } = target;
+	const deleteGuardedView = fileSystem.deleteGuardedView;
+	if (deleteGuardedView) return deleteGuardedView(rootUri, write);
+	requireExpectedViewSource(target, write);
+	return fileSystem.deleteTextFile(rootUri, write.path);
 }
 
 function requireExpectedViewSource(
-	fileSystem: WorkspaceFileSystem,
-	root: string,
-	path: string,
-	expectedSource: string | null | undefined,
+	{ fileSystem, rootUri }: WorkspaceRoot,
+	{ path, expectedSource }: Pick<WorkspaceTextChange, "path" | "expectedSource">,
 ) {
-	if (fileSystem.readTextFile(root, path) !== expectedSource) {
-		throw new WorkspaceViewSourceChanged();
-	}
+	if (fileSystem.readTextFile(rootUri, path) !== expectedSource) throw new WorkspaceViewSourceChanged();
 }
 
 function workspaceRootUri(request?: ReadOnlyWorkspaceRequest): string | null {
 	return request?.vaultRootUri ?? null;
 }
 
-function workspaceLabel(rootUri: string, request?: ReadOnlyWorkspaceRequest) {
+function workspaceLabel({ rootUri }: WorkspaceRoot, request?: ReadOnlyWorkspaceRequest) {
 	const directoryName = rootUri.split("/").filter(Boolean).at(-1);
 	return (
 		request?.vaultLabel?.trim() ||

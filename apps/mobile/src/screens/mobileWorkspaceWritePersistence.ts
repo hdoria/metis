@@ -1,4 +1,5 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import { WorkspaceViewWriteRefused } from "../workspace/workspaceTextBatch";
 import { captureMobileError } from "../analytics/mobileCrashChannel";
 import type {
 	MobileWorkspaceEdit,
@@ -21,7 +22,7 @@ type FailedWriteSetter = Dispatch<
 >;
 
 export type WorkspaceWritePersistence = {
-	clearFailure: () => void;
+	prerequisites?: Promise<boolean>;
 	isCurrentWrite: () => boolean;
 	isCurrentWorkspace?: () => boolean;
 	onSaved: () => void;
@@ -38,7 +39,7 @@ export async function persistWorkspaceWrites(
 	services: WorkspaceWritePersistence,
 ) {
 	const {
-		clearFailure,
+		prerequisites,
 		isCurrentWrite,
 		isCurrentWorkspace = isCurrentWrite,
 		onSaved,
@@ -51,9 +52,9 @@ export async function persistWorkspaceWrites(
 		writes,
 	} = services;
 	try {
+		if (prerequisites) await requireAcknowledgedViewWrites(prerequisites);
 		await repository.persistWrites(writes, repositoryRequest);
 		onSaved();
-		if (isCurrentWrite()) clearFailure();
 		return true;
 	} catch (error) {
 		captureMobileError(error, "persistence");
@@ -69,6 +70,10 @@ export async function persistWorkspaceWrites(
 		});
 		return false;
 	}
+}
+
+async function requireAcknowledgedViewWrites(prerequisites: Promise<boolean>) {
+	if (!(await prerequisites)) throw new WorkspaceViewWriteRefused("workspaceViewDependencyFailed");
 }
 
 export function hasSavedViewWrites(writes: MobileWorkspaceWrite[]) {

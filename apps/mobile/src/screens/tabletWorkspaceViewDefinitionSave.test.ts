@@ -92,40 +92,22 @@ describe('tablet workspace view definition save', () => {
     }
   })
 
-  it('preserves desktop saved-view icon keys that mobile renders with a fallback glyph', () => {
+  it.each([
+    { field: 'icon', value: 'rocket', viewIcon: 'rocket', viewTone: null },
+    { field: 'color', value: 'cyan', viewIcon: 'view', viewTone: 'cyan' },
+  ] as const)('preserves an unsupported desktop saved-view $field', ({ field, value, viewIcon, viewTone }) => {
     const [view] = workspaceScenarios.default.views ?? []
-    const views = view
-      ? [{ ...view, definition: { ...view.definition, icon: 'rocket' } }]
-      : []
-
+    const views = view ? [{ ...view, definition: { ...view.definition, [field]: value } }] : []
     const edit = viewDefinitionSaveEdit({
       viewDisplayProperties: [],
       viewFilters: { all: [] },
-      viewIcon: 'rocket',
-      viewName: 'Rocket View',
+      viewIcon,
+      viewName: 'Desktop metadata',
       viewSort: '',
-      viewTone: null,
+      viewTone,
     }, 'view-active-procedures', views)
 
-    expect(edit?.definition.icon).toBe('rocket')
-  })
-
-  it('preserves desktop saved-view colors outside the mobile swatch shortcuts', () => {
-    const [view] = workspaceScenarios.default.views ?? []
-    const views = view
-      ? [{ ...view, definition: { ...view.definition, color: 'cyan' } }]
-      : []
-
-    const edit = viewDefinitionSaveEdit({
-      viewDisplayProperties: [],
-      viewFilters: { all: [] },
-      viewIcon: 'view',
-      viewName: 'Custom Color View',
-      viewSort: '',
-      viewTone: 'cyan',
-    }, 'view-active-procedures', views)
-
-    expect(edit?.definition.color).toBe('cyan')
+    expect(edit?.definition[field]).toBe(value)
   })
 
   it('normalizes saved-view filter value shapes before writing desktop YAML edits', () => {

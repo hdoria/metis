@@ -27,20 +27,42 @@ export function withSavedWorkspace<T>(root: string, operation: (recovered: boole
 async function flushWorkspaceWrites(root: string, current?: WorkspaceWrite[]) {
   const pending = unsaved.get(root)
   while (pending?.length) {
-    const batch = pending[0]
-    try {
-      while (batch.length) {
-        await batch[0]()
-        batch.shift()
-      }
-    } catch (error) {
-      if (!(error instanceof WorkspaceViewWriteRefused)) throw error
-      pending.shift()
-      if (!pending.length) unsaved.delete(root)
-      if (batch === current || !current) throw error
-      continue
-    }
-    pending.shift()
+    await flushNextBatch({ root, pending, current })
   }
   unsaved.delete(root)
+}
+
+async function flushNextBatch({ root, pending, current }: {
+  root: string
+  pending: WorkspaceWrite[][]
+  current?: WorkspaceWrite[]
+}) {
+  const batch = pending[0]
+  try {
+    await writeBatch(batch)
+  } catch (error) {
+    if (!(error instanceof WorkspaceViewWriteRefused)) throw error
+    discardRefusedBatch({ root, pending, current, batch, error })
+    return
+  }
+  pending.shift()
+}
+
+async function writeBatch(batch: WorkspaceWrite[]) {
+  while (batch.length) {
+    await batch[0]()
+    batch.shift()
+  }
+}
+
+function discardRefusedBatch({ root, pending, current, batch, error }: {
+  root: string
+  pending: WorkspaceWrite[][]
+  current?: WorkspaceWrite[]
+  batch: WorkspaceWrite[]
+  error: WorkspaceViewWriteRefused
+}) {
+  pending.shift()
+  if (!pending.length) unsaved.delete(root)
+  if (batch === current || !current) throw error
 }

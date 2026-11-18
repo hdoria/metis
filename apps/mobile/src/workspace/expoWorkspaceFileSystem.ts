@@ -42,8 +42,10 @@ export const expoWorkspaceFileSystem: WorkspaceFileSystem = {
 	get writeGuardedTextBatch() {
 		return nativeWorkspaceTextBatchWriter();
 	},
-	get deleteGuardedView() {
-		return nativeWorkspaceViewDeleter();
+	get deleteGuardedView(): WorkspaceFileSystem["deleteGuardedView"] {
+		const remove = nativeWorkspaceViewDeleter();
+		if (remove) return (root, { path, expectedSource }) => remove(root, path, expectedSource);
+		return undefined;
 	},
 	recoverPendingWrites: (rootUri) => {
 		assertGitCheckoutComplete(expoFileSystem(), rootUri);

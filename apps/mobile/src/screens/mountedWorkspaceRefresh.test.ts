@@ -488,6 +488,7 @@ it("keeps a View conflict visible through successful unrelated note saves until 
 			});
 		});
 		expect(h.current().pipeline.workspaceSnapshot.sync.kind).toBe("writeFailed");
+		await renameMountedView(h, "x".repeat(262_144));
 		await act(async () => {
 			await h.current().pipeline.applyWorkspaceEdit({ type: "updateNoteContent", noteId: "notes/first.md", content: "# Saved\n" });
 		});
@@ -502,6 +503,133 @@ it("keeps a View conflict visible through successful unrelated note saves until 
 		vault.close();
 	}
 });
+
+it.each(["success", "identical collision"] as const)("orders a rename after its pending create, with %s", async (outcome) => {
+	const vault = disposableWorkspace();
+	try {
+		const gate = deferredWrite();
+		let attemptedSource = "";
+		const h = harness(delayingViewWrites(vault, "saveView", gate, (write) => {
+			if (write.kind !== "saveView" || write.expectedSource !== null) return;
+			attemptedSource = write.content;
+			if (outcome === "identical collision") vault.write(projectsPath, attemptedSource);
+		}), vault.request);
+		await h.render(vault.repository.readSnapshot(vault.request));
+		await act(async () => { await h.current().pipeline.applyWorkspaceEdit(createProjects); });
+		await renameMountedView(h, "Renamed");
+		await act(async () => gate.release());
+
+		if (outcome === "success") {
+			expect(vault.read(projectsPath)).toContain("Renamed");
+			expect(h.current().pipeline.workspaceSnapshot.sync.kind).toBe("synced");
+		} else {
+			expect(vault.read(projectsPath)).toBe(attemptedSource);
+			expect(h.current().pipeline.workspaceSnapshot.sync.kind).toBe("writeFailed");
+			expect(h.current().pipeline.canUndoWorkspaceEdit).toBe(false);
+		}
+	} finally {
+		vault.close();
+	}
+});
+
+it.each(["undo", "redo"] as const)("settles View %s behind an intervening note edit", async (direction) => {
+	const vault = disposableWorkspace();
+	try {
+		const gate = deferredWrite();
+		const delayedKind = direction === "undo" ? "deleteView" : "saveView";
+		gate.enabled = direction === "undo";
+		const h = harness(delayingViewWrites(vault, delayedKind, gate, () => {}), vault.request);
+		await h.render(vault.repository.readSnapshot(vault.request));
+		await act(async () => { await h.current().pipeline.applyWorkspaceEdit(createProjects); });
+		if (direction === "redo") await act(async () => h.current().pipeline.undoWorkspaceEdit());
+
+		gate.enabled = true;
+		const pending = await startViewHistory(h, direction);
+		await favoriteMountedNote(h);
+		await act(async () => {
+			gate.release();
+			await pending.done;
+		});
+		await act(async () => h.current().pipeline.undoWorkspaceEdit());
+
+		expect(workspaceNote(h, "notes/first.md")?.favorite).toBe(false);
+		expect(h.current().pipeline.canUndoWorkspaceEdit).toBe(direction === "redo");
+		expect(h.current().pipeline.canRedoWorkspaceEdit).toBe(true);
+		if (direction === "redo") await act(async () => h.current().pipeline.undoWorkspaceEdit());
+		expect(vault.read(projectsPath)).toBeNull();
+		expect(h.current().pipeline.canUndoWorkspaceEdit).toBe(false);
+	} finally {
+		vault.close();
+	}
+});
+
+it("leaves a later local YAML refusal visible when an earlier write acknowledges", async () => {
+	const vault = disposableWorkspace();
+	try {
+		const gate = deferredWrite();
+		const h = harness(delayingViewWrites(vault, "saveView", gate, () => {}), vault.request);
+		await h.render(vault.repository.readSnapshot(vault.request));
+		await act(async () => { await h.current().pipeline.applyWorkspaceEdit(createProjects); });
+		await renameMountedView(h, "x".repeat(262_144));
+		await act(async () => gate.release());
+
+		expect(vault.read(projectsPath)).toContain("Projects");
+		expect(h.current().pipeline.workspaceSnapshot.sync.kind).toBe("writeFailed");
+	} finally {
+		vault.close();
+	}
+});
+
+async function renameMountedView(h: ReturnType<typeof harness>, name: string) {
+	const [view] = h.current().pipeline.workspaceSnapshot.views ?? [];
+	await act(async () => {
+		await h.current().pipeline.applyWorkspaceEdit({
+			type: "updateView", viewId: view.id, definition: { ...view.definition, name },
+		});
+	});
+}
+
+async function favoriteMountedNote(h: ReturnType<typeof harness>) {
+	await act(async () => {
+		await h.current().pipeline.applyWorkspaceEdit({ type: "toggleFavorite", noteId: "notes/first.md" });
+	});
+}
+
+async function startViewHistory(h: ReturnType<typeof harness>, direction: "undo" | "redo") {
+	let done: Promise<void> | undefined;
+	await act(async () => {
+		const pipeline = h.current().pipeline;
+		done = direction === "undo" ? pipeline.undoWorkspaceEdit() : pipeline.redoWorkspaceEdit();
+	});
+	return { done };
+}
+
+function deferredWrite() {
+	let release = () => {};
+	const pending = new Promise<void>((resolve) => { release = resolve; });
+	return { pending, release, enabled: true };
+}
+
+type RepositoryWrite = Parameters<ReadOnlyWorkspaceRepository["persistWrites"]>[0][number];
+
+function delayingViewWrites(
+	vault: ReturnType<typeof disposableWorkspace>,
+	kind: "saveView" | "deleteView",
+	gate: ReturnType<typeof deferredWrite>,
+	beforeSubmit: (write: RepositoryWrite) => void,
+): ReadOnlyWorkspaceRepository {
+	return {
+		...vault.repository,
+		persistWrites: async (writes, request) => {
+			const viewWrite = gate.enabled ? writes.find((write) => write.kind === kind) : undefined;
+			if (viewWrite) {
+				await gate.pending;
+				beforeSubmit(viewWrite);
+			}
+			await vault.repository.persistWrites(writes, request);
+		},
+	};
+}
 
 function disposableWorkspace() {
 	const location = mkdtempSync(join(tmpdir(), "metis-history-"));

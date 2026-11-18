@@ -14,10 +14,6 @@ type WorkspaceHistory = {
 	past: MobileWorkspaceHistoryEntry[];
 };
 type WorkspaceHistorySetter = Dispatch<SetStateAction<WorkspaceHistory>>;
-type WorkspaceSnapshotRef = { current: MobileWorkspaceSnapshot };
-type WorkspaceSnapshotSetter = Dispatch<
-	SetStateAction<MobileWorkspaceSnapshot>
->;
 
 export function useWorkspaceHistoryControls({
 	applyWorkspaceEdit,
@@ -93,7 +89,7 @@ function useHistoryDirection(
 		historyPending.current = true;
 		try {
 			if (!(await applyEntry(entry, direction))) return;
-			setWorkspaceHistory((current) => nextHistoryState(direction, entry, current));
+			setWorkspaceHistory((current) => settleHistoryReplay({ direction, entry, current, invoked: workspaceHistory }));
 		} finally {
 			historyPending.current = false;
 		}
@@ -106,22 +102,29 @@ function useHistoryDirection(
 	]);
 }
 
-function nextHistoryState(
-	direction: "redo" | "undo",
-	entry: MobileWorkspaceHistoryEntry,
-	history: WorkspaceHistory,
-): WorkspaceHistory {
-	const currentEntry = direction === "undo" ? history.past.at(-1) : history.future[0];
-	if (entry !== currentEntry) return history;
-	return direction === "undo"
-		? {
-				future: [entry, ...history.future],
-				past: history.past.slice(0, -1),
-			}
-		: {
-				future: history.future.slice(1),
-				past: [...history.past, entry],
-			};
+function settleHistoryReplay({ direction, entry, current, invoked }: {
+	direction: "redo" | "undo";
+	entry: MobileWorkspaceHistoryEntry;
+	current: WorkspaceHistory;
+	invoked: WorkspaceHistory;
+}) {
+	return direction === "undo" ? settleUndo(current, entry) : settleRedo(current, entry, invoked.past);
+}
+
+function settleUndo(history: WorkspaceHistory, entry: MobileWorkspaceHistoryEntry): WorkspaceHistory {
+	const index = history.past.indexOf(entry);
+	if (index === -1) return history;
+	const past = history.past.filter((candidate) => candidate !== entry);
+	const future = index === history.past.length - 1 ? [entry, ...history.future] : history.future;
+	return { past, future };
+}
+
+function settleRedo(history: WorkspaceHistory, entry: MobileWorkspaceHistoryEntry, previousPast: MobileWorkspaceHistoryEntry[]): WorkspaceHistory {
+	const future = history.future.filter((candidate) => candidate !== entry);
+	if (history.future.includes(entry)) return { past: [...history.past, entry], future };
+	if (!history.past.length) return history;
+	const index = history.past.reduce((after, candidate, i) => previousPast.includes(candidate) ? i + 1 : after, 0);
+	return { past: [...history.past.slice(0, index), entry, ...history.past.slice(index)], future };
 }
 
 export function recordWorkspaceEditHistory({
@@ -162,20 +165,5 @@ export function settleWorkspaceViewHistory(
 			? history.past.map((candidate) => candidate === entry ? settled : candidate)
 			: history.past.filter((candidate) => candidate !== entry);
 		return { ...history, past };
-	});
-}
-
-export function clearWorkspaceWriteFailure(
-	workspaceSnapshotRef: WorkspaceSnapshotRef,
-	setWorkspaceSnapshot: WorkspaceSnapshotSetter,
-) {
-	setWorkspaceSnapshot((current) => {
-		if (current.sync.kind !== "writeFailed" || current.sync.unresolvedViewWrite) return current;
-		const recovered = {
-			...current,
-			sync: { kind: "synced" as const, minutesAgo: 0 },
-		};
-		workspaceSnapshotRef.current = recovered;
-		return recovered;
 	});
 }

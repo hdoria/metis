@@ -7,6 +7,7 @@ import {
 } from '../workspace/mobileCommaListText'
 import type {
   MobileSavedView,
+  MobileViewDefinition,
   MobileViewFilterCondition,
   MobileViewFilterGroup,
   MobileViewFilterNode,
@@ -32,17 +33,7 @@ export function viewDefinitionCreateEdit(
   const trimmedName = form.viewName.trim()
   if (!trimmedName) return null
 
-  return {
-    definition: {
-      color: form.viewTone,
-      filters: cloneFilterGroup(form.viewFilters),
-      icon: normalizedOptionalIcon(form.viewIcon),
-      listPropertiesDisplay: normalizedDisplayProperties(form.viewDisplayProperties),
-      name: trimmedName,
-      sort: normalizedOptionalSort(form.viewSort),
-    },
-    type: 'createView',
-  }
+  return { definition: newViewDefinition(form, trimmedName), type: 'createView' }
 }
 
 export function viewDefinitionSaveEdit(
@@ -50,32 +41,60 @@ export function viewDefinitionSaveEdit(
   viewId: string,
   views: MobileSavedView[],
 ): ViewDefinitionSaveEdit | null {
-  const base = form.editingView?.view.id === viewId ? form.editingView : undefined
-  const view = base?.view ?? views.find((candidate) => candidate.id === viewId)
   const trimmedName = form.viewName.trim()
-  if (!view || !trimmedName) return null
+  if (!trimmedName) return null
 
-  const filterPatch = base && buildFilterGroupEdit(view.definition.filters, form.viewFilters)
-  const filters = filterPatch ? form.viewFilters : base?.view.definition.filters ?? cloneFilterGroup(form.viewFilters)
-  const displayProperties = normalizedDisplayProperties(form.viewDisplayProperties)
-  const initialDisplayProperties = base && normalizedDisplayProperties(base.displayProperties)
-  const unchangedDisplayProperties = initialDisplayProperties &&
-    displayProperties.length === initialDisplayProperties.length &&
-    displayProperties.every((value, index) => value === initialDisplayProperties[index])
+  const base = form.editingView
+  if (base?.view.id === viewId) return saveViewDraft(form, base, trimmedName)
+
+  const view = views.find((candidate) => candidate.id === viewId)
+  if (!view) return null
+  const definition = { ...view.definition, ...newViewDefinition(form, trimmedName) }
+  return { definition, type: 'updateView', viewId }
+}
+
+function newViewDefinition(form: ViewDefinitionForm, name: string): MobileViewDefinition {
   return {
-    ...(base && { base: view, filterPatch }),
-    definition: {
-      ...view.definition,
-      color: form.viewTone,
-      filters,
-      icon: base && form.viewIcon === (view.definition.icon ?? '') ? view.definition.icon : normalizedOptionalIcon(form.viewIcon),
-      listPropertiesDisplay: unchangedDisplayProperties ? view.definition.listPropertiesDisplay : displayProperties,
-      name: base && form.viewName === view.definition.name ? view.definition.name : trimmedName,
-      sort: base && form.viewSort === (view.definition.sort ?? '') ? view.definition.sort : normalizedOptionalSort(form.viewSort),
-    },
-    type: 'updateView',
-    viewId,
+    color: form.viewTone,
+    filters: cloneFilterGroup(form.viewFilters),
+    icon: normalizedOptionalIcon(form.viewIcon),
+    listPropertiesDisplay: normalizedDisplayProperties(form.viewDisplayProperties),
+    name,
+    sort: normalizedOptionalSort(form.viewSort),
   }
+}
+
+type ViewDraft = NonNullable<ViewDefinitionForm['editingView']>
+
+function saveViewDraft(form: ViewDefinitionForm, base: ViewDraft, trimmedName: string): ViewDefinitionSaveEdit {
+  const view = base.view
+  const previous = view.definition
+  const filterPatch = buildFilterGroupEdit(previous.filters, form.viewFilters)
+  const filters = filterPatch ? form.viewFilters : previous.filters
+  const definition = {
+    ...previous,
+    color: form.viewTone,
+    filters,
+    icon: preserveTextField(form.viewIcon, previous.icon, normalizedOptionalIcon),
+    listPropertiesDisplay: draftDisplayProperties(form, base),
+    name: form.viewName === previous.name ? previous.name : trimmedName,
+    sort: preserveTextField(form.viewSort, previous.sort, normalizedOptionalSort),
+  }
+  return { base: view, definition, filterPatch, type: 'updateView', viewId: view.id }
+}
+
+function preserveTextField(value: string, previous: string | null, normalize: (value: string) => string | null) {
+  return value === (previous ?? '') ? previous : normalize(value)
+}
+
+function draftDisplayProperties(form: ViewDefinitionForm, base: ViewDraft) {
+  const current = normalizedDisplayProperties(form.viewDisplayProperties)
+  const original = normalizedDisplayProperties(base.displayProperties)
+  return equalDisplayProperties(current, original) ? base.view.definition.listPropertiesDisplay : current
+}
+
+function equalDisplayProperties(current: string[], original: string[]) {
+  return current.length === original.length && current.every((value, index) => value === original[index])
 }
 
 function cloneFilterGroup(group: MobileViewFilterGroup): MobileViewFilterGroup {

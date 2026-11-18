@@ -33,12 +33,7 @@ struct WorkspaceEntryRecovery {
     let source = try workspaceFileURL(root: root, path: change.path)
     let destination = try destinationFor(change)
     let current = try workspaceEntryFingerprint(source)
-    if let expected = change.expectedSourceDigest {
-      guard !change.directory, change.toPath == nil else { throw WorkspaceFileError.invalidPath }
-      guard current == WorkspaceEntryFingerprint(directory: false, digest: expected) else {
-        throw WorkspaceTextRecoveryError.sourceChanged
-      }
-    }
+    try requireExpectedViewSource(change, current: current)
     guard let before = current else {
       if change.toPath != nil { throw CocoaError(.fileReadNoSuchFile) }
       return
@@ -52,6 +47,14 @@ struct WorkspaceEntryRecovery {
     try JSONEncoder().encode(pending).write(to: journal, options: .atomic)
     try afterStage(.published)
     try complete(pending)
+  }
+
+  private func requireExpectedViewSource(_ change: WorkspaceEntryChange, current: WorkspaceEntryFingerprint?) throws {
+    guard let expected = change.expectedSourceDigest else { return }
+    guard !change.directory, change.toPath == nil else { throw WorkspaceFileError.invalidPath }
+    guard current == WorkspaceEntryFingerprint(directory: false, digest: expected) else {
+      throw WorkspaceTextRecoveryError.sourceChanged
+    }
   }
 
   @discardableResult

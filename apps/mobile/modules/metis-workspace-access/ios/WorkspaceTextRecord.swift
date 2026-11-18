@@ -64,14 +64,9 @@ struct WorkspaceTextRecord: Codable {
   }
 
   static func read(_ data: Data) throws -> WorkspaceTextRecord {
-    let decoder = JSONDecoder()
-    if try textRecordVersion(data) == 1 {
-      let old = try decoder.decode(LegacyPendingText.self, from: data)
-      return .init(identifier: old.identifier, entries: [.init(path: old.path, before: old.before, content: old.content)])
-    }
-    let record = try decoder.decode(WorkspaceTextRecord.self, from: data)
-    guard record.version == 2, record.identifier != nil else { throw WorkspaceTextRecoveryError.invalidRecord }
-    return record
+    try readVersionedTextRecord(data, from: LegacyPendingText.self) { old in
+      .init(identifier: old.identifier, entries: [.init(path: old.path, before: old.before, content: old.content)])
+    } validate: { $0.identifier != nil }
   }
 }
 
@@ -87,14 +82,9 @@ struct CompletedWorkspaceText: Codable {
   }
 
   static func read(_ data: Data) throws -> CompletedWorkspaceText {
-    let decoder = JSONDecoder()
-    if try textRecordVersion(data) == 1 {
-      let old = try decoder.decode(LegacyCompletedText.self, from: data)
-      return .init(identifier: old.identifier, entries: [.init(path: old.path, digest: old.digest)])
+    try readVersionedTextRecord(data, from: LegacyCompletedText.self) { old in
+      .init(identifier: old.identifier, entries: [.init(path: old.path, digest: old.digest)])
     }
-    let record = try decoder.decode(CompletedWorkspaceText.self, from: data)
-    guard record.version == 2 else { throw WorkspaceTextRecoveryError.invalidRecord }
-    return record
   }
 }
 
@@ -111,9 +101,21 @@ private struct LegacyCompletedText: Decodable {
   let digest: String
 }
 
-private func textRecordVersion(_ data: Data) throws -> Int {
-  struct Version: Decodable { let version: Int }
-  return try JSONDecoder().decode(Version.self, from: data).version
+private struct TextRecordVersion: Decodable { let version: Int }
+
+private func readVersionedTextRecord<Legacy: Decodable, Record: Decodable>(
+  _ data: Data,
+  from legacy: Legacy.Type,
+  convert: (Legacy) -> Record,
+  validate: (Record) -> Bool = { _ in true }
+) throws -> Record {
+  let decoder = JSONDecoder()
+  let version = try decoder.decode(TextRecordVersion.self, from: data).version
+  if version == 1 { return convert(try decoder.decode(legacy, from: data)) }
+  guard version == 2 else { throw WorkspaceTextRecoveryError.invalidRecord }
+  let record = try decoder.decode(Record.self, from: data)
+  guard validate(record) else { throw WorkspaceTextRecoveryError.invalidRecord }
+  return record
 }
 
 func validateTextBatchPaths(_ paths: [String]) throws {
