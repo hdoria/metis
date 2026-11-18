@@ -73,7 +73,9 @@ describe('createFileSystemWorkspaceRepository', () => {
       })
       const reorder = applyMobileWorkspaceEditWithWrites(rename.snapshot, { direction: 'down', type: 'moveView', viewId: view.id })
       await Promise.all([repository.persistWrites(rename.writes, request), repository.persistWrites(reorder.writes, request)])
-      expect(parse(vault.read('views/projects.yml') ?? '')).toEqual({ ...parse(vault.source), name: 'First edit', order: 1 })
+      const published = vault.read('views/projects.yml')
+      expect(parse(published ?? '')).toEqual({ ...parse(vault.source), name: 'First edit', order: 1 })
+      expect(published).toBe(portableViewYaml('kanban-mobile-edit.yml').replaceAll('\r\n', '\n'))
 
       const creation = applyMobileWorkspaceEditWithWrites(reorder.snapshot, {
         type: 'createView', definition: { name: 'A new view', icon: null, color: null, sort: null, filters: { all: [] } },

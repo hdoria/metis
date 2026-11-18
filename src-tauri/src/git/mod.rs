@@ -561,3 +561,6 @@ fn parse_github_repo_path(url: &str) -> Option<String> {
 #[cfg(test)]
 #[path = "mod_tests.rs"]
 mod tests;
+
+#[cfg(all(test, desktop))]
+pub(crate) use tests::setup_remote_pair;

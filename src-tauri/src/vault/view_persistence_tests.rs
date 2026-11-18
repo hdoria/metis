@@ -112,6 +112,33 @@ fn editing_a_saved_view_preserves_unedited_yaml_nodes() {
 }
 
 #[test]
+fn desktop_reopens_exact_mobile_edited_view_bytes() {
+    // Expo's YAML writer emits LF even when Git checks fixtures out with CRLF.
+    let published = include_str!("../../../tests/fixtures/saved-views/kanban-mobile-edit.yml")
+        .replace("\r\n", "\n");
+    let vault = tempfile::tempdir().unwrap();
+    let file = view_file(vault.path(), &published);
+    let observed = scan_views(vault.path()).remove(0);
+    let definition = serde_json::to_value(observed.definition).unwrap();
+    assert_eq!(observed.revision, file_revision(published.as_bytes()));
+    assert_eq!(definition["name"], "First edit");
+    assert_eq!(definition["order"], 1);
+    assert_eq!(
+        definition["presentation"],
+        json!({
+            "type": "kanban", "futureLayout": "compact",
+            "kanban": {"property": "Status", "columnOrder": ["Todo", "Doing", "Done", null],
+                       "futureColumns": {"hideEmpty": true}}
+        })
+    );
+    let mut expected: Value = serde_yaml::from_str(PORTABLE_KANBAN_VIEW).unwrap();
+    expected["name"] = "First edit".into();
+    expected["order"] = 1.into();
+    assert_eq!(read_yaml(&file), expected);
+    assert_eq!(fs::read(file).unwrap(), published.as_bytes());
+}
+
+#[test]
 fn existing_view_edits_and_delete_cannot_use_a_stale_revision() {
     let dir = tempfile::tempdir().unwrap();
     let file = view_file(dir.path(), PORTABLE_KANBAN_VIEW);

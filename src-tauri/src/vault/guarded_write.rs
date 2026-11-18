@@ -51,6 +51,23 @@ fn lock_directory() -> Result<PathBuf, String> {
 #[cfg(test)]
 fn lock_directory() -> Result<PathBuf, String> {
     static DIR: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
+    // Only the two re-executed libtest children share this disposable directory.
+    if let Some(directory) = std::env::var_os("METIS_TEST_KANBAN_LOCK_DIRECTORY") {
+        let locks = PathBuf::from(directory).canonicalize().map_err(io_code)?;
+        let scratch = locks.parent().ok_or("unavailable")?;
+        let temp = std::env::temp_dir().canonicalize().map_err(io_code)?;
+        let named_scratch = scratch
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with("metis-kanban-"));
+        if !named_scratch || scratch.parent() != Some(&temp) {
+            return Err("unavailable".into());
+        }
+        if locks.file_name() != Some("locks".as_ref()) || !locks.is_dir() {
+            return Err("unavailable".into());
+        }
+        return Ok(locks);
+    }
     Ok(DIR
         .get_or_init(|| tempfile::tempdir().unwrap())
         .path()

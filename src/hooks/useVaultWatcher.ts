@@ -150,6 +150,9 @@ export function useRecentVaultWrites({
   }, [watchRootsKey])
 
   const markInternalWrite = useCallback((path: WatchPath) => {
+    // Path-only notifications cannot confirm which revision was written. A saved
+    // View can also be reported through its resolved YAML directory alias.
+    if (/\.(?:md|markdown|yml)$/iu.test(path)) return
     const resolvedPath = resolvePathForKnownRoots({
       path,
       fallbackRoot: vaultPathRef.current,

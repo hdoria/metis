@@ -6,25 +6,50 @@ pub(crate) struct WriteScope {
     nested: Vec<PathBuf>,
 }
 
+#[cfg(not(test))]
+fn configured_roots(_root: &Path) -> Result<Vec<PathBuf>, String> {
+    let list = crate::vault_list::load_vault_list().map_err(|_| "unavailable")?;
+    Ok(crate::vault_list::configured_vault_root_paths(&list)
+        .iter()
+        .filter_map(|p| {
+            Path::new(crate::commands::expand_tilde(p).as_ref())
+                .canonicalize()
+                .ok()
+        })
+        .collect())
+}
+
+#[cfg(test)]
+fn configured_roots(root: &Path) -> Result<Vec<PathBuf>, String> {
+    // Native tests use only their explicitly supplied disposable vaults.
+    Ok(vec![root.canonicalize().map_err(|_| "unavailable")?])
+}
+
 impl WriteScope {
     pub(crate) fn new(root: &Path) -> Result<Self, String> {
         let root = root.canonicalize().map_err(|_| "unavailable")?;
-        #[cfg(not(test))]
-        let registered = crate::vault_list::configured_vault_root_paths(
-            &crate::vault_list::load_vault_list().map_err(|_| "unavailable")?,
-        );
-        #[cfg(test)]
-        let registered = Vec::<String>::new();
+        let registered = configured_roots(&root)?;
+        Ok(Self::with_nested(root, registered))
+    }
+
+    pub(crate) fn registered(root: &Path) -> Result<Self, String> {
+        Self::from_registered(root, configured_roots(root)?)
+    }
+
+    pub(crate) fn from_registered(root: &Path, registered: Vec<PathBuf>) -> Result<Self, String> {
+        let root = root.canonicalize().map_err(|_| "unavailable")?;
+        if !registered.contains(&root) {
+            return Err("ineligible".into());
+        }
+        Ok(Self::with_nested(root, registered))
+    }
+
+    fn with_nested(root: PathBuf, registered: Vec<PathBuf>) -> Self {
         let nested = registered
-            .iter()
-            .filter_map(|p| {
-                Path::new(&crate::commands::expand_tilde(p).into_owned())
-                    .canonicalize()
-                    .ok()
-            })
+            .into_iter()
             .filter(|p| p != &root && p.starts_with(&root))
             .collect();
-        Ok(Self { root, nested })
+        Self { root, nested }
     }
 
     pub(crate) fn root(&self) -> &Path {

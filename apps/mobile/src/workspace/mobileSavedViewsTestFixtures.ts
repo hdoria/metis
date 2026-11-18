@@ -49,7 +49,7 @@ export function viewFixture(filename: string, name: string, order: number | null
   }
 }
 
-export function portableViewYaml(filename: 'kanban-extras.yml' | 'filter-origin-edit.yml'): string {
+export function portableViewYaml(filename: 'kanban-extras.yml' | 'kanban-mobile-edit.yml' | 'filter-origin-edit.yml'): string {
   return readFileSync(new URL(`../../../../tests/fixtures/saved-views/${filename}`, import.meta.url), 'utf8')
 }
 

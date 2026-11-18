@@ -3,6 +3,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::vault::write_scope::WriteScope;
 use serde::Serialize;
 
 pub const VAULT_CHANGED_EVENT: &str = "vault-changed";
@@ -86,30 +87,116 @@ fn is_watchable_path(path: &Path, git_dir: Option<&Path>) -> bool {
     }
 }
 
-type ContentFingerprint = (Option<SystemTime>, u64);
+#[derive(PartialEq)]
+enum ContentFingerprint {
+    Bytes([u8; 32]),
+    Metadata(Option<SystemTime>, u64),
+}
 
-/// Last size and modified time seen per path, so attribute-only notifications
-/// can be told apart from content changes. Windows reports attribute changes
-/// (OneDrive sync state, Files On-Demand hydration, Storage Sense) as plain
-/// modifications, and each one would otherwise trigger a full vault reload.
-#[derive(Default)]
-struct ContentFingerprints(HashMap<PathBuf, ContentFingerprint>);
+impl ContentFingerprint {
+    fn read_bytes(target: &Path) -> Option<Self> {
+        use sha2::{Digest, Sha256};
+
+        let mut file = same_file::Handle::from_file(std::fs::File::open(target).ok()?).ok()?;
+        // The canonical target may have been replaced with a link while opening.
+        // Validate the opened file before reading any of its bytes.
+        let same_target = same_file::Handle::from_path(target).ok()? == file
+            && target.canonicalize().ok()? == target;
+        if !same_target || !file.as_file().metadata().ok()?.is_file() {
+            return None;
+        }
+        let mut digest = Sha256::new();
+        std::io::copy(file.as_file_mut(), &mut digest).ok()?;
+        Some(Self::Bytes(digest.finalize().into()))
+    }
+}
+
+struct ContentFingerprints {
+    root: PathBuf,
+    #[cfg(test)]
+    registered_roots: Option<Vec<PathBuf>>,
+    seen: HashMap<PathBuf, ContentFingerprint>,
+}
 
 impl ContentFingerprints {
+    fn new(root: &Path) -> Self {
+        Self {
+            root: root.to_owned(),
+            #[cfg(test)]
+            registered_roots: None,
+            seen: HashMap::new(),
+        }
+    }
+
+    fn current_scope(&self) -> Option<WriteScope> {
+        #[cfg(test)]
+        if let Some(roots) = &self.registered_roots {
+            return WriteScope::from_registered(&self.root, roots.clone()).ok();
+        }
+        WriteScope::registered(&self.root).ok()
+    }
+
+    fn fingerprint(
+        &self,
+        path: &Path,
+        metadata: &std::fs::Metadata,
+        document_candidate: bool,
+    ) -> Option<ContentFingerprint> {
+        use crate::frontmatter::is_markdown_path;
+
+        let time_and_size = ContentFingerprint::Metadata(metadata.modified().ok(), metadata.len());
+        if !document_candidate {
+            return Some(time_and_size);
+        }
+        if !metadata.is_file() {
+            return None;
+        }
+        let scope = self.current_scope()?;
+        let target = scope.resolve(path).ok()?;
+        // An internal directory alias can also point into ignored Git metadata.
+        let git_dir = resolve_git_dir(scope.root()).and_then(|dir| dir.canonicalize().ok());
+        if !is_watchable_path(&target, git_dir.as_deref()) {
+            return None;
+        }
+        if !is_markdown_path(&target)
+            && !crate::vault::is_saved_view_path(&scope, path, &target).ok()?
+        {
+            return Some(time_and_size);
+        }
+        ContentFingerprint::read_bytes(&target)
+    }
+
     fn modified_content(&mut self, path: &Path) -> bool {
-        let Ok(metadata) = std::fs::metadata(path) else {
-            self.0.remove(path);
+        let document_candidate = crate::frontmatter::is_markdown_path(path)
+            || path.extension() == Some(OsStr::new("yml"));
+        let metadata = if document_candidate {
+            path.symlink_metadata()
+        } else {
+            path.metadata()
+        };
+        let Ok(metadata) = metadata else {
+            self.forget(path);
             return true;
         };
         if metadata.is_dir() {
             return false;
         }
-        let fingerprint = (metadata.modified().ok(), metadata.len());
-        self.0.insert(path.to_path_buf(), fingerprint) != Some(fingerprint)
+        let fingerprint = self.fingerprint(path, &metadata, document_candidate);
+        let previous = self.seen.remove(path);
+        let changed = previous.is_none() || previous != fingerprint;
+        if let Some(fingerprint) = fingerprint {
+            self.seen.insert(path.to_owned(), fingerprint);
+        }
+        changed
+    }
+
+    fn byte_change_or_unknown(&mut self, path: &Path) -> bool {
+        self.modified_content(path)
+            || !matches!(self.seen.get(path), Some(ContentFingerprint::Bytes(_)))
     }
 
     fn forget(&mut self, path: &Path) {
-        self.0.remove(path);
+        self.seen.remove(path);
     }
 }
 
@@ -185,6 +272,7 @@ mod desktop {
         fingerprints: &mut ContentFingerprints,
     ) -> bool {
         match kind {
+            EventKind::Any => fingerprints.byte_change_or_unknown(path),
             EventKind::Modify(ModifyKind::Any | ModifyKind::Metadata(_)) => {
                 fingerprints.modified_content(path)
             }
@@ -249,7 +337,7 @@ mod desktop {
         let event_vault_path = vault_path.clone();
         let event_git_dir = resolve_git_dir(&vault_path);
         let event_app = app.clone();
-        let mut fingerprints = ContentFingerprints::default();
+        let mut fingerprints = ContentFingerprints::new(&vault_path);
         let mut watcher = recommended_watcher(move |event| match event {
             Ok(event) => emit_vault_change(
                 &event_app,

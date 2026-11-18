@@ -100,16 +100,16 @@ describe('useRecentVaultWrites', () => {
     const { result } = renderHook(() => useRecentVaultWrites({ vaultPath: '/vault', now: () => now }))
 
     act(() => {
-      result.current.markInternalWrite('/vault/notes/self.md')
+      result.current.markInternalWrite('/vault/notes/self.png')
     })
 
     expect(result.current.filterExternalPaths([
-      '/vault/notes/self.md',
+      '/vault/notes/self.png',
       '/vault/notes/external.md',
     ])).toEqual(['/vault/notes/external.md'])
 
     now += 5000
-    expect(result.current.filterExternalPaths(['/vault/notes/self.md'])).toEqual(['/vault/notes/self.md'])
+    expect(result.current.filterExternalPaths(['/vault/notes/self.png'])).toEqual(['/vault/notes/self.png'])
   })
 
   it('filters recent app-owned writes across mounted vault roots', () => {
@@ -120,12 +120,12 @@ describe('useRecentVaultWrites', () => {
     }))
 
     act(() => {
-      result.current.markInternalWrite('/vault-b/notes/self.md')
+      result.current.markInternalWrite('/vault-b/notes/self.png')
     })
 
     expect(result.current.filterExternalPaths([
       '/vault-a/notes/external.md',
-      '/vault-b/notes/self.md',
+      '/vault-b/notes/self.png',
     ])).toEqual(['/vault-a/notes/external.md'])
   })
 
@@ -137,12 +137,12 @@ describe('useRecentVaultWrites', () => {
     }))
 
     act(() => {
-      result.current.markInternalWrite('/Users/sumi/Workspace/clients-vault/notes/self.md')
+      result.current.markInternalWrite('/Users/sumi/Workspace/clients-vault/notes/self.png')
     })
 
     expect(result.current.filterExternalPaths([
       '/Users/sumi/sumi/notes/external.md',
-      '/Users/sumi/Workspace/clients-vault/notes/self.md',
+      '/Users/sumi/Workspace/clients-vault/notes/self.png',
     ])).toEqual(['/Users/sumi/sumi/notes/external.md'])
   })
 
@@ -150,16 +150,16 @@ describe('useRecentVaultWrites', () => {
     {
       description: 'the active vault changes',
       initialProps: { vaultPath: '/vault-a' },
-      markedPath: '/vault-a/note.md',
+      markedPath: '/vault-a/note.png',
       nextProps: { vaultPath: '/vault-b' },
-      expectedPath: '/vault-a/note.md',
+      expectedPath: '/vault-a/note.png',
     },
     {
       description: 'the mounted vault root set changes',
       initialProps: { vaultPath: '/vault-a', vaultPaths: ['/vault-a', '/vault-b'] },
-      markedPath: '/vault-b/note.md',
+      markedPath: '/vault-b/note.png',
       nextProps: { vaultPath: '/vault-a', vaultPaths: ['/vault-a'] },
-      expectedPath: '/vault-b/note.md',
+      expectedPath: '/vault-b/note.png',
     },
   ])('clears recent writes when $description', ({ initialProps, markedPath, nextProps, expectedPath }) => {
     const { result, rerender } = renderHook(
@@ -300,6 +300,25 @@ describe('useVaultWatcher', () => {
       expectedPaths: ['/vault-a/notes/a.md', '/vault-b/notes/b.md'],
     },
   ])('batches changed paths from $description', expectBatchedVaultChanges)
+
+  it('refreshes ambiguous recent note and View events from their mounted owner once', async () => {
+    const vaultPaths = ['/vault-a', '/vault-b']
+    const onVaultChanged = vi.fn()
+    const { result } = renderHook(() => {
+      const writes = useRecentVaultWrites({ vaultPath: vaultPaths[0], vaultPaths })
+      useVaultWatcher({ vaultPaths, onVaultChanged, filterChangedPaths: writes.filterExternalPaths })
+      return writes
+    })
+    await settleWatcherSubscription()
+    const paths = ['notes/card.MARKDOWN', 'note.md', 'views/tasks.yml']
+    act(() => {
+      for (const path of paths) result.current.markInternalWrite(`/vault-b/${path}`)
+    })
+    emitVaultChanged({ vaultPath: '/vault-b', paths })
+    emitVaultChanged({ vaultPath: '/vault-b', paths })
+    await flushWatcherDebounce()
+    expect(onVaultChanged).toHaveBeenCalledExactlyOnceWith(paths.map((path) => `/vault-b/${path}`))
+  })
 
   it('ignores watcher events for other vaults', async () => {
     const onVaultChanged = vi.fn()

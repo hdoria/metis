@@ -323,3 +323,7 @@ async fn reload_entry_projects_a_bom_kanban_receipt_with_escaped_scalars() {
     assert_eq!(missing["reason"], "missing");
     assert_eq!(missing["revision"], Value::Null);
 }
+
+#[cfg(desktop)]
+#[path = "kanban_durability_tests.rs"]
+mod durability;

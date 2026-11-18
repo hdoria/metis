@@ -1,0 +1,23 @@
+name: First edit
+icon: star
+sort: modified:desc
+order: 1
+futureRoot:
+  flag: true
+filters:
+  all:
+    - any:
+        - field: status
+          op: equals
+          value: Active
+          futureCondition:
+            weight: 2
+      futureGroup: keep
+presentation:
+  type: kanban
+  futureLayout: compact
+  kanban:
+    property: Status
+    columnOrder: [ Todo, Doing, Done, null ]
+    futureColumns:
+      hideEmpty: true
