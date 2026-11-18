@@ -10,7 +10,7 @@ pub fn rename_vault_folder(
 ) -> Result<FolderRenameResult, String> {
     let vault_path = expand_tilde(&vault_path);
     let root = std::path::Path::new(vault_path.as_ref());
-    vault::guarded_write::with_worktree_mutation(&[root], || {
+    crate::commands::vault::with_registered_vault_mutation(root, || {
         vault::rename_folder(root, &folder_path, &new_name)
     })
 }
@@ -19,7 +19,7 @@ pub fn rename_vault_folder(
 pub fn delete_vault_folder(vault_path: String, folder_path: String) -> Result<String, String> {
     let vault_path = expand_tilde(&vault_path);
     let root = std::path::Path::new(vault_path.as_ref());
-    vault::guarded_write::with_worktree_mutation(&[root], || {
+    crate::commands::vault::with_registered_vault_mutation(root, || {
         vault::delete_folder(root, &folder_path)
     })
 }

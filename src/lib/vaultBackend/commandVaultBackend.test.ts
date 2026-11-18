@@ -365,3 +365,18 @@ it('rejects a desktop document draft with no original revision', async () => {
   await expect(backend.files.write(NOTE, 'late draft')).rejects.toThrow('stale')
   expect(store.current()).toBe('another window')
 })
+
+it.each([true, false])('uses the actual owner for an unbound YAML file (saved View %s)', async savedView => {
+  const path = '/mounted/team/views/status.yml'
+  const store = fileStore('old')
+  const invoke = vi.fn(async (command: string, args?: Record<string, unknown>) =>
+    command === 'is_saved_view_file' ? savedView : store.responders[command](args ?? {}))
+  const backend = createCommandVaultBackend({ dialect: 'tauri', invoke: invoke as never })
+  const read = await backend.files.read(path)
+  if (savedView) {
+    expect(read.revision).toBe(sha('old'))
+    await expect(backend.files.write(path, 'new', { baseRevision: read.revision })).resolves.toMatchObject({ status: 'written' })
+  } else {
+    await expect(backend.files.write(path, 'ordinary')).resolves.toMatchObject({ status: 'written' })
+  }
+})

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react'
 import type { VaultEntry, VaultPropertyValue } from '../types'
 import type { FrontmatterValue } from '../components/Inspector'
-import { cacheNoteContent, loadedTabContent, useTabManagement } from './useTabManagement'
+import { cacheNoteContent, loadedTabContent, retargetTab, useTabManagement } from './useTabManagement'
 import {
   GITIGNORED_VISIBILITY_APPLIED_EVENT,
   type GitignoredVisibilityAppliedEvent,
@@ -11,7 +11,7 @@ import { useNoteCreation } from './useNoteCreation'
 import {
   useNoteRename,
   performRename,
-  loadNoteContent,
+  confirmedRenameContent,
   renameToastMessage,
   reloadTabsAfterRename,
   reloadVaultAfterRename,
@@ -113,6 +113,7 @@ function trackRenamedNotePath({ renamedPaths, oldPath, newPath }: RenamedPathUpd
 }
 
 interface TitleRenameDeps {
+  captureRead: (path: string) => () => boolean
   vaultPath: string
   tabsRef: React.MutableRefObject<{ entry: VaultEntry; content: string }[]>
   reloadVault?: () => Promise<unknown>
@@ -145,6 +146,7 @@ interface RenameAfterTitleChangeParams {
 }
 
 interface ApplyTitleRenamePathChangeParams {
+  canApply: () => boolean
   deps: TitleRenameDeps
   newPath: string
   newTitle: string
@@ -162,6 +164,7 @@ function tabPathsExceptRenamed(
 }
 
 async function applyTitleRenamePathChange({
+  canApply,
   deps,
   newPath,
   newTitle,
@@ -169,36 +172,30 @@ async function applyTitleRenamePathChange({
 }: ApplyTitleRenamePathChangeParams): Promise<void> {
   const newFilename = notePathFilename(newPath)
   deps.onInternalVaultWrite?.(newPath)
+  const newContent = await confirmedRenameContent(newPath, canApply)
   deps.onPathRenamed?.(path, newPath)
   deps.replaceEntry?.(path, {
     path: newPath,
     filename: newFilename,
     title: newTitle,
   } as Partial<VaultEntry> & { path: string })
-  const newContent = await loadNoteContent({ path: newPath })
   deps.setTabs((prev) =>
-    prev.map((t) =>
-      notePathsMatch(t.entry.path, path)
-        ? {
-            entry: {
-              ...t.entry,
-              path: newPath,
-              filename: newFilename,
-              title: newTitle,
-            },
-            ...loadedTabContent(newPath, newContent),
-          }
-        : t,
-    ),
+    prev.map(t => {
+      if (!notePathsMatch(t.entry.path, path)) return t
+      const entry = { ...t.entry, path: newPath, filename: newFilename, title: newTitle }
+      return retargetTab(t, entry, newContent, deps.vaultPath)
+    }),
   )
   if (notePathsMatch(deps.activeTabPathRef.current, path)) deps.handleSwitchTab(newPath)
   await reloadTabsAfterRename({
+    captureRead: deps.captureRead,
     tabPaths: tabPathsExceptRenamed(deps.tabsRef.current, path, newPath),
     updateTabContent: deps.updateTabContent,
   })
 }
 
 async function renameAfterTitleChange({ path, newTitle, deps }: RenameAfterTitleChangeParams): Promise<void> {
+  const canApply = deps.captureRead(path)
   const oldTitle = deps.tabsRef.current.find((t) => notePathsMatch(t.entry.path, path))?.entry.title
   deps.onInternalVaultWrite?.(path)
   const result = await performRename({
@@ -209,6 +206,7 @@ async function renameAfterTitleChange({ path, newTitle, deps }: RenameAfterTitle
   })
   if (!notePathsMatch(result.new_path, path)) {
     await applyTitleRenamePathChange({
+      canApply,
       path,
       newPath: result.new_path,
       newTitle,
@@ -427,16 +425,18 @@ function shouldRecordFrontmatterHistory(
 function buildTabManagementOptions(
   config: Pick<
     NoteActionsConfig,
-    'hasEditorDraft' | 'flushBeforeNoteSwitch' | 'onMissingActiveVault' | 'reloadVault' | 'setToastMessage' | 'unsavedPaths'
+    'vaultPath' | 'hasEditorDraft' | 'flushBeforeNoteSwitch' | 'onMissingActiveVault' | 'reloadVault' | 'setToastMessage' | 'unsavedPaths'
   >,
 ) {
   const options: {
+    vaultPath?: string
     beforeNavigate?: (fromPath: string, toPath: string) => Promise<void>
     hasUnsavedChanges: (path: string) => boolean
     onMissingActiveVault: (entry: VaultEntry, error: unknown) => void | Promise<void>
     onMissingNotePath: (entry: VaultEntry) => void
     onUnreadableNoteContent: (entry: VaultEntry) => void
   } = {
+    vaultPath: config.vaultPath,
     hasUnsavedChanges: (path) => Boolean(config.unsavedPaths?.has(path) || config.hasEditorDraft?.(path)),
     onMissingActiveVault: (entry, error) => {
       void config.onMissingActiveVault?.(entry, error)
@@ -510,6 +510,7 @@ function useGitignoredVisibilityTabCleanup({
 }
 
 function useFrontmatterActionHandlers(functionOptions: {
+  captureRead: TitleRenameDeps['captureRead']
   config: NoteActionsConfig
   onPathRenamed?: (oldPath: string, newPath: string) => void
   resolvePath: (path: string) => string
@@ -543,6 +544,7 @@ function useFrontmatterActionHandlers(functionOptions: {
         config,
         deps: {
           vaultPath: config.vaultPath,
+          captureRead: functionOptions.captureRead,
           tabsRef: renameTabsRef,
           reloadVault: config.reloadVault,
           replaceEntry: config.replaceEntry,
@@ -571,6 +573,7 @@ function useFrontmatterActionHandlers(functionOptions: {
     [
     activeTabPathRef,
     config,
+    functionOptions.captureRead,
     handleSwitchTab,
     onPathRenamed,
     renameTabsRef,
@@ -617,6 +620,7 @@ function useFrontmatterActionHandlers(functionOptions: {
       deps: {
         vaultPath: config.vaultPath,
         tabsRef: renameTabsRef,
+        captureRead: functionOptions.captureRead,
         reloadVault: config.reloadVault,
         replaceEntry: config.replaceEntry,
         onPathRenamed,
@@ -641,6 +645,7 @@ function useFrontmatterActionHandlers(functionOptions: {
       actionHistory,
       activeTabPathRef,
       config,
+      functionOptions.captureRead,
       handleSwitchTab,
       onPathRenamed,
       recordFrontmatterHistory,
@@ -715,6 +720,7 @@ function useFrontmatterActionHandlers(functionOptions: {
 }
 
 function useFrontmatterRunner({
+  captureRead,
   activeTabPathRef,
   closeAllTabs,
   entries,
@@ -730,10 +736,12 @@ function useFrontmatterRunner({
   setToastMessage: NoteActionsConfig['setToastMessage']
   updateEntry: NoteActionsConfig['updateEntry']
   updateTabContent: (path: string, newContent: string) => void
+  captureRead: (path: string) => () => boolean
 }): RunFrontmatterOp {
   return useCallback(
-    (op, path, key, value, options) =>
-      runFrontmatterAndApply({
+    (op, path, key, value, options) => {
+      const canApply = captureRead(path)
+      return runFrontmatterAndApply({
       op,
       path,
       key,
@@ -744,7 +752,7 @@ function useFrontmatterRunner({
         updateEntry,
         toast: setToastMessage,
         getEntry: (p) => findByNotePath(entries, p),
-          onMissingNotePath: (p) =>
+          onMissingNotePath: (p) => canApply() ?
             handleMissingFrontmatterTarget({
           activeTabPathRef,
           closeAllTabs,
@@ -752,12 +760,12 @@ function useFrontmatterRunner({
           path: p,
           reloadVault,
           setToastMessage,
-        }),
-        shouldApply: (p) => activePathGuardAllowsMutation(p, activeTabPathRef, options),
+        }) : undefined,
+        shouldApply: (p) => canApply() && activePathGuardAllowsMutation(p, activeTabPathRef, options),
       },
       options,
-    }),
-    [activeTabPathRef, closeAllTabs, entries, reloadVault, setToastMessage, updateEntry, updateTabContent],
+    }) },
+    [captureRead, activeTabPathRef, closeAllTabs, entries, reloadVault, setToastMessage, updateEntry, updateTabContent],
   )
 }
 
@@ -868,7 +876,7 @@ function useTabContentUpdater(setTabs: ReturnType<typeof useTabManagement>['setT
       const next = previous.map((tab) => {
         if (!notePathsMatch(tab.entry.path, path) || tab.content === newContent) return tab
         changed = true
-        return { ...tab, ...loadedTabContent(path, newContent) }
+        return { ...tab, ...loadedTabContent(path, newContent, tab.base?.vaultPath ?? tab.entry.workspace?.path) }
       })
       return changed ? next : previous
     })
@@ -895,6 +903,7 @@ function useConfiguredNoteRename({
     },
     {
       tabs: tabMgmt.tabs,
+      captureRead: tabMgmt.captureRead,
       setTabs: tabMgmt.setTabs,
       activeTabPathRef: tabMgmt.activeTabPathRef,
       handleSwitchTab: tabMgmt.handleSwitchTab,
@@ -941,6 +950,7 @@ export function useNoteActions(config: NoteActionsConfig) {
   const rename = useConfiguredNoteRename({ config, handlePathRenamed, tabMgmt, updateTabContent })
   const handleNavigateWikilink = useWikilinkNavigation({ creation, entries, handleSelectNote, tabMgmt })
   const runFrontmatterOp = useFrontmatterRunner({
+    captureRead: tabMgmt.captureRead,
     activeTabPathRef: tabMgmt.activeTabPathRef,
     closeAllTabs: tabMgmt.closeAllTabs,
     entries,
@@ -950,6 +960,7 @@ export function useNoteActions(config: NoteActionsConfig) {
     updateTabContent,
   })
   const frontmatterActions = useFrontmatterActionHandlers({
+    captureRead: tabMgmt.captureRead,
     config,
     onPathRenamed: handlePathRenamed,
     resolvePath: resolveActionPath,

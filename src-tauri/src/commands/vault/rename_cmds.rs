@@ -213,6 +213,8 @@ fn run_folder_move(args: MoveNoteToFolderCommandArgs) -> Result<RenameResult, St
             ValidatedPathMode::Existing,
             |validated_folder_path| {
                 let validated_folder = Path::new(validated_folder_path);
+                vault::write_scope::WriteScope::new(Path::new(note.vault_path))?
+                    .validate(validated_folder)?;
                 if !validated_folder.is_dir() {
                     return Err(format!("Folder does not exist: {}", trimmed_folder_path));
                 }
@@ -309,7 +311,7 @@ pub(crate) fn update_wikilinks_for_renames_blocking(
 ) -> Result<usize, String> {
     let vault_path = expand_tilde(&args.vault_path);
     let root = Path::new(vault_path.as_ref());
-    vault::guarded_write::with_worktree_mutation(&[root], || {
+    crate::commands::vault::with_registered_vault_mutation(root, || {
         vault::update_wikilinks_for_renames(root, &args.renames)
     })
 }
@@ -497,5 +499,30 @@ mod tests {
         assert!(result.new_path.ends_with("note.md"));
         assert!(dir.path().join("note.md").exists());
         assert!(!dir.path().join("projects/note.md").exists());
+    }
+    #[test]
+    fn outer_folder_move_refuses_source_in_locked_nested_repository() {
+        let root = tempfile::tempdir().unwrap();
+        let child = root.path().join("child");
+        std::fs::create_dir(&child).unwrap();
+        assert!(std::process::Command::new("git")
+            .current_dir(&child)
+            .args(["init", "-q"])
+            .status()
+            .unwrap()
+            .success());
+        let path = child.join("note.md");
+        std::fs::write(&path, "original").unwrap();
+        vault::guarded_write::with_worktree_mutation(&[&child], || {
+            let result = move_note_to_folder_blocking(MoveNoteToFolderCommandArgs {
+                vault_path: root.path().to_string_lossy().into_owned(),
+                old_path: path.to_string_lossy().into_owned(),
+                folder_path: String::new(),
+            });
+            assert_eq!(result.unwrap_err(), "ineligible");
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(std::fs::read(path).unwrap(), b"original");
     }
 }

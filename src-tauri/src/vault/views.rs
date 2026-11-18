@@ -193,6 +193,10 @@ fn is_view_definition_file(path: &Path) -> bool {
     path.extension().and_then(|ext| ext.to_str()) == Some("yml")
 }
 
+pub(crate) fn is_saved_view_path(root: &Path, path: &Path) -> bool {
+    is_view_definition_file(path) && path.parent() == Some(root.join("views").as_path())
+}
+
 pub fn scan_views(vault_path: &Path) -> Vec<ViewFile> {
     let views_dir = vault_path.join("views");
     if !views_dir.is_dir() {

@@ -1,3 +1,4 @@
+import { isTauri } from "../mock-tauri";
 import { useCallback } from "react";
 import type { VaultOption } from "../components/status-bar/types";
 import type { VaultEntry } from "../types";
@@ -75,7 +76,7 @@ function usePersistResolvedEntry(
 			resolved: ResolvedEntry,
 			options?: PersistResolvedOptions,
 		): Promise<void> => {
-			if (options?.openTab !== false)
+			if (options?.openTab !== false && !isTauri())
 				openTabWithContent(resolved.entry, resolved.content);
 			addEntryWithMock(resolved.entry, resolved.content, addEntry);
 			try {
@@ -91,6 +92,7 @@ function usePersistResolvedEntry(
 						onPersisted: onNewNotePersisted,
 					},
 				);
+				if (options?.openTab !== false && isTauri()) openTabWithContent(resolved.entry, resolved.content);
 				if (resolved.entry.isA === "Type") await onTypeStateChanged?.();
 			} catch (error) {
 				removeEntry(resolved.entry.path);

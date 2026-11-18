@@ -9,10 +9,14 @@ pub fn rename_attachment(
     requested_name: String,
 ) -> Result<AttachmentRenameResult, String> {
     let boundary = VaultBoundary::from_request(Some(&vault_path))?;
-    let validated = boundary.validate_existing_paths(&[source_path])?;
-    vault::rename_attachment(AttachmentRenameRequest {
-        requested_name: &requested_name,
-        source_path: &validated[0],
-        vault_path: boundary.requested_root().to_string_lossy().as_ref(),
+    crate::vault::guarded_write::with_worktree_mutation(&[boundary.requested_root()], || {
+        let validated = boundary.validate_existing_paths(&[source_path])?;
+        crate::vault::write_scope::WriteScope::new(boundary.requested_root())?
+            .validate(std::path::Path::new(&validated[0]))?;
+        vault::rename_attachment(AttachmentRenameRequest {
+            requested_name: &requested_name,
+            source_path: &validated[0],
+            vault_path: boundary.requested_root().to_string_lossy().as_ref(),
+        })
     })
 }

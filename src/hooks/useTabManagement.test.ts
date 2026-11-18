@@ -1236,3 +1236,18 @@ it('keeps the loaded tab when an editor draft arrives during a watcher reload', 
   await act(async () => { finish('newer on disk'); await refresh })
   expect(result.current.tabs[0].content).toBe('original')
 })
+it('keeps the loaded tab when an editor draft arrives during a failed watcher reload', async () => {
+  const entry = makeEntry()
+  let pending = false
+  const { result } = renderHook(() => useTabManagement({ hasUnsavedChanges: () => pending }))
+  act(() => result.current.openTabWithContent(entry, 'original'))
+  let finish!: (error: Error) => void
+  const read = new Promise<string>((_resolve, reject) => { finish = reject })
+  vi.mocked(isTauri).mockReturnValue(false)
+  vi.mocked(mockInvoke).mockReturnValueOnce(read)
+  let refresh!: Promise<void>
+  act(() => { refresh = result.current.handleReplaceActiveTab(entry) })
+  pending = true
+  await act(async () => { finish(new Error('File does not exist')); await refresh })
+  expect(result.current.tabs[0].content).toBe('original')
+})

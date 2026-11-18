@@ -33,7 +33,7 @@ vi.mock('../mock-tauri', () => ({
 const loadedBases = new WeakMap<VaultEntry, { content: string }>()
 function useLoadedAppSave(options: Parameters<typeof useAppSave>[0]) {
   const tabs = options.tabs.map(tab => {
-    let base = loadedBases.get(tab.entry)
+    let base = tab.base ?? loadedBases.get(tab.entry)
     if (!base) {
       base = { content: tab.content }
       loadedBases.set(tab.entry, base)
@@ -905,7 +905,7 @@ describe('useAppSave', () => {
     }
 
     const { result } = renderSave({
-      tabs: [{ entry: viewEntry, content: viewContent }],
+      tabs: [{ entry: viewEntry, content: viewContent, base: { content: viewContent, vaultPath: '/vault' } }],
       activeTabPath: viewPath,
       unsavedPaths: new Set([viewPath]),
     })
@@ -917,6 +917,7 @@ describe('useAppSave', () => {
     expect(vi.mocked(invoke)).toHaveBeenCalledWith('save_note_content', {
       expectedRevision: expect.stringMatching(/^[0-9a-f]{64}$/),
       path: viewPath,
+      vaultPath: '/vault',
       content: viewContent,
     })
     expect(deps.handleRenameNote).not.toHaveBeenCalled()

@@ -46,8 +46,8 @@ describe('useSaveNote', () => {
     vi.mocked(isTauri).mockReturnValue(true)
     const path = '/vault/views/personal.yml'
     let disk = 'name: Personal'
-    const first = { content: disk }
-    const detached = { content: disk }
+    const first = { content: disk, vaultPath: '/vault' }
+    const detached = { content: disk, vaultPath: '/vault' }
     const acknowledged = vi.fn()
     vi.mocked(invoke).mockImplementation(async (_cmd, payload) => {
       const { expectedRevision, content } = payload as { expectedRevision: string; content: string }

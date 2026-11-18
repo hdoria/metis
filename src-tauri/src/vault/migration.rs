@@ -1,6 +1,6 @@
+use super::write_scope::WriteScope;
 use std::fs;
 use std::path::Path;
-use walkdir::WalkDir;
 
 const LEGACY_IS_A_PREFIXES: [&str; 4] = ["is_a:", "\"Is A\":", "'Is A':", "Is A:"];
 
@@ -96,11 +96,8 @@ pub fn migrate_is_a_to_type(vault_path: &str) -> Result<usize, String> {
     }
 
     let mut migrated = 0;
-    for entry in WalkDir::new(vault)
-        .follow_links(true)
-        .into_iter()
-        .filter_map(|e| e.ok())
-    {
+    let scope = WriteScope::new(vault)?;
+    for entry in scope.files(vault) {
         let path = entry.path();
         if !path.is_file() || path.extension().map(|ext| ext != "md").unwrap_or(true) {
             continue;

@@ -1,3 +1,4 @@
+import { normalizeNotePathForIdentity } from '../../utils/notePathIdentity'
 import type { VaultRevision } from './types'
 
 // Client-side revision for stores that keep no version of their own (local
@@ -31,16 +32,47 @@ export function contentRevision(content: string): VaultRevision {
 // Each editor load owns a distinct base. Only its acknowledged saves can
 // advance this object; a watcher reload supplies a different instance.
 export interface DocumentBase {
+  rejected?: boolean
   vaultPath?: string
   content: string
 }
 
-export function isGuardedDocument(path: string): boolean {
-  return /\.(md|markdown)$/iu.test(path) || /(?:^|[/\\])views[/\\][^/\\]+\.ya?ml$/iu.test(path)
+const editGenerations = new WeakMap<DocumentBase, number>()
+
+export function documentGeneration(base?: DocumentBase) {
+  return base ? editGenerations.get(base) ?? 0 : 0
+}
+
+export function recordDocumentEdit(base?: DocumentBase) {
+  if (base) editGenerations.set(base, documentGeneration(base) + 1)
+}
+
+// An unbound absolute YAML path needs the registered native owner to classify it.
+export function isGuardedDocument(path: string, vaultPath?: string): boolean | undefined {
+  if (/\.(md|markdown)$/iu.test(path)) return true
+  if (!vaultPath && path.endsWith('.yml')) return undefined
+  const normalized = normalizeNotePathForIdentity(path)
+  const root = vaultPath && normalizeNotePathForIdentity(vaultPath)
+  const relative = root && normalized.startsWith(root + '/') ? normalized.slice(root.length + 1) : normalized
+  return /^views\/[^/]+\.yml$/u.test(relative)
+}
+
+export function nativeDocumentRequiresRevision(
+  path: string,
+  vaultPath: string | undefined,
+  classifyView: (path: string) => Promise<boolean>,
+): boolean | Promise<boolean> {
+  return isGuardedDocument(path, vaultPath) ?? classifyView(path)
 }
 
 export async function nativeFileRevision(content: string): Promise<string> {
   const bytes = new TextEncoder().encode(content)
   const digest = await crypto.subtle.digest('SHA-256', bytes)
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+export function recordRejectedBase(base: DocumentBase | undefined, error: unknown) {
+  if (!base) return
+  const code = error instanceof Error ? error.message : String(error)
+  if (code === 'stale' || code === 'missing') base.rejected = true
 }

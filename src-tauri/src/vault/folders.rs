@@ -74,6 +74,9 @@ pub fn rename_folder(
         ));
     }
 
+    let scope = super::write_scope::WriteScope::new(vault_path)?;
+    scope.validate_tree(&source_path)?;
+    scope.validate(&destination_path)?;
     fs::rename(&source_path, &destination_path)
         .map_err(|error| format!("Failed to rename folder: {}", error))?;
 
@@ -107,6 +110,7 @@ pub fn delete_folder(vault_path: &Path, folder_path: &str) -> Result<String, Str
         return Err(format!("Not a folder: {}", folder_path));
     }
 
+    super::write_scope::WriteScope::new(vault_path)?.validate_tree(&target_path)?;
     fs::remove_dir_all(&target_path)
         .map_err(|error| format!("Failed to delete folder: {}", error))?;
     Ok(display_relative_path(&relative_path))

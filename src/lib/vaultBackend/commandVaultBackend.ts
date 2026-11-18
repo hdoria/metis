@@ -1,5 +1,5 @@
 import type { FolderNode, SearchResult, VaultEntry, ViewFile } from '../../types'
-import { contentRevision, isGuardedDocument, nativeFileRevision } from './contentRevision'
+import { contentRevision, nativeDocumentRequiresRevision, nativeFileRevision } from './contentRevision'
 import {
   VAULT_BACKEND_INTERFACE_VERSION,
   type VaultAttachment,
@@ -140,8 +140,10 @@ function createFileOps(options: CommandVaultBackendOptions): VaultFileOps {
   const { dialect, invoke, vaultPath } = options
   const isTauri = dialect === 'tauri'
 
-  const revision = ({ path, content }: NoteDraft) =>
-    isTauri && isGuardedDocument(path) ? nativeFileRevision(content) : contentRevision(content)
+  const guarded = (path: string) => isTauri && nativeDocumentRequiresRevision(path, vaultPath,
+    candidate => invoke<boolean>('is_saved_view_file', { path: candidate }))
+  const revision = async ({ path, content }: NoteDraft) =>
+    await guarded(path) ? nativeFileRevision(content) : contentRevision(content)
 
   const read = async (path: string): Promise<VaultFile> => {
     const content = await invoke<string>('get_note_content', { path, vaultPath })
@@ -172,7 +174,7 @@ function createFileOps(options: CommandVaultBackendOptions): VaultFileOps {
   }
 
   const saveIfUnchanged = async (draft: NoteDraft, baseRevision: VaultRevision): Promise<VaultWriteResult> => {
-    if (isTauri && isGuardedDocument(draft.path)) {
+    if (await guarded(draft.path)) {
       try {
         return await save(draft, baseRevision)
       } catch (error) {
@@ -188,7 +190,7 @@ function createFileOps(options: CommandVaultBackendOptions): VaultFileOps {
   const write: VaultFileOps['write'] = async (path, content, { baseRevision } = {}) => {
     const draft = { path, content }
     if (baseRevision === undefined) {
-      if (isTauri && isGuardedDocument(path)) throw new Error('stale')
+      if (await guarded(path)) throw new Error('stale')
       return save(draft)
     }
     if (baseRevision === null) return create(draft)

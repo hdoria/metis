@@ -60,6 +60,17 @@ describe('useNoteCreation hook', () => {
     expect(openTabWithContent.mock.calls[0][1]).toBe('---\ntitle: Test Note\ntype: Note\n---\n')
   })
 
+  it('opens a named native note only after exclusive creation succeeds', async () => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    let reject!: (error: Error) => void
+    vi.mocked(invoke).mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail }))
+    const { result } = renderHook(() => useNoteCreation(makeConfig(), tabDeps))
+    const creation = result.current.handleCreateNote('Existing', 'Note')
+    expect(openTabWithContent).not.toHaveBeenCalled()
+    await act(async () => { reject(new Error('already exists')); await creation })
+    expect(openTabWithContent).not.toHaveBeenCalled()
+  })
+
   it('handleCreateNoteImmediate generates timestamp-based title', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(1700000000000)
     const { result } = renderHook(() => useNoteCreation(makeConfig(), tabDeps))

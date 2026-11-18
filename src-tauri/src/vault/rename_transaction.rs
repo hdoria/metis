@@ -19,6 +19,7 @@ pub(super) struct RenameWorkspace {
 impl RenameWorkspace {
     pub(super) fn new(vault: &Path) -> Result<Self, String> {
         let dir = vault.join(".metis-rename-txn");
+        super::write_scope::WriteScope::new(vault)?.validate(&dir)?;
         fs::create_dir_all(&dir).map_err(|e| {
             format!(
                 "Failed to create rename transaction dir {}: {}",
@@ -238,6 +239,8 @@ pub(super) fn recover_pending_rename_transactions(vault: &Path) -> Result<(), St
         return Ok(());
     }
 
+    let scope = super::write_scope::WriteScope::new(vault)?;
+    scope.validate(&txn_dir)?;
     let entries = fs::read_dir(&txn_dir).map_err(|e| {
         format!(
             "Failed to read rename transaction dir {}: {}",
@@ -254,6 +257,7 @@ pub(super) fn recover_pending_rename_transactions(vault: &Path) -> Result<(), St
             continue;
         }
 
+        scope.validate(&path)?;
         let Ok(data) = fs::read_to_string(&path) else {
             let _ = fs::remove_file(&path);
             continue;
@@ -262,6 +266,10 @@ pub(super) fn recover_pending_rename_transactions(vault: &Path) -> Result<(), St
             let _ = fs::remove_file(&path);
             continue;
         };
+        scope.validate(Path::new(&transaction.old_path))?;
+        scope.validate(Path::new(&transaction.backup_path))?;
+        // A workspace move can legitimately record a destination in a different
+        // vault. Recovery only inspects that destination; all writes stay local.
         recover_rename_transaction(&path, transaction)?;
     }
 

@@ -1,3 +1,6 @@
+import { invoke } from '@tauri-apps/api/core'
+import { createHash } from 'node:crypto'
+import { persistContent } from './useSaveNote'
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { isTauri, mockInvoke } from '../mock-tauri'
@@ -64,6 +67,21 @@ function makeConfig(
   }
 }
 
+function expectOldDraftToConflict(args: unknown) {
+  const { expectedRevision } = args as { expectedRevision: string }
+  if (expectedRevision !== createHash('sha256').update('different disk content').digest('hex')) throw new Error('stale')
+}
+
+function mockNativeCompletion(kind: string, renamed: string, diskRead: Promise<string>, start: () => void) {
+    vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+      if (cmd.startsWith('rename_note')) return { new_path: renamed, updated_files: 0 }
+      if (cmd === 'update_frontmatter' && kind === 'title') return 'title acknowledged'
+      if (cmd === 'get_note_content' || cmd === 'update_frontmatter') { start(); return diskRead }
+      if (cmd === 'save_note_content') expectOldDraftToConflict(args)
+
+    })
+}
+
 describe('useNoteActions title rename guard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -118,4 +136,38 @@ describe('useNoteActions title rename guard', () => {
     expect(mockInvoke).not.toHaveBeenCalledWith('rename_note', expect.anything())
     expect(updateEntry).not.toHaveBeenCalledWith(entry.path, expect.objectContaining({ title: 'New Name' }))
   })
+  it.each(['filename', 'title', 'property', 'missing property'])('preserves an edit during %s completion and its acknowledged baseline', async kind => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const entry = makeEntry()
+    const renamed = '/vault/new-name.md'
+    let release!: (content: string) => void
+    let reject!: (reason: Error) => void
+    let start!: () => void
+    let dirty = false
+    const started = new Promise<void>(resolve => { start = resolve })
+    const diskRead = new Promise<string>((resolve, fail) => { release = resolve; reject = fail })
+    mockNativeCompletion(kind, renamed, diskRead, start)
+    const { result } = renderHook(() => useNoteActions(makeConfig(entry, { hasEditorDraft: () => dirty })))
+    act(() => result.current.openTabWithContent(entry, 'original'))
+    let operation!: Promise<unknown>
+    await act(async () => {
+      operation = kind === 'filename' ? result.current.handleRenameFilename(entry.path, 'new-name', '/vault', vi.fn())
+        : result.current.handleUpdateFrontmatter(entry.path, kind === 'title' ? 'title' : 'status', 'New Name')
+      await started
+    })
+    const base = result.current.tabs[0].base!
+    dirty = true
+    act(() => result.current.setTabs(tabs => tabs.map(tab => ({ ...tab, content: 'my later draft' }))))
+    await act(async () => {
+      if (kind === 'missing property') reject(new Error('File does not exist'))
+      else release('different disk content')
+      await operation
+    })
+    const tab = result.current.tabs[0]
+    expect(tab.content).toBe('my later draft')
+    expect(tab.base).toBe(base)
+    expect(tab.entry.path).toBe(kind === 'filename' || kind === 'title' ? renamed : entry.path)
+    await expect(persistContent(tab.entry.path, tab.content, tab.base)).rejects.toThrow('stale')
+  })
+
 })

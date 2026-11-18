@@ -1,3 +1,4 @@
+use super::write_scope::WriteScope;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -5,7 +6,6 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 use tempfile::NamedTempFile;
-use walkdir::WalkDir;
 
 use super::filename_rules::validate_filename_stem;
 use super::path_identity::vault_relative_markdown_stem;
@@ -121,10 +121,11 @@ fn replace_wikilinks_in_content(content: &str, re: &Regex, new_target: &str) -> 
 
 /// Collect all .md file paths in vault eligible for wikilink replacement.
 fn collect_md_files(vault_path: &Path, exclude: &Path) -> Vec<std::path::PathBuf> {
-    WalkDir::new(vault_path)
-        .follow_links(true)
-        .into_iter()
-        .filter_map(|e| e.ok())
+    let Ok(scope) = WriteScope::new(vault_path) else {
+        return Vec::new();
+    };
+    scope
+        .files(vault_path)
         .map(|e| e.into_path())
         .filter(|p| is_replaceable_md_file(p, exclude))
         .collect()
@@ -1538,5 +1539,21 @@ mod tests {
         assert!(!new_path.exists());
         assert!(!backup_path.exists());
         assert!(!manifest_path.exists());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn traversal_visits_owned_notes_once_without_following_aliases() {
+        let root = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let notes = root.path().join("notes");
+        fs::create_dir(&notes).unwrap();
+        fs::write(notes.join("local.md"), "").unwrap();
+        fs::write(other.path().join("other.md"), "").unwrap();
+        std::os::unix::fs::symlink(other.path(), root.path().join("external")).unwrap();
+        std::os::unix::fs::symlink(&notes, root.path().join("alias")).unwrap();
+        assert_eq!(
+            collect_md_files(root.path(), Path::new("")),
+            vec![notes.join("local.md")]
+        );
     }
 }

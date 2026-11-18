@@ -252,17 +252,17 @@ fn decode_note_bytes_request(
 
     let encoded_path = headers
         .get("x-metis-note-path")
-        .ok_or("Missing note path")?
+        .ok_or("ineligible")?
         .to_str()
-        .map_err(|e| e.to_string())?;
+        .map_err(|_| "ineligible")?;
     let path_bytes = base64::engine::general_purpose::STANDARD
         .decode(encoded_path)
-        .map_err(|e| e.to_string())?;
-    let path = String::from_utf8(path_bytes).map_err(|e| e.to_string())?;
+        .map_err(|_| "ineligible")?;
+    let path = String::from_utf8(path_bytes).map_err(|_| "ineligible")?;
     let tauri::ipc::InvokeBody::Raw(bytes) = body else {
-        return Err("Note content must be UTF-8 bytes".to_string());
+        return Err("ineligible".to_string());
     };
-    let content = String::from_utf8(bytes.clone()).map_err(|e| e.to_string())?;
+    let content = String::from_utf8(bytes.clone()).map_err(|_| "ineligible")?;
     Ok((PathBuf::from(path), content))
 }
 
@@ -304,16 +304,21 @@ fn byte_revision(headers: &tauri::http::HeaderMap) -> Result<Option<String>, Str
         .transpose()
 }
 
-fn guarded_document(path: &Path) -> bool {
-    let extension = path.extension().and_then(|v| v.to_str()).unwrap_or("");
-    let extension = extension.to_ascii_lowercase();
-    matches!(extension.as_str(), "md" | "markdown")
-        || (matches!(extension.as_str(), "yml" | "yaml")
-            && path
-                .parent()
-                .and_then(Path::file_name)
-                .and_then(|s| s.to_str())
-                .is_some_and(|s| s.eq_ignore_ascii_case("views")))
+fn guarded_document(root: &Path, path: &Path) -> bool {
+    let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
+    ext.eq_ignore_ascii_case("md")
+        || ext.eq_ignore_ascii_case("markdown")
+        || vault::is_saved_view_path(root, path)
+}
+
+/// An unbound backend has only an absolute path. Use the registered owning
+/// root to distinguish saved Views from ordinary YAML in nested folders.
+#[tauri::command]
+pub async fn is_saved_view_file(path: String) -> Result<bool, String> {
+    super::off_main_thread(move || {
+        super::boundary::boundary_for_path(&path, None)?.saved_view_path(&path)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -325,26 +330,27 @@ pub async fn save_note_content(
 ) -> Result<(), String> {
     super::off_main_thread(move || {
         let vault = vault_path.as_deref().map(Path::to_string_lossy);
-        if guarded_document(&path) || expected_revision.is_some() {
-            return with_document_target(
-                &path.to_string_lossy(),
-                vault.as_deref(),
-                |root, target| {
-                    let expected = expected_revision.as_deref().ok_or("stale")?;
-                    vault::guarded_write::replace_existing_checked(root, target, expected, |_| {
-                        Ok(content.into_bytes())
-                    })
-                },
-            );
-        }
-        with_writable_note_path(path, vault_path, |validated| {
-            if Path::new(validated)
-                .canonicalize()
-                .is_ok_and(|resolved| guarded_document(&resolved))
+        with_document_target(&path.to_string_lossy(), vault.as_deref(), |root, target| {
+            let canonical = crate::vault::write_scope::canonical_candidate(target)?;
+            if guarded_document(root, &canonical) {
+                let expected = expected_revision.as_deref().ok_or("stale")?;
+                return vault::guarded_write::replace_existing_checked(
+                    root,
+                    target,
+                    expected,
+                    |_| Ok(content.into_bytes()),
+                );
+            }
+            if expected_revision.is_some() {
+                return Err("ineligible".into());
+            }
+            if target
+                .symlink_metadata()
+                .is_ok_and(|metadata| metadata.file_type().is_symlink())
             {
                 return Err("ineligible".into());
             }
-            vault::save_note_content(validated, &content)
+            vault::save_note_content(&canonical.to_string_lossy(), &content)
         })
     })
     .await
@@ -577,12 +583,24 @@ mod byte_save_tests {
     #[test]
     fn malformed_byte_requests_fail_without_writing() {
         let body = InvokeBody::Raw(vec![255]);
-        assert!(decode_note_bytes_request(&body, &path_headers("/vault/note.md")).is_err());
-        assert!(decode_note_bytes_request(&body, &HeaderMap::new()).is_err());
+        assert_eq!(
+            decode_note_bytes_request(&body, &path_headers("/vault/note.md")).unwrap_err(),
+            "ineligible"
+        );
+        assert_eq!(
+            decode_note_bytes_request(&body, &HeaderMap::new()).unwrap_err(),
+            "ineligible"
+        );
         let json = InvokeBody::Json(serde_json::json!({"content": "draft"}));
-        assert!(decode_note_bytes_request(&json, &path_headers("/vault/note.md")).is_err());
+        assert_eq!(
+            decode_note_bytes_request(&json, &path_headers("/vault/note.md")).unwrap_err(),
+            "ineligible"
+        );
         let mut invalid_headers = HeaderMap::new();
         invalid_headers.insert("x-metis-note-path", "%%%".parse().unwrap());
-        assert!(decode_note_bytes_request(&body, &invalid_headers).is_err());
+        assert_eq!(
+            decode_note_bytes_request(&body, &invalid_headers).unwrap_err(),
+            "ineligible"
+        );
     }
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { VaultEntry } from '../types'
 import {
   beginNoteOpenTrace,
@@ -23,7 +23,7 @@ import {
 } from './noteContentCache'
 import { clearParsedNoteBlockCache } from './editorParsedBlockCache'
 import { isTauri } from '../mock-tauri'
-import { isGuardedDocument } from '../lib/vaultBackend/contentRevision'
+import { documentGeneration, isGuardedDocument } from '../lib/vaultBackend/contentRevision'
 import { getNoteWindowParams, isNoteWindow } from '../utils/windowMode'
 import { workspacePathForEntry } from '../utils/workspaces'
 import type { DocumentBase } from '../lib/vaultBackend/contentRevision'
@@ -37,12 +37,33 @@ interface Tab {
 }
 
 export function loadedTabContent(path: string, content: string, vaultPath?: string): Pick<Tab, 'content' | 'base'> {
-  if (!isTauri() || !isGuardedDocument(path)) return { content }
+  if (!isTauri()) return { content }
+  if (isGuardedDocument(path, vaultPath) === false) return { content }
   return { content, base: { content, vaultPath } }
 }
 
-function loadedTab(entry: VaultEntry, content: string): Tab {
-  const vaultPath = workspacePathForEntry(entry) ?? (isNoteWindow() ? getNoteWindowParams()?.vaultPath : undefined)
+function unchangedDocument(initial: Tab, latest: Tab | undefined, generation?: number) {
+  return latest?.base === initial.base && latest?.content === initial.content && documentGeneration(latest?.base) === generation
+}
+
+export function captureTabRead(tabsRef: { current: Tab[] }, path: string, hasDraft?: (path: string) => boolean) {
+  const find = () => tabsRef.current.find(tab => notePathsMatch(tab.entry.path, path))
+  const initial = find()
+  if (!initial) return () => !find()
+  if (hasDraft?.(path)) return () => false
+  const generation = documentGeneration(initial.base)
+  return () => !hasDraft?.(path) && unchangedDocument(initial, find(), generation)
+}
+
+export function retargetTab(tab: Tab, entry: VaultEntry, persisted?: string, fallbackVault?: string): Tab {
+  const owner = entry.workspace?.path ?? tab.base?.vaultPath ?? fallbackVault
+  if (persisted !== undefined) return { entry, ...loadedTabContent(entry.path, persisted, owner) }
+  if (tab.base) tab.base.vaultPath = owner
+  return { ...tab, entry }
+}
+
+function loadedTab(entry: VaultEntry, content: string, defaultRoot?: string): Tab {
+  const vaultPath = workspacePathForEntry(entry) ?? (isNoteWindow() ? getNoteWindowParams()?.vaultPath : defaultRoot)
   return { entry, ...loadedTabContent(entry.path, content, vaultPath) }
 }
 
@@ -75,6 +96,7 @@ export function clearPrefetchCache(): void {
 export type { Tab }
 
 interface TabManagementOptions {
+  vaultPath?: string
   beforeNavigate?: (fromPath: string, toPath: string) => Promise<void>
   hasUnsavedChanges?: (path: string) => boolean
   onMissingActiveVault?: (entry: VaultEntry, error: unknown) => void | Promise<void>
@@ -83,6 +105,7 @@ interface TabManagementOptions {
 }
 
 interface NavigateToEntryOptions {
+  vaultPath?: string
   entry: VaultEntry
   sourceEntry?: VaultEntry
   forceReload?: boolean
@@ -411,6 +434,19 @@ function reopenAlreadyViewingEntry({
   return true
 }
 
+function guardVisibleDocument(options: NavigateToEntryOptions) {
+  const { tabsRef, activeTabPathRef, setActiveTabPath, navSeqRef, hasUnsavedChanges } = options
+  const visiblePath = tabsRef.current[0]?.entry.path ?? options.entry.path
+  const unchanged = captureTabRead(tabsRef, visiblePath, hasUnsavedChanges)
+  return (seq: number) => {
+    if (navSeqRef.current !== seq) return false
+    if (unchanged()) return true
+    const visible = tabsRef.current[0]
+    if (visible) syncActiveTabPath(activeTabPathRef, setActiveTabPath, visible.entry.path)
+    return false
+  }
+}
+
 async function loadTextEntry(options: Required<Pick<NavigateToEntryOptions, 'forceReload'>> & NavigateToEntryOptions) {
   const {
     entry,
@@ -426,6 +462,7 @@ async function loadTextEntry(options: Required<Pick<NavigateToEntryOptions, 'for
     onUnreadableNoteContent,
   } = options
 
+  const canApply = guardVisibleDocument(options)
   const { seq, cachedEntry } = startEntryNavigation({
     entry,
     navSeqRef,
@@ -436,12 +473,13 @@ async function loadTextEntry(options: Required<Pick<NavigateToEntryOptions, 'for
   try {
     markNoteOpenTrace(entry.path, 'contentLoadStart')
     const content = await loadContentForOpen({
+      vaultPath: options.vaultPath,
       entry,
       forceReload,
       cachedEntry,
     })
     markNoteOpenTrace(entry.path, 'contentLoadEnd')
-    if (tabsRef.current.some(tab => notePathsMatch(tab.entry.path, entry.path)) && options.hasUnsavedChanges?.(entry.path)) return
+    if (!canApply(seq)) return
     if (!shouldApplyLoadedEntry({
       seq,
       navSeqRef,
@@ -451,8 +489,9 @@ async function loadTextEntry(options: Required<Pick<NavigateToEntryOptions, 'for
       tabsRef,
       path: entry.path,
     })) return
-    setSingleTab(tabsRef, setTabs, loadedTab(entry, content))
+    setSingleTab(tabsRef, setTabs, loadedTab(entry, content, options.vaultPath))
   } catch (err) {
+    if (!canApply(seq)) return
     handleEntryLoadFailure({
       entry,
       callbackEntry: callbackEntryForLoadFailure(entry, sourceEntry),
@@ -498,6 +537,11 @@ export function useTabManagement(options: TabManagementOptions = {}) {
   const beforeNavigateSeqRef = useRef(0)
   const { beforeNavigate, hasUnsavedChanges, onMissingActiveVault, onMissingNotePath, onUnreadableNoteContent } = options
 
+  const navigation = useMemo(() => ({
+    navSeqRef, tabsRef, activeTabPathRef, setTabs, setActiveTabPath, hasUnsavedChanges,
+    onMissingActiveVault, onMissingNotePath, onUnreadableNoteContent, vaultPath: options.vaultPath,
+  }), [hasUnsavedChanges, onMissingActiveVault, onMissingNotePath, onUnreadableNoteContent, options.vaultPath])
+
   const executeNavigationWithBoundary = useCallback(async (
     targetPath: string,
     navigate: () => void | Promise<void>,
@@ -533,20 +577,12 @@ export function useTabManagement(options: TabManagementOptions = {}) {
     const navigated = await executeNavigationWithBoundary(openEntry.path, () => navigateToEntry({
       entry: openEntry,
       sourceEntry: entry,
-      navSeqRef,
-      tabsRef,
-      activeTabPathRef,
-      setTabs,
-      setActiveTabPath,
-      hasUnsavedChanges,
-      onMissingActiveVault,
-      onMissingNotePath,
-      onUnreadableNoteContent,
+      ...navigation,
     }))
     if (!navigated) {
       resetRequestedPathIfStillPending(requestedActiveTabPathRef, activeTabPathRef, openEntry.path)
     }
-  }, [executeNavigationWithBoundary, hasUnsavedChanges, onMissingActiveVault, onMissingNotePath, onUnreadableNoteContent])
+  }, [executeNavigationWithBoundary, hasUnsavedChanges, navigation])
 
   const handleSwitchTab = useCallback((path: string) => {
     requestedActiveTabPathRef.current = path
@@ -560,12 +596,12 @@ export function useTabManagement(options: TabManagementOptions = {}) {
     requestedActiveTabPathRef.current = openEntry.path
     void executeNavigationWithBoundary(openEntry.path, () => {
       cacheNoteContent(openEntry.path, content, openEntry)
-      setSingleTab(tabsRef, setTabs, loadedTab(openEntry, content))
+      setSingleTab(tabsRef, setTabs, loadedTab(openEntry, content, options.vaultPath))
       syncActiveTabPath(activeTabPathRef, setActiveTabPath, openEntry.path)
     }).then((navigated) => {
       if (!navigated) resetRequestedPathIfStillPending(requestedActiveTabPathRef, activeTabPathRef, openEntry.path)
     })
-  }, [executeNavigationWithBoundary])
+  }, [executeNavigationWithBoundary, options.vaultPath])
 
   const handleReplaceActiveTab = useCallback(async (entry: VaultEntry) => {
     const openEntry = normalizeOpenEntry(entry)
@@ -579,20 +615,14 @@ export function useTabManagement(options: TabManagementOptions = {}) {
       entry: openEntry,
       sourceEntry: entry,
       forceReload: !replacingDifferentEntry,
-      navSeqRef,
-      tabsRef,
-      activeTabPathRef,
-      setTabs,
-      setActiveTabPath,
-      hasUnsavedChanges,
-      onMissingActiveVault,
-      onMissingNotePath,
-      onUnreadableNoteContent,
+      ...navigation,
     }))
     if (!navigated) {
       resetRequestedPathIfStillPending(requestedActiveTabPathRef, activeTabPathRef, openEntry.path)
     }
-  }, [executeNavigationWithBoundary, hasUnsavedChanges, onMissingActiveVault, onMissingNotePath, onUnreadableNoteContent])
+  }, [executeNavigationWithBoundary, navigation])
+
+  const captureRead = useCallback((path: string) => captureTabRead(tabsRef, path, hasUnsavedChanges), [hasUnsavedChanges])
 
   const closeAllTabs = useCallback(() => {
     navSeqRef.current += 1
@@ -605,6 +635,7 @@ export function useTabManagement(options: TabManagementOptions = {}) {
 
   return {
     tabs,
+    captureRead,
     setTabs,
     activeTabPath,
     activeTabPathRef,

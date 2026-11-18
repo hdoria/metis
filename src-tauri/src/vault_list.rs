@@ -357,3 +357,44 @@ mod tests {
         assert!(loaded.hidden_defaults.is_empty());
     }
 }
+
+fn push_unique_vault_root_path(paths: &mut Vec<String>, path: String) {
+    if path.trim().is_empty() || paths.iter().any(|existing| existing == &path) {
+        return;
+    }
+    paths.push(path);
+}
+
+#[cfg(all(debug_assertions, not(test)))]
+fn local_dev_demo_vault_path() -> Option<String> {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    manifest_dir
+        .parent()
+        .map(|root| root.join("demo-vault-v2").to_string_lossy().into_owned())
+}
+
+#[cfg(not(all(debug_assertions, not(test))))]
+fn local_dev_demo_vault_path() -> Option<String> {
+    None
+}
+
+pub(crate) fn configured_vault_root_paths(list: &VaultList) -> Vec<String> {
+    let mut paths = Vec::new();
+    for entry in &list.vaults {
+        push_unique_vault_root_path(&mut paths, entry.path.clone());
+    }
+    if let Some(active_vault) = &list.active_vault {
+        push_unique_vault_root_path(&mut paths, active_vault.clone());
+    }
+    for hidden_default in &list.hidden_defaults {
+        push_unique_vault_root_path(&mut paths, hidden_default.clone());
+    }
+    #[cfg(not(test))]
+    if let Ok(default_path) = crate::vault::default_vault_path() {
+        push_unique_vault_root_path(&mut paths, default_path.to_string_lossy().into_owned());
+    }
+    if let Some(dev_demo_path) = local_dev_demo_vault_path() {
+        push_unique_vault_root_path(&mut paths, dev_demo_path);
+    }
+    paths
+}

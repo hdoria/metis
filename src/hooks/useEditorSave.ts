@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import type { SetStateAction } from 'react'
-import type { DocumentBase } from '../lib/vaultBackend/contentRevision'
+import { createVaultBackend } from '../lib/vaultBackend'
+import { isTauri } from '../mock-tauri'
+import { documentGeneration, isGuardedDocument, recordDocumentEdit, type DocumentBase } from '../lib/vaultBackend/contentRevision'
+import { cacheNoteContent } from './noteContentCache'
+import { notePathsMatch } from '../utils/notePathIdentity'
 import { useSaveNote } from './useSaveNote'
 import { createTranslator, type AppLocale } from '../lib/i18n'
 import { canWritePathToVault } from '../utils/vaultPathContainment'
@@ -588,6 +592,7 @@ function useContentChangeCommand(options: {
     if (!canWritePathToVault(currentPath, persistenceScopeRef.current ?? '')) return
     const previous = pendingContentRef.current
     const base = previous && matchesPendingPath(previous, currentPath, resolvePath) ? previous.base : getDocumentBase?.(currentPath)
+    recordDocumentEdit(base)
     pendingContentRef.current = { path: currentPath, content, base }
     applyTabContent(setTabs, currentPath, content)
     cancelAutoSave()
@@ -669,6 +674,46 @@ function useEditorSaveCommands(options: EditorSaveCommandsParams) {
   return { handleSave, handleContentChange, savePendingForPath, savePending }
 }
 
+export interface RecoveryTarget {
+  path: string
+  vaultPath?: string
+  isActive: () => boolean
+  flushBuffers: () => void
+}
+
+function useDraftRecovery(
+  options: EditorSaveConfig,
+  pendingRef: MutableRefObject<PendingContent | null>,
+  timerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>,
+) {
+  return useCallback((target: RecoveryTarget) => {
+    const { path, vaultPath, flushBuffers, isActive } = target
+    if (!isTauri() || !isGuardedDocument(path, vaultPath)) return null
+    flushBuffers()
+    const pending = pendingRef.current
+    const base = options.getDocumentBase?.(path)
+    if (!base?.rejected && (base || !matchesPendingPath(pending, path, options.resolvePath))) return null
+    const generation = documentGeneration(base)
+    const current = () => isActive() && pendingRef.current === pending
+      && options.getDocumentBase?.(path) === base && documentGeneration(base) === generation
+    return async () => {
+      flushBuffers()
+      if (!current()) return false
+      const owner = base?.vaultPath ?? vaultPath
+      const { content } = await createVaultBackend(owner).files.read(path)
+      flushBuffers()
+      if (!current()) return false
+      if (timerRef.current) clearTimeout(timerRef.current)
+      timerRef.current = null
+      pendingRef.current = null
+      options.setTabs(tabs => tabs.map(tab => notePathsMatch(tab.entry.path, path)
+        ? { ...tab, content, base: { content, vaultPath: owner } } : tab))
+      cacheNoteContent(path, content)
+      return true
+    }
+  }, [options, pendingRef, timerRef])
+}
+
 export function useEditorSave(options: EditorSaveConfig) {
   const { updateVaultContent, setTabs, setToastMessage, onAfterSave = noop, onBeforePersist, onNotePersisted, resolvePath, resolvePathBeforeSave, canPersist = true, persistenceScope, disabledSaveMessage, locale = 'en' } = options
   const pendingContentRef = useRef<PendingContent | null>(null)
@@ -713,5 +758,6 @@ export function useEditorSave(options: EditorSaveConfig) {
   })
   const hasPendingForPath = useCallback((path: string) =>
     matchesPendingPath(pendingContentRef.current, path, resolvePath), [resolvePath])
-  return { ...commands, hasPendingForPath }
+  const prepareDraftRecovery = useDraftRecovery(options, pendingContentRef, autoSaveTimerRef)
+  return { ...commands, hasPendingForPath, prepareDraftRecovery }
 }

@@ -1,7 +1,10 @@
 import "./App.testUtils";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App";
+import { isTauri } from "./mock-tauri";
+import type { EditorView } from "@codemirror/view";
+import { createHash } from "node:crypto";
 import {
 	AI_AGENTS_ONBOARDING_DISMISSED_STORAGE_NAME,
 	CLAUDE_CODE_ONBOARDING_DISMISSED_STORAGE_NAME,
@@ -16,6 +19,39 @@ import type { Settings } from "./types";
 import { streamAiAgent } from "./utils/streamAiAgent";
 
 describe("App.integrations", () => {
+    it("keeps a stale draft until Reload Vault is confirmed and saves against the reloaded bytes", async () => {
+        let disk = "original";
+        mockCommandResults.get_note_content = () => disk;
+        mockCommandResults.save_note_content = ({ content, expectedRevision }: { content: string; expectedRevision: string }) => {
+            if (createHash("sha256").update(disk).digest("hex") !== expectedRevision) throw new Error("stale");
+            disk = content;
+        };
+        render(<App />);
+        const list = await screen.findByTestId("note-list-container");
+        // Enable the native file transport after the jsdom shell/menu bridge mounts.
+        vi.mocked(isTauri).mockReturnValue(true);
+        fireEvent.click(within(list).getByText("Test Project"));
+        await screen.findByTestId("mock-editor", {}, { timeout: SLOW_APP_READY_TIMEOUT_MS });
+        const menu = (id: string) => act(() => window.__metisTest?.dispatchBrowserMenuCommand?.(id));
+        menu("edit-toggle-raw-editor");
+        const raw = await screen.findByTestId("raw-editor-codemirror") as HTMLElement & { __cmView: EditorView };
+        const type = (content: string) => act(() => raw.__cmView.dispatch({ changes: { from: 0, to: raw.__cmView.state.doc.length, insert: content } }));
+        disk = "external";
+        type("draft");
+        menu("file-save");
+        await screen.findByText(/Conflict.*Reload Vault/i);
+        menu("vault-reload");
+        const cancel = await screen.findByRole("button", { name: "Cancel" });
+        fireEvent.click(cancel);
+        expect(raw.__cmView.state.doc.toString()).toBe("draft");
+        expect(disk).toBe("external");
+        menu("vault-reload");
+        fireEvent.click(await screen.findByTestId("discard-confirm-button"));
+        await waitFor(() => expect(raw.__cmView.state.doc.toString()).toBe("external"));
+        type("after recovery");
+        menu("file-save");
+        await waitFor(() => expect(disk).toBe("after recovery"));
+    }, 20_000);
 	it("explains unavailable updates from the build label outside the desktop runtime", async () => {
         const checkForUpdates = vi.fn(async () => ({ kind: "up-to-date" as const }));
         vi.mocked(useUpdater).mockReturnValue(createMockUpdaterResult(checkForUpdates));

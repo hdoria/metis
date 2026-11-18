@@ -770,6 +770,7 @@ function useEditorPersistence(options: EditorPersistenceOptions) {
         handleSave: handleSaveRaw,
         handleContentChange: handleContentChangeRaw,
         savePendingForPath: savePendingForPathRaw,
+        prepareDraftRecovery,
         hasPendingForPath,
         savePending,
       } = useEditorSaveWithLinks({
@@ -810,6 +811,7 @@ function useEditorPersistence(options: EditorPersistenceOptions) {
 
       return {
         handleSaveRaw,
+        prepareDraftRecovery,
         hasPendingForPath,
         handleContentChange,
         savePendingForPath,
@@ -935,7 +937,7 @@ function useAppSaveServices(
     initialH1AutoRenameEnabled,
   })
   const getDocumentBase = useCallback((path: string) => tabsRef.current.find(t => notePathsMatch(resolveCurrentPath(t.entry.path), path))?.base, [tabsRef, resolveCurrentPath])
-  const { handleSaveRaw, handleContentChange, savePendingForPath, hasPendingForPath, savePending } = useEditorPersistence({
+  const { handleSaveRaw, handleContentChange, savePendingForPath, prepareDraftRecovery, hasPendingForPath, savePending } = useEditorPersistence({
     getDocumentBase,
     updateEntry,
     setTabs,
@@ -957,7 +959,7 @@ function useAppSaveServices(
     registerRenamedPath,
     replaceEntry,
   })
-  return { pendingUntitledRenameRef, cancelPendingUntitledRename, registerRenamedPath, resolveCurrentPath, resolvePathBeforeSave, flushPendingUntitledRename, handleSaveRaw, handleContentChange, savePendingForPath, hasPendingForPath, savePending, replaceRenamedEntry }
+  return { pendingUntitledRenameRef, cancelPendingUntitledRename, registerRenamedPath, resolveCurrentPath, resolvePathBeforeSave, flushPendingUntitledRename, handleSaveRaw, handleContentChange, savePendingForPath, prepareDraftRecovery, hasPendingForPath, savePending, replaceRenamedEntry }
 }
 
 /**
@@ -980,7 +982,7 @@ export function useAppSave(options: AppSaveDeps) {
   const canPersist = resolvedPath.trim().length > 0
   const refs = useAppSaveStateRefs({ tabs, activeTabPath, unsavedPaths })
   const { tabsRef, unsavedPathsRef } = refs
-  const { pendingUntitledRenameRef, cancelPendingUntitledRename, registerRenamedPath, resolveCurrentPath, resolvePathBeforeSave, flushPendingUntitledRename, handleSaveRaw, handleContentChange, savePendingForPath, hasPendingForPath, savePending, replaceRenamedEntry } = useAppSaveServices(options, refs, canPersist)
+  const { pendingUntitledRenameRef, cancelPendingUntitledRename, registerRenamedPath, resolveCurrentPath, resolvePathBeforeSave, flushPendingUntitledRename, handleSaveRaw, handleContentChange, savePendingForPath, prepareDraftRecovery, hasPendingForPath, savePending, replaceRenamedEntry } = useAppSaveServices(options, refs, canPersist)
   const { handleFilenameRename, handleSave, handleTitleSync, flushBeforeAction } = useAppSaveHandlers({
     contentChangeRef,
     handleContentChange,
@@ -1016,6 +1018,7 @@ export function useAppSave(options: AppSaveDeps) {
     savePending,
     savePendingForPath,
     hasPendingForPath,
+    prepareDraftRecovery,
     trackRenamedPath: registerRenamedPath,
     flushBeforeAction,
   }

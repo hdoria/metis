@@ -1,4 +1,4 @@
-import { loadedTabContent } from './useTabManagement'
+import { captureTabRead, retargetTab, type Tab } from './useTabManagement'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { isTauri, mockInvoke } from '../mock-tauri'
@@ -53,6 +53,7 @@ interface LoadNoteContentRequest {
 }
 
 interface ReloadTabsAfterRenameRequest {
+  captureRead?: (path: string) => () => boolean
   tabPaths: string[]
   updateTabContent: (path: string, content: string) => void
 }
@@ -143,20 +144,18 @@ export async function reloadVaultAfterRename(reloadVault?: () => Promise<unknown
 /** Reload content for open tabs whose wikilinks may have changed after a rename. */
 export async function reloadTabsAfterRename({
   tabPaths,
+  captureRead,
   updateTabContent,
 }: ReloadTabsAfterRenameRequest): Promise<void> {
   for (const tabPath of tabPaths) {
     try {
-      updateTabContent(tabPath, await loadNoteContent({ path: tabPath }))
+      const canApply = captureRead?.(tabPath)
+      const content = await loadNoteContent({ path: tabPath })
+      if (!canApply || canApply()) updateTabContent(tabPath, content)
     } catch {
       /* skip tabs that fail to reload */
     }
   }
-}
-
-interface Tab {
-  entry: VaultEntry
-  content: string
 }
 
 function findRenameEntry(entries: VaultEntry[], tabs: Tab[], path: string): VaultEntry | undefined {
@@ -175,6 +174,7 @@ export interface NoteRenameConfig {
 }
 
 interface RenameTabDeps {
+  captureRead?: (path: string) => () => boolean
   tabs: Tab[]
   setTabs: React.Dispatch<React.SetStateAction<Tab[]>>
   activeTabPathRef: React.MutableRefObject<string | null>
@@ -183,45 +183,55 @@ interface RenameTabDeps {
 }
 
 interface ApplyRenameOptions {
+  canApply: () => boolean
   successMessage?: (result: RenameResult) => string
+}
+
+export async function confirmedRenameContent(path: string, canApply: () => boolean): Promise<string | undefined> {
+  try {
+    const content = await loadNoteContent({ path })
+    return canApply() ? content : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function renamedEntryContent(tabs: Tab[], path: string, persisted?: string) {
+  return persisted ?? tabs.find(tab => notePathsMatch(tab.entry.path, path))?.content ?? ''
 }
 
 function useRenameResultApplier(config: NoteRenameConfig, tabDeps: RenameTabDeps) {
   const { entries, setToastMessage, reloadVault, onPathRenamed } = config
-  const { setTabs, activeTabPathRef, handleSwitchTab, updateTabContent } = tabDeps
+  const { captureRead: captureEditorRead, setTabs, activeTabPathRef, handleSwitchTab, updateTabContent } = tabDeps
 
   const tabsRef = useRef(tabDeps.tabs)
   useLayoutEffect(() => {
     tabsRef.current = tabDeps.tabs
   }, [tabDeps.tabs])
 
+  const captureRead = useCallback((path: string) => captureEditorRead?.(path) ?? captureTabRead(tabsRef, path), [captureEditorRead])
   const applyRenameResult = useCallback(
     async (
     oldPath: string,
     result: RenameResult,
     buildEntry: (entry: VaultEntry | undefined, newPath: string) => VaultEntry,
     onEntryRenamed: (oldPath: string, newEntry: Partial<VaultEntry> & { path: string }, newContent: string) => void,
-    options?: ApplyRenameOptions,
+    options: ApplyRenameOptions,
   ) => {
     const currentTabs = tabsRef.current
     const entry = findRenameEntry(entries, currentTabs, oldPath)
-    const newContent = await loadNoteContent({ path: result.new_path })
+    const newContent = await confirmedRenameContent(result.new_path, options.canApply)
     const newEntry = buildEntry(entry, result.new_path)
     const otherTabPaths = currentTabs
       .filter((tab) => !notePathsMatch(tab.entry.path, oldPath) && !notePathsMatch(tab.entry.path, result.new_path))
       .map((tab) => tab.entry.path)
     if (!notePathsMatch(oldPath, result.new_path)) onPathRenamed?.(oldPath, result.new_path)
-      setTabs((prev) =>
-        prev.map((tab) => (notePathsMatch(tab.entry.path, oldPath) ? { entry: newEntry, ...loadedTabContent(newEntry.path, newContent) } : tab)),
-      )
+    setTabs(prev => prev.map(tab => notePathsMatch(tab.entry.path, oldPath) ? retargetTab(tab, newEntry, newContent) : tab))
     if (notePathsMatch(activeTabPathRef.current, oldPath)) handleSwitchTab(result.new_path)
-    onEntryRenamed(oldPath, newEntry, newContent)
-      await reloadTabsAfterRename({
-        tabPaths: otherTabPaths,
-        updateTabContent,
-      })
+    onEntryRenamed(oldPath, newEntry, renamedEntryContent(tabsRef.current, oldPath, newContent))
+    await reloadTabsAfterRename({ tabPaths: otherTabPaths, captureRead, updateTabContent })
     await reloadVaultAfterRename(reloadVault)
-    const successMessage = options?.successMessage
+    const successMessage = options.successMessage
       ? options.successMessage(result)
       : renameToastMessage(result.updated_files, result.failed_updates ?? 0)
     setToastMessage(successMessage)
@@ -229,6 +239,7 @@ function useRenameResultApplier(config: NoteRenameConfig, tabDeps: RenameTabDeps
     },
     [
       entries,
+      captureRead,
       setTabs,
       activeTabPathRef,
       handleSwitchTab,
@@ -241,11 +252,13 @@ function useRenameResultApplier(config: NoteRenameConfig, tabDeps: RenameTabDeps
 
   return {
     tabsRef,
+    captureRead,
     applyRenameResult,
   }
 }
 
 async function runRenameAction(options: {
+  captureRead: (path: string) => () => boolean
   path: string
   perform: () => Promise<RenameResult>
   applyRenameResult: (
@@ -253,7 +266,7 @@ async function runRenameAction(options: {
     result: RenameResult,
     buildEntry: (entry: VaultEntry | undefined, newPath: string) => VaultEntry,
     onEntryRenamed: (oldPath: string, newEntry: Partial<VaultEntry> & { path: string }, newContent: string) => void,
-    options?: ApplyRenameOptions,
+    options: ApplyRenameOptions,
   ) => Promise<RenameResult>
   buildEntry: (entry: VaultEntry | undefined, newPath: string) => VaultEntry
   onEntryRenamed: (oldPath: string, newEntry: Partial<VaultEntry> & { path: string }, newContent: string) => void
@@ -265,10 +278,12 @@ async function runRenameAction(options: {
 }): Promise<RenameResult | null> {
   const { path, perform, applyRenameResult, buildEntry, onEntryRenamed, setToastMessage, errorMessage, logLabel, successMessage, allowUnchangedResult = false } = options
   try {
+    const canApply = options.captureRead(path)
     const result = await perform()
     if (allowUnchangedResult && notePathsMatch(result.new_path, path)) return result
     await applyRenameResult(path, result, buildEntry, onEntryRenamed, {
       successMessage,
+      canApply,
     })
     return result
   } catch (err) {
@@ -281,12 +296,14 @@ async function runRenameAction(options: {
 type ApplyRenameResult = ReturnType<typeof useRenameResultApplier>['applyRenameResult']
 
 function useWorkspaceMoveHandler({
+  captureRead,
   applyRenameResult,
   entries,
   setToastMessage,
   tabsRef,
 }: {
   applyRenameResult: ApplyRenameResult
+  captureRead: (path: string) => () => boolean
   entries: VaultEntry[]
   setToastMessage: (message: string | null) => void
   tabsRef: React.MutableRefObject<Tab[]>
@@ -310,6 +327,7 @@ function useWorkspaceMoveHandler({
     }
 
     return runRenameAction({
+      captureRead,
       path,
         perform: () =>
           performMoveNoteToWorkspace({
@@ -334,11 +352,12 @@ function useWorkspaceMoveHandler({
       allowUnchangedResult: true,
     })
     },
-    [applyRenameResult, entries, setToastMessage, tabsRef],
+    [applyRenameResult, captureRead, entries, setToastMessage, tabsRef],
   )
 }
 
 interface LocalRenameHandlerContext {
+  captureRead: (path: string) => () => boolean
   applyRenameResult: ReturnType<typeof useRenameResultApplier>['applyRenameResult']
   entries: VaultEntry[]
   setToastMessage: NoteRenameConfig['setToastMessage']
@@ -346,7 +365,7 @@ interface LocalRenameHandlerContext {
 }
 
 function useLocalRenameHandler(context: LocalRenameHandlerContext, mode: 'title' | 'filename') {
-  const { applyRenameResult, entries, setToastMessage, tabsRef } = context
+  const { applyRenameResult, captureRead, entries, setToastMessage, tabsRef } = context
   return useCallback(
     async (
       path: string,
@@ -363,6 +382,7 @@ function useLocalRenameHandler(context: LocalRenameHandlerContext, mode: 'title'
         ? (currentEntry: VaultEntry | undefined, newPath: string) => buildRenamedEntry(currentEntry ?? ({} as VaultEntry), value, newPath)
         : (currentEntry: VaultEntry | undefined, newPath: string) => buildFilenameRenamedEntry(currentEntry ?? ({} as VaultEntry), newPath)
       await runRenameAction({
+      captureRead,
         path,
         perform,
         applyRenameResult,
@@ -373,14 +393,14 @@ function useLocalRenameHandler(context: LocalRenameHandlerContext, mode: 'title'
         logLabel: mode === 'title' ? 'Failed to rename note' : 'Failed to rename note filename',
       })
     },
-    [applyRenameResult, entries, mode, setToastMessage, tabsRef],
+    [applyRenameResult, captureRead, entries, mode, setToastMessage, tabsRef],
   )
 }
 
 export function useNoteRename(config: NoteRenameConfig, tabDeps: RenameTabDeps) {
   const { entries, setToastMessage } = config
-  const { tabsRef, applyRenameResult } = useRenameResultApplier(config, tabDeps)
-  const handlerContext = { applyRenameResult, entries, setToastMessage, tabsRef }
+  const { tabsRef, captureRead, applyRenameResult } = useRenameResultApplier(config, tabDeps)
+  const handlerContext = { applyRenameResult, captureRead, entries, setToastMessage, tabsRef }
   const handleRenameNote = useLocalRenameHandler(handlerContext, 'title')
   const handleRenameFilename = useLocalRenameHandler(handlerContext, 'filename')
 
@@ -395,6 +415,7 @@ export function useNoteRename(config: NoteRenameConfig, tabDeps: RenameTabDeps) 
     const entry = findRenameEntry(entries, tabsRef.current, path)
     const moveVaultPath = resolveRenameVaultPath(entry, vaultPath)
     return runRenameAction({
+      captureRead,
       path,
         perform: () =>
           performMoveNoteToFolder({
@@ -413,10 +434,11 @@ export function useNoteRename(config: NoteRenameConfig, tabDeps: RenameTabDeps) 
       allowUnchangedResult: true,
     })
     },
-    [entries, tabsRef, applyRenameResult, setToastMessage],
+    [entries, tabsRef, captureRead, applyRenameResult, setToastMessage],
   )
 
   const handleMoveNoteToWorkspace = useWorkspaceMoveHandler({
+    captureRead,
     applyRenameResult,
     entries,
     setToastMessage,

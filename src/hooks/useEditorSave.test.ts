@@ -251,6 +251,28 @@ describe('useEditorSave', () => {
     expect(updateVaultContent).not.toHaveBeenCalled()
   })
 
+  it('retains a newer edit typed while an explicitly confirmed stale recovery is reading', async () => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const path = '/vault/note.md'
+    const base = { content: 'old', rejected: true }
+    let finish!: (value: string) => void
+    const read = new Promise<string>(resolve => { finish = resolve })
+    vi.mocked(invoke).mockImplementation(async command => {
+      if (command === 'get_note_content') return read
+      throw new Error('stale')
+    })
+    const { result } = renderHook(() => useEditorSave({ updateVaultContent, setTabs, setToastMessage, getDocumentBase: () => base }))
+    act(() => result.current.handleContentChange(path, 'first draft'))
+    const confirm = result.current.prepareDraftRecovery({ path, vaultPath: '/vault', flushBuffers: vi.fn(), isActive: () => true })
+    expect(confirm).not.toBeNull()
+    const recovery = confirm!()
+    act(() => result.current.handleContentChange(path, 'later draft'))
+    finish('external')
+    await expect(recovery).resolves.toBe(false)
+    expect(result.current.hasPendingForPath(path)).toBe(true)
+    await expect(result.current.savePendingForPath(path)).rejects.toThrow('stale')
+  })
+
   it('orders distinct drafts even while the first path resolution is paused', async () => {
     let release!: (value: string) => void
     const firstResolution = new Promise<string>(resolve => { release = resolve })

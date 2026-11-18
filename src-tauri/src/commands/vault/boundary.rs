@@ -1,8 +1,8 @@
 use crate::commands::expand_tilde;
 use crate::vault::filename_rules::validate_view_filename_stem;
 use crate::vault::guarded_write::with_worktree_mutation;
+use crate::vault::write_scope::{canonical_candidate, WriteScope};
 use crate::vault_list;
-use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
 pub(crate) const ACTIVE_VAULT_PATH_ERROR: &str = "Path must stay inside the active vault";
@@ -25,34 +25,45 @@ pub(crate) struct VaultBoundary {
 
 impl VaultBoundary {
     pub(crate) fn from_request(requested_vault_path: Option<&str>) -> Result<Self, String> {
-        let configured_root = if cfg!(test) {
-            None
-        } else {
-            load_configured_active_vault_root()?
+        #[cfg(not(test))]
+        let list = vault_list::load_vault_list()?;
+        #[cfg(test)]
+        let list = vault_list::VaultList {
+            // Tests supply their own disposable registry, independent of user settings.
+            hidden_defaults: requested_vault_path.iter().map(|p| p.to_string()).collect(),
+            ..Default::default()
         };
-        let requested_root = requested_vault_path
-            .filter(|path| !path.trim().is_empty())
-            .map(build_vault_root_paths)
-            .transpose()?;
+        Self::from_registry(requested_vault_path, &list)
+    }
 
-        let root = match (configured_root, requested_root) {
-            (Some(configured), Some(requested)) => {
-                if configured.canonical != requested.canonical
-                    && !is_registered_vault_root(&requested)?
-                {
-                    return Err(ACTIVE_VAULT_MISMATCH_ERROR.to_string());
-                }
-                requested
-            }
-            (Some(configured), None) => configured,
-            (None, Some(requested)) => requested,
-            (None, None) => return Err(NO_ACTIVE_VAULT_ERROR.to_string()),
-        };
-
+    fn from_registry(
+        requested: Option<&str>,
+        list: &vault_list::VaultList,
+    ) -> Result<Self, String> {
+        let requested = requested
+            .filter(|s| !s.trim().is_empty())
+            .or(list.active_vault.as_deref())
+            .ok_or(NO_ACTIVE_VAULT_ERROR)?;
+        let root = build_vault_root_paths(requested)?;
+        if !registered_vault_roots(list)
+            .iter()
+            .any(|r| r.canonical == root.canonical)
+        {
+            return Err(ACTIVE_VAULT_MISMATCH_ERROR.into());
+        }
         Ok(Self {
             requested_root: root.requested,
             canonical_root: root.canonical,
         })
+    }
+
+    pub(super) fn saved_view_path(&self, raw: &str) -> Result<bool, String> {
+        let path = canonical_candidate(&self.requested_path(raw))?;
+        self.ensure_within_root(&path)?;
+        Ok(crate::vault::is_saved_view_path(
+            &self.canonical_root,
+            &path,
+        ))
     }
 
     pub(crate) fn requested_root(&self) -> &Path {
@@ -71,9 +82,14 @@ impl VaultBoundary {
         &self,
         raw_paths: &[String],
     ) -> Result<Vec<String>, String> {
+        let scope = WriteScope::new(self.requested_root())?;
         raw_paths
             .iter()
-            .map(|path| self.validate_existing_path(path))
+            .map(|path| {
+                let validated = self.validate_existing_path(path)?;
+                scope.validate(Path::new(&validated))?;
+                Ok(validated)
+            })
             .collect()
     }
 
@@ -84,15 +100,16 @@ impl VaultBoundary {
     pub(crate) fn child_path(&self, relative_path: &str) -> Result<PathBuf, String> {
         validate_relative_child_path(relative_path)?;
         let requested = self.requested_root.join(relative_path);
-        let canonical = canonicalize_candidate_for_write(&requested)?;
+        let canonical = canonical_candidate(&requested)?;
         self.ensure_within_root(&canonical)?;
+        WriteScope::new(&self.canonical_root)?.validate(&canonical)?;
         Ok(requested)
     }
 
     fn validate_path(&self, raw_path: &str, allow_missing_leaf: bool) -> Result<String, String> {
         let requested = self.requested_path(raw_path);
         let canonical = if allow_missing_leaf {
-            canonicalize_candidate_for_write(&requested)?
+            canonical_candidate(&requested)?
         } else {
             requested
                 .canonicalize()
@@ -119,77 +136,12 @@ impl VaultBoundary {
     }
 }
 
-fn load_configured_active_vault_root() -> Result<Option<VaultRootPaths>, String> {
-    let list = vault_list::load_vault_list()?;
-    list.active_vault
-        .as_deref()
-        .filter(|path| !path.trim().is_empty())
-        .map(build_vault_root_paths)
-        .transpose()
-}
-
-fn load_registered_vault_roots() -> Result<Vec<VaultRootPaths>, String> {
-    let list = vault_list::load_vault_list()?;
-    Ok(registered_vault_roots(&list))
-}
-
-fn push_unique_vault_root_path(paths: &mut Vec<String>, path: String) {
-    if path.trim().is_empty() || paths.iter().any(|existing| existing == &path) {
-        return;
-    }
-    paths.push(path);
-}
-
-#[cfg(all(debug_assertions, not(test)))]
-fn local_dev_demo_vault_path() -> Option<String> {
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    manifest_dir
-        .parent()
-        .map(|root| root.join("demo-vault-v2").to_string_lossy().into_owned())
-}
-
-#[cfg(not(all(debug_assertions, not(test))))]
-fn local_dev_demo_vault_path() -> Option<String> {
-    None
-}
-
-fn configured_vault_root_paths(list: &vault_list::VaultList) -> Vec<String> {
-    let mut paths = Vec::new();
-    for entry in &list.vaults {
-        push_unique_vault_root_path(&mut paths, entry.path.clone());
-    }
-    if let Some(active_vault) = &list.active_vault {
-        push_unique_vault_root_path(&mut paths, active_vault.clone());
-    }
-    for hidden_default in &list.hidden_defaults {
-        push_unique_vault_root_path(&mut paths, hidden_default.clone());
-    }
-    #[cfg(not(test))]
-    if let Ok(default_path) = crate::vault::default_vault_path() {
-        push_unique_vault_root_path(&mut paths, default_path.to_string_lossy().into_owned());
-    }
-    if let Some(dev_demo_path) = local_dev_demo_vault_path() {
-        push_unique_vault_root_path(&mut paths, dev_demo_path);
-    }
-    paths
-}
-
 fn registered_vault_roots(list: &vault_list::VaultList) -> Vec<VaultRootPaths> {
-    configured_vault_root_paths(list)
+    vault_list::configured_vault_root_paths(list)
         .into_iter()
         .filter(|path| !path.trim().is_empty())
         .filter_map(|path| build_vault_root_paths(&path).ok())
         .collect()
-}
-
-fn is_registered_vault_root(requested: &VaultRootPaths) -> Result<bool, String> {
-    let list = vault_list::load_vault_list()?;
-    for root in registered_vault_roots(&list) {
-        if root.canonical == requested.canonical {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }
 
 fn find_registered_root_for_absolute_path(
@@ -200,11 +152,11 @@ fn find_registered_root_for_absolute_path(
         return Ok(None);
     }
 
-    let canonical = canonicalize_candidate_for_write(&requested)?;
-    let roots = match load_registered_vault_roots() {
-        Ok(roots) => roots,
-        Err(_) => return Ok(None),
-    };
+    let canonical = canonical_candidate(&requested)?;
+    #[cfg(not(test))]
+    let roots = registered_vault_roots(&vault_list::load_vault_list()?);
+    #[cfg(test)]
+    let roots: Vec<VaultRootPaths> = Vec::new();
     let root = roots
         .into_iter()
         .filter(|root| canonical.starts_with(&root.canonical))
@@ -225,36 +177,6 @@ fn build_vault_root_paths(raw_vault_path: &str) -> Result<VaultRootPaths, String
         requested,
         canonical,
     })
-}
-
-fn canonicalize_candidate_for_write(path: &Path) -> Result<PathBuf, String> {
-    let (ancestor, tail) = find_existing_ancestor(path)?;
-    Ok(tail
-        .into_iter()
-        .fold(ancestor, |current, segment| current.join(segment)))
-}
-
-fn find_existing_ancestor(path: &Path) -> Result<(PathBuf, Vec<OsString>), String> {
-    let mut current = path;
-    let mut tail = Vec::new();
-
-    loop {
-        if current.exists() {
-            let canonical = current
-                .canonicalize()
-                .map_err(|_| ACTIVE_VAULT_PATH_ERROR.to_string())?;
-            tail.reverse();
-            return Ok((canonical, tail));
-        }
-
-        let file_name = current
-            .file_name()
-            .ok_or_else(|| ACTIVE_VAULT_PATH_ERROR.to_string())?;
-        tail.push(file_name.to_os_string());
-        current = current
-            .parent()
-            .ok_or_else(|| ACTIVE_VAULT_PATH_ERROR.to_string())?;
-    }
 }
 
 fn validate_relative_child_path(relative_path: &str) -> Result<(), String> {
@@ -324,7 +246,10 @@ pub(crate) fn with_validated_path<T>(
     action(&validate_for_mode(&boundary, path, mode)?)
 }
 
-fn boundary_for_path(path: &str, vault_path: Option<&str>) -> Result<VaultBoundary, String> {
+pub(super) fn boundary_for_path(
+    path: &str,
+    vault_path: Option<&str>,
+) -> Result<VaultBoundary, String> {
     if vault_path.is_none() {
         if let Some(root) = find_registered_root_for_absolute_path(path)? {
             return Ok(VaultBoundary {
@@ -334,6 +259,15 @@ fn boundary_for_path(path: &str, vault_path: Option<&str>) -> Result<VaultBounda
         }
     }
     VaultBoundary::from_request(vault_path)
+}
+
+pub(crate) fn with_registered_vault_mutation<T>(
+    root: &Path,
+    action: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    let name = root.to_str().ok_or("ineligible")?;
+    let boundary = VaultBoundary::from_request(Some(name))?;
+    with_worktree_mutation(&[boundary.requested_root()], action)
 }
 
 pub(crate) fn with_document_target<T>(
@@ -349,7 +283,9 @@ pub(crate) fn with_document_target<T>(
         }
     })?;
     with_worktree_mutation(&[&boundary.canonical_root], || {
-        action(&boundary.canonical_root, &boundary.requested_path(path))
+        let target = boundary.requested_path(path);
+        WriteScope::new(&boundary.canonical_root)?.validate(&target)?;
+        action(&boundary.canonical_root, &target)
     })
 }
 
@@ -361,10 +297,9 @@ pub(crate) fn with_mutating_path<T>(
 ) -> Result<T, String> {
     let boundary = boundary_for_path(path, vault_path)?;
     with_worktree_mutation(&[&boundary.canonical_root], || {
-        action(
-            &boundary.canonical_root,
-            &validate_for_mode(&boundary, path, mode)?,
-        )
+        let validated = validate_for_mode(&boundary, path, mode)?;
+        WriteScope::new(&boundary.canonical_root)?.validate(Path::new(&validated))?;
+        action(&boundary.canonical_root, &validated)
     })
 }
 
@@ -435,6 +370,7 @@ pub(crate) fn with_existing_path_in_requested_vault<T>(
     roots.extend_from_slice(additional_roots);
     with_worktree_mutation(&roots, || {
         let boundary = VaultBoundary::from_request(Some(&validated.0))?;
+        WriteScope::new(boundary.requested_root())?.validate(&boundary.requested_path(path))?;
         action(&validated.0, &boundary.validate_existing_path(path)?)
     })
 }
@@ -503,5 +439,32 @@ mod tests {
         assert!(roots
             .iter()
             .any(|root| root.canonical == hidden.path().canonicalize().unwrap()));
+    }
+    #[test]
+    fn explicit_root_requires_registration_even_with_no_active_selection() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_str().unwrap();
+        let list = VaultList::default();
+        assert_eq!(
+            VaultBoundary::from_registry(Some(root), &list).unwrap_err(),
+            ACTIVE_VAULT_MISMATCH_ERROR
+        );
+        let list = VaultList {
+            hidden_defaults: vec![root.into()],
+            ..list
+        };
+        assert!(VaultBoundary::from_registry(Some(root), &list).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unresolved_link_is_never_a_candidate_for_creation_or_view_update() {
+        let dir = tempfile::tempdir().unwrap();
+        let views = dir.path().join("views");
+        std::fs::create_dir(&views).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("absent"), views.join("a.yml")).unwrap();
+        let boundary = VaultBoundary::from_request(dir.path().to_str()).unwrap();
+        assert!(boundary.child_path("views/a.yml").is_err());
+        assert!(boundary.validate_writable_path("views/a.yml").is_err());
     }
 }

@@ -57,7 +57,18 @@ fn lock_directory() -> Result<PathBuf, String> {
         .to_owned())
 }
 
-fn acquire(root: &Path, directory: &Path) -> Result<File, String> {
+#[derive(Debug)]
+struct WorktreeLock(File);
+
+impl Drop for WorktreeLock {
+    fn drop(&mut self) {
+        // Release before closing: another thread may have forked a child that
+        // still holds the same file description until exec. OS close covers exit.
+        let _ = FileExt::unlock(&self.0);
+    }
+}
+
+fn acquire(root: &Path, directory: &Path) -> Result<WorktreeLock, String> {
     fs::create_dir_all(directory).map_err(io_code)?;
     let path = directory.join(file_revision(root.as_os_str().as_encoded_bytes()));
     let file = OpenOptions::new()
@@ -74,7 +85,7 @@ fn acquire(root: &Path, directory: &Path) -> Result<File, String> {
             "io"
         }
     })?;
-    Ok(file)
+    Ok(WorktreeLock(file))
 }
 
 pub(crate) fn with_worktree_mutation<T>(
@@ -167,8 +178,14 @@ fn read_target(root: &Path, path: &Path) -> Result<ExistingTarget, String> {
     if !metadata.is_file() || !path.canonicalize().map_err(io_code)?.starts_with(&root) {
         return Err("ineligible".into());
     }
-    let mut handle =
-        same_file::Handle::from_file(File::open(path).map_err(io_code)?).map_err(io_code)?;
+    let mut handle = same_file::Handle::from_file(
+        OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(path)
+            .map_err(io_code)?,
+    )
+    .map_err(io_code)?;
     let permissions = handle.as_file().metadata().map_err(io_code)?.permissions();
     if permissions.readonly() {
         return Err("read_only".into());
@@ -425,6 +442,34 @@ mod tests {
         let failure = write(&linked, &note, &file_revision(b"original"), b"new").unwrap_err();
         assert!(matches!(failure.as_str(), "git_conflict" | "unavailable"));
         assert_eq!(fs::read(note).unwrap(), b"original");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn target_handle_checks_effective_write_permission_without_truncating() {
+        let dir = tempfile::tempdir().unwrap();
+        let note = dir.path().join("owned.md");
+        fs::write(&note, "original").unwrap();
+        let user = Command::new("id").arg("-un").output().unwrap();
+        let ace = format!(
+            "user:{} deny write",
+            std::str::from_utf8(&user.stdout).unwrap().trim()
+        );
+        assert!(Command::new("chmod")
+            .args(["+a", &ace])
+            .arg(&note)
+            .status()
+            .unwrap()
+            .success());
+        let rejected = read_target(dir.path(), &note).err();
+        assert!(Command::new("chmod")
+            .arg("-N")
+            .arg(&note)
+            .status()
+            .unwrap()
+            .success());
+        assert_eq!(rejected.as_deref(), Some("read_only"));
+        assert_eq!(fs::read(&note).unwrap(), b"original");
     }
 
     #[test]

@@ -279,6 +279,7 @@ macro_rules! app_invoke_handler {
             commands::list_vault_folders,
             commands::get_note_content,
             commands::validate_note_content,
+            commands::is_saved_view_file,
             commands::create_note_content,
             commands::save_note_content,
             commands::save_note_content_bytes,

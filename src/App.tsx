@@ -5,6 +5,7 @@ import { LazyEditor } from './components/LazyEditor'
 import { ResizeHandle } from './components/ResizeHandle'
 import { CreateTypeDialog } from './components/CreateTypeDialog'
 import { CreateViewDialog } from './components/CreateViewDialog'
+import { ChangeConfirmDialog } from './components/note-list/NoteListChangesMenuView'
 import { QuickOpenPalette } from './components/QuickOpenPalette'
 import { CommandPalette } from './components/CommandPalette'
 import { SearchPanel } from './components/SearchPanel'
@@ -1374,12 +1375,32 @@ function MainApp({ noteWindowParams }: { noteWindowParams: NoteWindowParams | nu
     () => activeDeletedFile ? () => { void handleDiscardFile(activeDeletedFile.relativePath) } : undefined,
     [activeDeletedFile, handleDiscardFile],
   )
+  const [draftRecovery, setDraftRecovery] = useState<{ entry: VaultEntry; confirm: () => Promise<boolean> } | null>(null)
   const reloadVaultForCommand = vault.reloadVault
   const handleManualVaultReload = useCallback(async () => {
+    const path = notes.activeTabPathRef.current
+    const entry = notes.tabs.find(tab => tab.entry.path === path)?.entry
+    if (path && entry) {
+      const confirm = appSave.prepareDraftRecovery({
+        path,
+        vaultPath: entry.workspace?.path ?? resolvedPath,
+        flushBuffers: () => { hasEditorDraft(path) },
+        isActive: () => notes.activeTabPathRef.current === path,
+      })
+      if (confirm) { setDraftRecovery({ entry, confirm }); return }
+    }
     const entries = await reloadVaultForCommand()
     setToastMessage(`Vault reloaded (${entries.length} ${entries.length === 1 ? 'entry' : 'entries'})`)
-    return entries
-  }, [reloadVaultForCommand])
+  }, [appSave, hasEditorDraft, notes, reloadVaultForCommand, resolvedPath])
+  const confirmDraftRecovery = async () => {
+    setDraftRecovery(null)
+    if (!draftRecovery) return
+    try {
+      if (await draftRecovery.confirm()) vault.clearUnsaved(draftRecovery.entry.path)
+    } catch (error) {
+      setToastMessage(translate(appLocale, 'save.error.failed', { error: String(error) }))
+    }
+  }
 
   const {
     activeTab,
@@ -1493,7 +1514,10 @@ function MainApp({ noteWindowParams }: { noteWindowParams: NoteWindowParams | nu
     onPastePlainText: pastePlainTextCommand,
     onCreateNote: notes.handleCreateNoteImmediate,
     onCreateNoteOfType: notes.handleCreateNoteImmediate,
-    onSave: appSave.handleSave,
+    onSave: () => {
+      if (notes.activeTabPathRef.current) hasEditorDraft(notes.activeTabPathRef.current)
+      return appSave.handleSave()
+    },
     onUndo: undoCommand,
     onRedo: redoCommand,
     canUndo: notes.canUndo,
@@ -1805,6 +1829,12 @@ function MainApp({ noteWindowParams }: { noteWindowParams: NoteWindowParams | nu
         <GitSetupDialog open={gitFeaturesEnabled && shouldShowGitSetupDialog} onInitGit={handleInitGitRepo} onDismiss={dismissGitSetupDialog} onNeverForVault={neverForVaultGitSetupDialog} />
         <DeleteProgressNotice count={deleteActions.pendingDeleteCount} />
         <Toast message={toastMessage} onDismiss={() => setToastMessage(null)} />
+        <ChangeConfirmDialog
+          actionTarget={draftRecovery && { entry: draftRecovery.entry, action: 'discard', relativePath: draftRecovery.entry.path }}
+          locale={appLocale}
+          onCancel={() => setDraftRecovery(null)}
+          onConfirm={() => { void confirmDraftRecovery() }}
+        />
         <QuickOpenPalette open={dialogs.showQuickOpen} entries={visibleEntries} isLoading={vault.isLoading} onSelect={notes.handleSelectNote} onCreateNote={(title) => notes.handleCreateNote(title, 'Note', 'quick_open')} onClose={dialogs.closeQuickOpen} locale={appLocale} />
         <CommandPalette
           open={dialogs.showCommandPalette}

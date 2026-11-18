@@ -313,3 +313,45 @@ async fn guarded_write_large_bytes_and_raw_view_share_the_json_precondition() {
     );
     assert_eq!(fs::read(path).unwrap(), large);
 }
+
+#[tokio::test]
+async fn ordinary_nested_yaml_does_not_require_an_editor_revision() {
+    let dir = TempDir::new().unwrap();
+    for name in ["config/views/layout.yml", "views/config.yaml"] {
+        let path = dir.path().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "old").unwrap();
+        save_note_content(
+            path.clone(),
+            "ordinary".into(),
+            Some(vault_root(&dir)),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(fs::read_to_string(path).unwrap(), "ordinary");
+    }
+}
+
+#[tokio::test]
+async fn outer_vault_refuses_a_document_owned_by_a_nested_worktree() {
+    let dir = TempDir::new().unwrap();
+    let child = dir.path().join("child");
+    fs::create_dir(&child).unwrap();
+    assert!(std::process::Command::new("git")
+        .current_dir(&child)
+        .args(["init", "-q"])
+        .status()
+        .unwrap()
+        .success());
+    let path = child.join("note.md");
+    fs::write(&path, "same").unwrap();
+    let result = save_note_content(
+        path,
+        "same".into(),
+        Some(vault_root(&dir)),
+        Some(crate::vault::guarded_write::file_revision(b"same")),
+    )
+    .await;
+    assert_eq!(result, Err("ineligible".into()));
+}

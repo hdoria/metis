@@ -1,8 +1,8 @@
+use super::write_scope::WriteScope;
 use regex::{Captures, Regex};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
-use walkdir::{DirEntry, WalkDir};
 
 use super::filename_rules::validate_filename_stem;
 
@@ -202,33 +202,28 @@ fn rewrite_references(content: &str, rewrite: &ReferenceRewrite<'_>) -> String {
     )
 }
 
-fn visible_entry(entry: &DirEntry) -> bool {
-    entry.depth() == 0
-        || !entry.file_type().is_dir()
-        || !entry.file_name().to_string_lossy().starts_with('.')
+fn visible_markdown(vault: &Path, path: &Path) -> bool {
+    path.extension().is_some_and(|e| e == "md")
+        && !path
+            .strip_prefix(vault)
+            .unwrap_or(path)
+            .components()
+            .any(|part| part.as_os_str().to_string_lossy().starts_with('.'))
 }
 
-fn markdown_files(vault: &Path) -> impl Iterator<Item = PathBuf> {
-    WalkDir::new(vault)
-        .follow_links(false)
-        .into_iter()
-        .filter_entry(visible_entry)
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_type().is_file())
-        .filter(|entry| {
-            entry
-                .path()
-                .extension()
-                .is_some_and(|extension| extension == "md")
-        })
-        .map(|entry| entry.into_path())
-}
-
-fn update_references(vault: &Path, rewrite: &ReferenceRewrite<'_>) -> (usize, usize) {
+fn update_references(
+    vault: &Path,
+    scope: &WriteScope,
+    rewrite: &ReferenceRewrite<'_>,
+) -> (usize, usize) {
     let mut updated = 0;
     let mut failed = 0;
-    for path in markdown_files(vault) {
-        let Ok(content) = fs::read_to_string(&path) else {
+    for entry in scope
+        .files(vault)
+        .filter(|entry| visible_markdown(vault, entry.path()))
+    {
+        let path = entry.path();
+        let Ok(content) = fs::read_to_string(path) else {
             failed += 1;
             continue;
         };
@@ -295,6 +290,8 @@ pub fn rename_attachment(
     request: AttachmentRenameRequest<'_>,
 ) -> Result<AttachmentRenameResult, String> {
     let plan = build_rename_plan(&request)?;
+    let scope = WriteScope::new(&plan.vault)?;
+    scope.validate(&plan.destination)?;
     if plan.destination == plan.source {
         return Ok(AttachmentRenameResult {
             new_path: plan.source.to_string_lossy().into_owned(),
@@ -311,7 +308,7 @@ pub fn rename_attachment(
         old_name: &plan.old_name,
         old_path: &plan.old_vault_path,
     };
-    let (updated_files, failed_updates) = update_references(&plan.vault, &rewrite);
+    let (updated_files, failed_updates) = update_references(&plan.vault, &scope, &rewrite);
     Ok(AttachmentRenameResult {
         new_path: plan.destination.to_string_lossy().into_owned(),
         new_name: plan.new_name,

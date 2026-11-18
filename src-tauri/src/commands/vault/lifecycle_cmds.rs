@@ -5,7 +5,7 @@ use std::path::Path;
 #[tauri::command]
 pub fn migrate_is_a_to_type(vault_path: String) -> Result<usize, String> {
     let vault_path = expand_tilde(&vault_path);
-    vault::guarded_write::with_worktree_mutation(&[Path::new(vault_path.as_ref())], || {
+    crate::commands::vault::with_registered_vault_mutation(Path::new(vault_path.as_ref()), || {
         vault::migrate_is_a_to_type(&vault_path)
     })
 }
@@ -92,7 +92,7 @@ pub fn get_default_vault_path() -> Result<String, String> {
 #[tauri::command]
 pub fn repair_vault(vault_path: String) -> Result<String, String> {
     let vault_path = expand_tilde(&vault_path);
-    vault::guarded_write::with_worktree_mutation(&[Path::new(vault_path.as_ref())], || {
+    crate::commands::vault::with_registered_vault_mutation(Path::new(vault_path.as_ref()), || {
         vault::migrate_is_a_to_type(&vault_path)?;
         vault::repair_config_files(&vault_path)?;
         git::ensure_gitignore(std::path::Path::new(vault_path.as_ref()))?;

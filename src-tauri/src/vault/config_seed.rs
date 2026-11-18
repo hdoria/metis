@@ -81,6 +81,7 @@ struct GuidancePaths {
 
 /// Write a file if it doesn't exist or is empty (corrupt). Returns true if written.
 fn write_if_missing(path: &Path, content: &str) -> Result<bool, String> {
+    super::write_scope::WriteScope::new(path.parent().ok_or("ineligible")?)?.validate(path)?;
     let needs_write = !path.exists() || fs::metadata(path).map_or(true, |m| m.len() == 0);
     if needs_write {
         fs::write(path, content).map_err(|e| format!("Failed to write {}: {e}", path.display()))?;
@@ -127,6 +128,7 @@ fn sync_managed_file(
     content: &str,
     can_replace: fn(&Path) -> bool,
 ) -> Result<bool, String> {
+    super::write_scope::WriteScope::new(path.parent().ok_or("ineligible")?)?.validate(path)?;
     if !can_replace(path) {
         return Ok(false);
     }

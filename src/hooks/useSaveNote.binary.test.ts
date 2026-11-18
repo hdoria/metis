@@ -41,6 +41,13 @@ describe("native note persistence", () => {
 		expect(vi.mocked(invoke).mock.calls[1][0]).toBe("save_note_content_bytes");
 	});
 
+    it.each(["config/views/a.yml", "views/a.yaml", "Views/a.yml"])("keeps %s on the ordinary file path", async relative => {
+        const path = "/vault/" + relative;
+        await persistContent(path, "x".repeat(256 * 1024 + 1), { content: "old", vaultPath: "/vault" });
+        const [, , options] = vi.mocked(invoke).mock.calls[0];
+        expect(options?.headers).not.toHaveProperty("x-metis-expected-revision");
+    });
+
 	it("propagates native save failures without retrying through JSON", async () => {
 		vi.mocked(invoke).mockRejectedValueOnce(new Error("Disk full"));
 		await expect(

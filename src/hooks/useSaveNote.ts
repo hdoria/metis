@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { isGuardedDocument, nativeFileRevision, type DocumentBase } from "../lib/vaultBackend/contentRevision";
+import { nativeDocumentRequiresRevision, nativeFileRevision, recordRejectedBase, type DocumentBase } from "../lib/vaultBackend/contentRevision";
 import { normalizeNotePathForIdentity } from "../utils/notePathIdentity";
 import { useCallback } from "react";
 import { isTauri, mockInvoke, updateMockContent } from "../mock-tauri";
@@ -10,7 +10,7 @@ const MAX_JSON_NOTE_CHARS = 256 * 1024;
 const writes = new Map<string, Promise<void>>();
 
 async function baseRevision(path: string, base?: DocumentBase) {
-	if (!isGuardedDocument(path)) return undefined;
+	if (!await nativeDocumentRequiresRevision(path, base?.vaultPath, candidate => invoke<boolean>("is_saved_view_file", { path: candidate }))) return undefined;
 	if (!base) throw new Error("stale");
 	return nativeFileRevision(base.content);
 }
@@ -48,6 +48,10 @@ export async function persistContent(path: string, content: string, base?: Docum
 	writes.set(key, write);
 	try {
 		await write;
+		if (base) base.rejected = false;
+	} catch (error) {
+		recordRejectedBase(base, error);
+		throw error;
 	} finally {
 		if (writes.get(key) === write) writes.delete(key);
 	}

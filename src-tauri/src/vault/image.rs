@@ -23,6 +23,8 @@ pub(super) fn prepare_attachment_path(
     filename: &str,
 ) -> Result<std::path::PathBuf, String> {
     let attachments_dir = Path::new(vault_path).join("attachments");
+    let scope = super::write_scope::WriteScope::new(Path::new(vault_path))?;
+    scope.validate(&attachments_dir)?;
     fs::create_dir_all(&attachments_dir)
         .map_err(|e| format!("Failed to create attachments directory: {}", e))?;
 
@@ -31,7 +33,9 @@ pub(super) fn prepare_attachment_path(
         .map(|d| d.as_millis())
         .unwrap_or(0);
     let unique_name = format!("{}-{}", timestamp, sanitize_filename(filename));
-    Ok(attachments_dir.join(unique_name))
+    let target = attachments_dir.join(unique_name);
+    scope.validate(&target)?;
+    Ok(target)
 }
 
 /// Save an uploaded image to the vault's attachments directory.
