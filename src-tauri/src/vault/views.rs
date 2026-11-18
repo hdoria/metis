@@ -6,7 +6,7 @@ use std::cmp::Ordering;
 use std::fmt;
 use std::fs;
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::view_date_filters::parse_date_filter_timestamp;
 use super::view_relationships::{evaluate_relationship_op, relationship_candidates};
@@ -14,6 +14,7 @@ use super::view_value_conversions::{
     json_scalar_array_to_strings, json_scalar_to_string, yaml_value_to_string,
     yaml_value_to_string_vec,
 };
+use super::write_scope::WriteScope;
 use super::VaultEntry;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -162,13 +163,17 @@ pub struct ViewFile {
     pub definition: ViewDefinition,
 }
 
-fn read_view_file(path: &Path) -> Option<ViewFile> {
+fn read_view_file(scope: &WriteScope, path: &Path) -> Option<ViewFile> {
     if !is_view_definition_file(path) {
         return None;
     }
 
     let filename = path.file_name()?.to_string_lossy().to_string();
-    let content = match fs::read_to_string(path) {
+    let target = scope.resolve(path).ok()?;
+    if !target.is_file() {
+        return None;
+    }
+    let content = match fs::read_to_string(target) {
         Ok(content) => content,
         Err(error) => {
             log::warn!("Failed to read view file {}: {}", filename, error);
@@ -193,12 +198,40 @@ fn is_view_definition_file(path: &Path) -> bool {
     path.extension().and_then(|ext| ext.to_str()) == Some("yml")
 }
 
-pub(crate) fn is_saved_view_path(root: &Path, path: &Path) -> bool {
-    is_view_definition_file(path) && path.parent() == Some(root.join("views").as_path())
+fn owned_views_directory(scope: &WriteScope) -> Result<PathBuf, String> {
+    scope.resolve(&scope.root().join("views"))
+}
+
+pub(crate) fn is_saved_view_path(
+    scope: &WriteScope,
+    requested: &Path,
+    canonical: &Path,
+) -> Result<bool, String> {
+    if !is_view_definition_file(requested) && !is_view_definition_file(canonical) {
+        return Ok(false);
+    }
+    let directory = owned_views_directory(scope)?;
+    if is_view_definition_file(canonical) && canonical.parent() == Some(&directory) {
+        return Ok(true);
+    }
+    if !is_view_definition_file(requested) {
+        return Ok(false);
+    }
+    // A logical View leaf may be a link to an ordinary file. Resolve its
+    // parent separately so the guarded writer still inspects the leaf itself.
+    let parent = requested.parent().ok_or("ineligible")?;
+    Ok(scope.resolve(parent)? == directory)
 }
 
 pub fn scan_views(vault_path: &Path) -> Vec<ViewFile> {
-    let views_dir = vault_path.join("views");
+    let Ok(scope) = WriteScope::new(vault_path) else {
+        log::warn!("Could not determine the owning vault for saved Views");
+        return Vec::new();
+    };
+    let Ok(views_dir) = owned_views_directory(&scope) else {
+        log::warn!("Could not resolve the saved Views directory within the vault");
+        return Vec::new();
+    };
     if !views_dir.is_dir() {
         return Vec::new();
     }
@@ -213,7 +246,7 @@ pub fn scan_views(vault_path: &Path) -> Vec<ViewFile> {
     };
 
     for entry in entries.flatten() {
-        if let Some(view) = read_view_file(&entry.path()) {
+        if let Some(view) = read_view_file(&scope, &entry.path()) {
             views.push(view);
         }
     }

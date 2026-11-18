@@ -304,11 +304,16 @@ fn byte_revision(headers: &tauri::http::HeaderMap) -> Result<Option<String>, Str
         .transpose()
 }
 
-fn guarded_document(root: &Path, path: &Path) -> bool {
-    let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
-    ext.eq_ignore_ascii_case("md")
-        || ext.eq_ignore_ascii_case("markdown")
-        || vault::is_saved_view_path(root, path)
+fn guarded_document(
+    scope: &vault::write_scope::WriteScope,
+    requested: &Path,
+    canonical: &Path,
+) -> Result<bool, String> {
+    let ext = canonical.extension().and_then(|s| s.to_str()).unwrap_or("");
+    if ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown") {
+        return Ok(true);
+    }
+    vault::is_saved_view_path(scope, requested, canonical)
 }
 
 /// Resolve directory aliases and use the registered owner to classify YAML.
@@ -332,11 +337,11 @@ pub async fn save_note_content(
         with_document_target(
             &path.to_string_lossy(),
             vault.as_deref(),
-            |root, target, canonical| {
-                if guarded_document(root, canonical) {
+            |scope, target, canonical| {
+                if guarded_document(scope, target, canonical)? {
                     let expected = expected_revision.as_deref().ok_or("stale")?;
                     return vault::guarded_write::replace_existing_checked(
-                        root,
+                        scope.root(),
                         target,
                         expected,
                         |_| Ok(content.into_bytes()),

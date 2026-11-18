@@ -27,6 +27,10 @@ impl WriteScope {
         Ok(Self { root, nested })
     }
 
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
     fn contains_directory(&self, dir: &Path) -> bool {
         if dir.file_name().is_some_and(|name| name == ".git")
             || self.nested.iter().any(|other| dir == other)

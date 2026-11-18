@@ -58,12 +58,10 @@ impl VaultBoundary {
     }
 
     pub(super) fn saved_view_path(&self, raw: &str) -> Result<bool, String> {
-        let path = canonical_candidate(&self.requested_path(raw))?;
-        self.ensure_within_root(&path)?;
-        Ok(crate::vault::is_saved_view_path(
-            &self.canonical_root,
-            &path,
-        ))
+        let scope = WriteScope::new(&self.canonical_root)?;
+        let requested = self.requested_path(raw);
+        let path = scope.resolve(&requested)?;
+        crate::vault::is_saved_view_path(&scope, &requested, &path)
     }
 
     pub(crate) fn requested_root(&self) -> &Path {
@@ -273,7 +271,7 @@ pub(crate) fn with_registered_vault_mutation<T>(
 pub(crate) fn with_document_target<T>(
     path: &str,
     vault: Option<&str>,
-    action: impl FnOnce(&Path, &Path, &Path) -> Result<T, String>,
+    action: impl FnOnce(&WriteScope, &Path, &Path) -> Result<T, String>,
 ) -> Result<T, String> {
     let boundary = boundary_for_path(path, vault).map_err(|error| {
         if error == ACTIVE_VAULT_MISMATCH_ERROR || error == ACTIVE_VAULT_PATH_ERROR {
@@ -284,8 +282,9 @@ pub(crate) fn with_document_target<T>(
     })?;
     with_worktree_mutation(&[&boundary.canonical_root], || {
         let target = boundary.requested_path(path);
-        let canonical = WriteScope::new(&boundary.canonical_root)?.resolve(&target)?;
-        action(&boundary.canonical_root, &target, &canonical)
+        let scope = WriteScope::new(&boundary.canonical_root)?;
+        let canonical = scope.resolve(&target)?;
+        action(&scope, &target, &canonical)
     })
 }
 
@@ -383,7 +382,14 @@ pub(crate) fn with_view_file<T>(
     with_boundary(Some(vault_path), |boundary| {
         with_worktree_mutation(&[&boundary.canonical_root], || {
             validate_view_filename(filename)?;
-            boundary.child_path(&format!("views/{filename}"))?;
+            let target = boundary.child_path("views")?.join(filename);
+            match target.symlink_metadata() {
+                Ok(metadata) if !metadata.is_file() => return Err("ineligible".into()),
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    return Err("unavailable".into())
+                }
+                _ => (),
+            }
             action(&boundary.requested_root_str(), filename)
         })
     })

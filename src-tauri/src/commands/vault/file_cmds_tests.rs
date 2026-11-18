@@ -396,16 +396,28 @@ async fn internal_ordinary_link_updates_its_target_but_other_link_targets_are_re
 }
 
 #[cfg(unix)]
-#[tokio::test]
-async fn directory_alias_and_canonical_saved_view_share_classification_and_revision() {
+const VIEW_DOCUMENT: &str = "name: Original\nfilters:\n  all: []\n";
+
+#[cfg(unix)]
+async fn assert_saved_view_edit_through_directory_alias(reverse: bool) {
     use std::os::unix::fs::symlink;
     let dir = TempDir::new().unwrap();
     let views = dir.path().join("views");
-    fs::create_dir(&views).unwrap();
-    symlink(&views, dir.path().join("boards")).unwrap();
-    let canonical = views.join("status.yml");
-    let alias = dir.path().join("boards/status.yml");
-    fs::write(&canonical, "name: old").unwrap();
+    let boards = dir.path().join("boards");
+    let (directory, link) = if reverse {
+        (&boards, &views)
+    } else {
+        (&views, &boards)
+    };
+    fs::create_dir(directory).unwrap();
+    symlink(directory, link).unwrap();
+    let canonical = directory.join("status.yml");
+    let alias = link.join("status.yml");
+    fs::write(&canonical, VIEW_DOCUMENT).unwrap();
+    let listed = crate::vault::scan_views(dir.path());
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].definition.name, "Original");
+
     let root = Some(vault_root(&dir));
     for path in [&canonical, &alias] {
         assert!(is_saved_view_file(
@@ -416,21 +428,106 @@ async fn directory_alias_and_canonical_saved_view_share_classification_and_revis
         .unwrap());
         assert_eq!(
             get_note_content(path.clone(), root.clone()).await.unwrap(),
-            "name: old"
+            VIEW_DOCUMENT
+        );
+        assert_eq!(
+            save_note_content(path.clone(), "unversioned".into(), root.clone(), None).await,
+            Err("stale".into())
         );
     }
-    let original = Some(crate::vault::guarded_write::file_revision(b"name: old"));
-    save_note_content(
-        alias.clone(),
-        "name: current".into(),
-        root.clone(),
-        original.clone(),
-    )
-    .await
-    .unwrap();
+
+    let revision = Some(crate::vault::guarded_write::file_revision(
+        VIEW_DOCUMENT.as_bytes(),
+    ));
+    let updated = VIEW_DOCUMENT.replace("Original", "Updated");
+    save_note_content(alias, updated.clone(), root.clone(), revision.clone())
+        .await
+        .unwrap();
     assert_eq!(
-        save_note_content(canonical, "name: stale".into(), root, original).await,
+        save_note_content(canonical.clone(), "stale".into(), root, revision).await,
         Err("stale".into())
     );
-    assert_eq!(fs::read_to_string(alias).unwrap(), "name: current");
+    assert_eq!(fs::read_to_string(canonical).unwrap(), updated);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn directory_alias_and_canonical_saved_view_share_classification_and_revision() {
+    assert_saved_view_edit_through_directory_alias(false).await;
+    assert_saved_view_edit_through_directory_alias(true).await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn saved_view_leaf_link_is_readable_and_cannot_modify_an_ordinary_backing_file() {
+    use std::os::unix::fs::symlink;
+    let dir = TempDir::new().unwrap();
+    let views = dir.path().join("views");
+    fs::create_dir(&views).unwrap();
+    let backing = dir.path().join("ordinary.txt");
+    let link = views.join("status.yml");
+    fs::write(&backing, VIEW_DOCUMENT).unwrap();
+    symlink(&backing, &link).unwrap();
+    let listed = crate::vault::scan_views(dir.path());
+    assert_eq!(listed.len(), 1);
+    let root = Some(vault_root(&dir));
+    let unversioned =
+        save_note_content(link.clone(), "unversioned".into(), root.clone(), None).await;
+    assert!(unversioned.is_err());
+    assert!(is_saved_view_file(
+        link.to_string_lossy().into_owned(),
+        Some(dir.path().to_string_lossy().into_owned())
+    )
+    .await
+    .unwrap());
+    let revision = Some(crate::vault::guarded_write::file_revision(
+        VIEW_DOCUMENT.as_bytes(),
+    ));
+    assert_eq!(
+        save_note_content(link.clone(), "updated".into(), root, revision).await,
+        Err("ineligible".into())
+    );
+    assert_eq!(
+        crate::commands::vault::save_view_cmd(
+            dir.path().to_string_lossy().into_owned(),
+            "status.yml".into(),
+            listed[0].definition.clone()
+        ),
+        Err("ineligible".into())
+    );
+    assert_eq!(fs::read_to_string(backing).unwrap(), VIEW_DOCUMENT);
+    assert!(link.symlink_metadata().unwrap().is_symlink());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn saved_view_scan_ignores_foreign_and_dangling_links() {
+    use std::os::unix::fs::symlink;
+    let dir = TempDir::new().unwrap();
+    let outside = TempDir::new().unwrap();
+    let views = dir.path().join("views");
+    let view = outside.path().join("outside.yml");
+    fs::write(&view, VIEW_DOCUMENT).unwrap();
+    symlink(outside.path(), &views).unwrap();
+    assert!(crate::vault::scan_views(dir.path()).is_empty());
+    fs::remove_file(&views).unwrap();
+    fs::create_dir(&views).unwrap();
+    symlink(&view, views.join("foreign.yml")).unwrap();
+    symlink(dir.path().join("absent"), views.join("absent.yml")).unwrap();
+    assert!(crate::vault::scan_views(dir.path()).is_empty());
+    for name in ["foreign.yml", "absent.yml"] {
+        let path = views.join(name);
+        assert!(is_saved_view_file(
+            path.to_string_lossy().into_owned(),
+            Some(dir.path().to_string_lossy().into_owned())
+        )
+        .await
+        .is_err());
+        assert!(
+            save_note_content(path, "no".into(), Some(vault_root(&dir)), None)
+                .await
+                .is_err()
+        );
+    }
+    assert_eq!(fs::read_to_string(view).unwrap(), VIEW_DOCUMENT);
 }
