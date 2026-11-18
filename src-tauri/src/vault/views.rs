@@ -21,6 +21,8 @@ use super::VaultEntry;
 mod filter_edits;
 #[path = "views_persistence.rs"]
 mod persistence;
+#[path = "view_scalar_tokens.rs"]
+mod scalar_tokens;
 pub(crate) use persistence::save_view;
 pub use persistence::{ViewMutation, ViewWriteReceipt};
 

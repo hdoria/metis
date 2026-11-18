@@ -34,6 +34,16 @@ describe('desktop YAML view interoperability', () => {
     expect(write && parse(write.content)).toEqual({ ...parse(source), name: 'New name' })
   })
 
+  it('preserves a quoted explicitly typed decimal through a rename', () => {
+    const source = "name: Projects\nfilters: { all: [] }\nfuture: !!float '1.234567890123456789'\n"
+    const view = requiredView(parseMobileSavedViewFile({ content: source, relativePath: 'views/projects.yml' }, 0))
+    const update = applyMobileWorkspaceEditWithWrites({ ...workspaceScenarioForId('default'), views: [view] }, {
+      type: 'updateView', viewId: view.id, definition: { ...view.definition, name: 'Renamed' },
+    })
+    const write = update.writes.find(item => item.kind === 'saveView')
+    expect(write?.content).toContain('!!float "1.234567890123456789"')
+  })
+
   it.each([
     'filters: { all: null }',
     'filters:\n  all:',

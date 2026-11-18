@@ -1,4 +1,4 @@
-import { parseDocument, type Document, type YAMLMap } from 'yaml'
+import { parseDocument, type Document, type ScalarTag, type Tags, type YAMLMap } from 'yaml'
 import type { FilterGroupEdit } from '../../../../src/utils/viewFilterDraft'
 import { acyclicYamlValue, createViewYamlEdit, editableViewYamlNode, MobileViewYamlEditError, requireStableViewAliases, type ViewYamlEdit } from './mobileViewYamlAliases'
 import { editViewFilterGroup, requireViewYamlMap, setViewYamlValue } from './mobileViewYamlFilters'
@@ -66,10 +66,29 @@ export function editMobileViewYaml(
 
 function parseViewYamlForEdit(source: string) {
   if (source.length > maxSourceLength) throw new MobileViewYamlEditError()
-  // Keep exact integer scalars in the YAML tree even though the UI uses numbers.
-  const document = parseDocument(source, { ...documentOptions, intAsBigInt: true })
+  const document = parseDocument(source, {
+    ...documentOptions, intAsBigInt: true,
+    customTags: tags => tags.map(preserveNumericSource),
+  })
   if (hasYamlDiagnostics(document)) throw new MobileViewYamlEditError()
   return document
+}
+
+function preserveNumericSource(tag: Tags[number]): Tags[number] {
+  if (typeof tag === 'string' || tag.collection || !tag.stringify) return tag
+  if (!['tag:yaml.org,2002:float', 'tag:yaml.org,2002:int'].includes(tag.tag)) return tag
+  return { ...tag, stringify: numericStringifier(tag.stringify) }
+}
+
+type StringifyScalar = NonNullable<ScalarTag['stringify']>
+
+function numericStringifier(stringify: StringifyScalar): StringifyScalar {
+  // Parsed nodes carry their original token. Edits create a fresh node.
+  return (node, ...args) => {
+    if (node.source === undefined) return stringify(node, ...args)
+    // An explicit numeric tag can apply to quoted text. Keep that source a scalar.
+    return node.tag ? JSON.stringify(node.source) : node.source
+  }
 }
 
 function hasYamlDiagnostics(document: Document) {

@@ -120,17 +120,17 @@ fn patch_view(
 ) -> Result<ViewWriteReceipt, String> {
     let mut receipt = None;
     replace_existing_checked(root, target, revision, |content| {
-        let original: Mapping = serde_yaml::from_slice(content).map_err(|_| "invalid_view")?;
+        let source = std::str::from_utf8(content).map_err(|_| "invalid_view")?;
+        let _: Mapping = serde_yaml::from_str(source).map_err(|_| "invalid_view")?;
+        let (original, tokens) = super::scalar_tokens::ScalarTokens::parse(source)?;
         let mut updated = original.clone();
         edit(&mut updated)?;
         let published = if updated == original {
-            std::str::from_utf8(content)
-                .map_err(|_| "invalid_view")?
-                .to_owned()
+            source.to_owned()
         } else {
-            let _: ViewDefinition = serde_yaml::from_value(Value::Mapping(updated.clone()))
-                .map_err(|_| "invalid_view")?;
-            serde_yaml::to_string(&updated).map_err(|_| "invalid_view")?
+            let published = tokens.render(&updated)?;
+            let _: ViewDefinition = serde_yaml::from_str(&published).map_err(|_| "invalid_view")?;
+            published
         };
         let replacement = published.as_bytes().to_vec();
         receipt = Some(ViewWriteReceipt::new(published));

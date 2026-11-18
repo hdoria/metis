@@ -4,6 +4,9 @@ sort: modified:desc
 order: 3
 futureRoot:
   flag: true
+  decimal: 1.234567890123456789
+  exponent: 1.000000000000000009e-17
+  control: 0.125
 filters:
   all:
     - any:

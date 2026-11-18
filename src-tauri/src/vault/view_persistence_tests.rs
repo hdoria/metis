@@ -58,14 +58,26 @@ fn editing_a_saved_view_preserves_unedited_yaml_nodes() {
         file_revision(PORTABLE_KANBAN_VIEW.as_bytes())
     );
     assert_eq!(fs::read_to_string(&file).unwrap(), PORTABLE_KANBAN_VIEW);
+    let assert_numbers = || {
+        let content = fs::read_to_string(&file).unwrap();
+        for line in [
+            "decimal: 1.234567890123456789",
+            "exponent: 1.000000000000000009e-17",
+            "control: 0.125",
+        ] {
+            assert!(content.lines().any(|s| s.trim() == line), "Missing {line}");
+        }
+    };
     let mut expected = read_yaml(&file);
 
     patch_observed(&observed, "presentation", json!({"type": "list"})).unwrap();
+    assert_numbers();
     expected["presentation"]["type"] = "list".into();
     assert_eq!(read_yaml(&file), expected);
 
     let observed = scan_views(dir.path()).remove(0);
     patch_observed(&observed, "edit", json!({"name": "Renamed"})).unwrap();
+    assert_numbers();
     expected["name"] = "Renamed".into();
     assert_eq!(read_yaml(&file), expected);
 
@@ -109,6 +121,19 @@ fn editing_a_saved_view_preserves_unedited_yaml_nodes() {
     expected["presentation"]["kanban"]["columnOrder"] =
         serde_yaml::from_str("[null, Done, Todo]").unwrap();
     assert_eq!(read_yaml(&file), expected);
+}
+
+#[test]
+fn unsupported_tagged_numeric_edit_preserves_original_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = "name: Tagged\nfilters: { all: [] }\nfuture: !!float '1.234567890123456789'\n";
+    let file = view_file(dir.path(), source);
+    let observed = scan_views(dir.path()).remove(0);
+    assert_eq!(
+        patch_observed(&observed, "edit", json!({"name": "New"})),
+        Err("invalid_view".into())
+    );
+    assert_eq!(fs::read(file).unwrap(), source.as_bytes());
 }
 
 #[test]
