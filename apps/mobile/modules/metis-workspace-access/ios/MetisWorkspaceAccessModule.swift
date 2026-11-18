@@ -66,6 +66,8 @@ public class MetisWorkspaceAccessModule: Module {
       try managedWorkspaceText(uri).write(path, content: content, identifier: identifier)
     }
 
+    Function("supportsGuardedWorkspaceText") { true }
+
     AsyncFunction("saveWorkspaceTexts", self.saveTexts)
 
     Function("recoverWorkspaceText") { (uri: String) throws -> Bool in
@@ -149,12 +151,14 @@ public class MetisWorkspaceAccessModule: Module {
     return try copyWorkspace(from: source)
   }
 
-  private func saveTexts(_ uri: String, changes: [[String: String]], identifier: String) throws {
-    let entries = try changes.map { change -> WorkspaceTextChange in
-      guard let path = change["path"], let content = change["content"] else { throw WorkspaceFileError.invalidPath }
-      return WorkspaceTextChange(path: path, content: content)
+  private func saveTexts(_ uri: String, changes: [[String: String]], identifier: String) throws -> Bool {
+    let entries = try changes.map { try WorkspaceTextChange(bridgeFields: $0) }
+    do {
+      try managedWorkspaceText(uri).writeBatch(entries, identifier: identifier)
+      return true
+    } catch WorkspaceTextRecoveryError.sourceChanged {
+      return false
     }
-    try managedWorkspaceText(uri).writeBatch(entries, identifier: identifier)
   }
 
   private func beginSync(_ identifier: String) -> Bool {

@@ -1,3 +1,11 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { parse } from 'yaml'
+import { persistWorkspaceWrites } from '../screens/mobileWorkspaceWritePersistence'
+import { withWorkspaceOperation } from './git/workspaceOperationQueue'
+import { applyMobileWorkspaceEditWithWrites } from './mobileWorkspaceEditing'
+import { portableViewYaml, requiredView } from './mobileSavedViewsTestFixtures'
 import { describe, expect, it } from 'vitest'
 import { createFileSystemWorkspaceRepository, normalizedWorkspaceRelativePath, type WorkspaceFileSystem } from './fileSystemWorkspaceRepository'
 import { mobileFileKindForPath, type LocalVaultFile } from './localVaultSnapshot'
@@ -11,6 +19,96 @@ type MovePathInput = {
 }
 
 describe('createFileSystemWorkspaceRepository', () => {
+  it.each(['changed', 'deleted'] as const)('reports a %s View in a queued reorder without applying any stale writes', async (mutation) => {
+    const vault = disposableViewVault()
+    try {
+      const repository = createFileSystemWorkspaceRepository(vault.fileSystem)
+      const request = { source: 'native' as const, vaultRootUri: vault.root }
+      const before = repository.readSnapshot(request)
+      const reorder = applyMobileWorkspaceEditWithWrites(before, { direction: 'down', type: 'moveView', viewId: 'view-projects' })
+      let releaseQueue!: () => void
+      const waiting = new Promise<void>((resolve) => { releaseQueue = resolve })
+      const blocker = withWorkspaceOperation(vault.root, () => waiting)
+      const snapshotRef = { current: reorder.snapshot }
+      const persisted = persistWorkspaceWrites({
+        clearFailure: () => {},
+        isCurrentWrite: () => true,
+        onSaved: () => {},
+        repository,
+        repositoryRequest: request,
+        setFailedWrite: () => {},
+        setWorkspaceSnapshot: (update) => {
+          snapshotRef.current = typeof update === 'function' ? update(snapshotRef.current) : update
+        },
+        workspaceSnapshotRef: snapshotRef,
+        writes: reorder.writes,
+      })
+
+      const newer = vault.source.replace('futureLayout: compact', 'futureLayout: spacious')
+      if (mutation === 'changed') vault.write('views/projects.yml', newer)
+      else vault.remove('views/projects.yml')
+      releaseQueue()
+      await blocker
+      await persisted
+
+      expect(snapshotRef.current.sync.kind).toBe('writeFailed')
+      expect(vault.read('views/projects.yml')).toBe(mutation === 'changed' ? newer : null)
+      expect(vault.read('views/second.yml')).toBe(vault.second)
+      await expect(repository.persistWrites([{ kind: 'saveNote', path: 'Unrelated.md', content: '# Still writable' }], request))
+        .resolves.toBeUndefined()
+    } finally {
+      vault.close()
+    }
+  })
+
+  it('creates only new View paths and chains two saves from the optimistic snapshot', async () => {
+    const vault = disposableViewVault()
+    try {
+      const repository = createFileSystemWorkspaceRepository(vault.fileSystem)
+      const request = { source: 'native' as const, vaultRootUri: vault.root }
+      const before = repository.readSnapshot(request)
+      const view = requiredView(before.views?.find((candidate) => candidate.id === 'view-projects') ?? null)
+      const rename = applyMobileWorkspaceEditWithWrites(before, {
+        type: 'updateView', viewId: view.id, definition: { ...view.definition, name: 'First edit' },
+      })
+      const reorder = applyMobileWorkspaceEditWithWrites(rename.snapshot, { direction: 'down', type: 'moveView', viewId: view.id })
+      await Promise.all([repository.persistWrites(rename.writes, request), repository.persistWrites(reorder.writes, request)])
+      expect(parse(vault.read('views/projects.yml') ?? '')).toEqual({ ...parse(vault.source), name: 'First edit', order: 1 })
+
+      const creation = applyMobileWorkspaceEditWithWrites(reorder.snapshot, {
+        type: 'createView', definition: { name: 'A new view', icon: null, color: null, sort: null, filters: { all: [] } },
+      })
+      const existing = 'name: Created on desktop\nfilters: { all: [] }\n'
+      vault.write('views/a-new-view.yml', existing)
+      await expect(repository.persistWrites(creation.writes, request)).rejects.toThrow()
+      expect(vault.read('views/a-new-view.yml')).toBe(existing)
+    } finally {
+      vault.close()
+    }
+  })
+
+  it('restores exact desktop YAML without replacing a different file created after deletion', async () => {
+    const vault = disposableViewVault()
+    try {
+      const repository = createFileSystemWorkspaceRepository(vault.fileSystem)
+      const request = { source: 'native' as const, vaultRootUri: vault.root }
+      const before = repository.readSnapshot(request)
+      const view = requiredView(before.views?.find((candidate) => candidate.id === 'view-projects') ?? null)
+      const deletion = applyMobileWorkspaceEditWithWrites(before, { type: 'deleteView', viewId: view.id })
+      await repository.persistWrites(deletion.writes, request)
+      const restore = applyMobileWorkspaceEditWithWrites(deletion.snapshot, { type: 'restoreView', view })
+      await repository.persistWrites(restore.writes, request)
+      expect(vault.read('views/projects.yml')).toBe(vault.source)
+
+      const newer = 'name: Replacement\nfilters: { all: [] }\n'
+      vault.write('views/projects.yml', newer)
+      await expect(repository.persistWrites(restore.writes, request)).rejects.toThrow()
+      expect(vault.read('views/projects.yml')).toBe(newer)
+    } finally {
+      vault.close()
+    }
+  })
+
   it('requires an explicitly selected native vault root', async () => {
     const fileSystem = fakeWorkspaceFileSystem({
       'Hidden QA Note.md': '# Hidden QA Note\n',
@@ -218,6 +316,7 @@ type: Project
       path: 'New Note.md',
     }, {
       content: 'name: Mobile View\nfilters:\n  all: []\n',
+      expectedSource: null,
       kind: 'saveView',
       path: 'views/mobile-view.yml',
     }], { source: 'native', vaultRootUri: 'file:///vault' })
@@ -344,6 +443,44 @@ type: Project
     expect(normalizedWorkspaceRelativePath('/absolute.md')).toBeNull()
   })
 })
+
+function disposableViewVault() {
+  const root = mkdtempSync(join(tmpdir(), 'metis-view-'))
+  const source = portableViewYaml('kanban-extras.yml')
+  const second = 'name: Second\norder: 4\nfilters: { all: [] }\n'
+  const paths = ['views/projects.yml', 'views/second.yml']
+  const read = (path: string): string | null => {
+    try {
+      return readFileSync(join(root, path), 'utf8')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+      throw error
+    }
+  }
+  const write = (path: string, content: string) => {
+    const destination = join(root, path)
+    mkdirSync(dirname(destination), { recursive: true })
+    writeFileSync(destination, content, 'utf8')
+  }
+  const remove = (path: string) => rmSync(join(root, path))
+  write(paths[0], source)
+  write(paths[1], second)
+  const fileSystem: WorkspaceFileSystem = {
+    ...fakeWorkspaceFileSystem({}),
+    deleteTextFile: (_root, path) => remove(path),
+    readTextFile: (_root, path) => read(path),
+    readVaultDirectories: () => ['views'],
+    readVaultFiles: () => paths.flatMap((path, index) => {
+      const content = read(path)
+      return content === null ? [] : [localVaultFile(root, path, content, index)]
+    }),
+    writeTextFile: (_root, path, content) => write(path, content),
+    writeTextBatch: (_root, changes) => {
+      for (const change of changes) write(change.path, change.content)
+    },
+  }
+  return { root, source, second, read, write, remove, fileSystem, close: () => rmSync(root, { recursive: true, force: true }) }
+}
 
 function fakeWorkspaceFileSystem(initialFiles: Record<string, string>): WorkspaceFileSystem & {
   directories: () => string[]

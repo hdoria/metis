@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+
 import type { MobileNote, MobileSavedView } from './mobileWorkspaceModel'
 
 export function note(overrides: Partial<MobileNote>): MobileNote {
@@ -45,6 +47,10 @@ export function viewFixture(filename: string, name: string, order: number | null
     filename,
     id: `view-${filename.replace(/\.yml$/u, '')}`,
   }
+}
+
+export function portableViewYaml(filename: 'kanban-extras.yml' | 'filter-origin-edit.yml'): string {
+  return readFileSync(new URL(`../../../../tests/fixtures/saved-views/${filename}`, import.meta.url), 'utf8')
 }
 
 export function requiredView(view: MobileSavedView | null): MobileSavedView {

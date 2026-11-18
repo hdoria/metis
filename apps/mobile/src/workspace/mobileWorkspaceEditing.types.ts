@@ -1,3 +1,4 @@
+import type { FilterGroupEdit } from '../../../../src/utils/viewFilterDraft'
 import type { EditableNoteInput } from './mobileEditableNote'
 import type { MobileAllNotesFileVisibility, MobileCreateNoteDefaults, MobileNote, MobilePropertyDisplayMode, MobileNoteWidth, MobilePropertyValue, MobileSavedView, MobileTypeDefinition, MobileTypeDefinitions, MobileViewDefinition, MobileWorkspaceSnapshot } from './mobileWorkspaceModel'
 import type { MobileViewMoveDirection } from './mobileSavedViews'
@@ -48,9 +49,9 @@ export type MobileWorkspaceEdit =
   | { noteId: NoteId; organized: boolean; type: 'setOrganized' }
   | { mode: MobileNoteWidth; type: 'setDefaultNoteWidth' }
   | { definition: MobileViewDefinition; type: 'createView' }
-  | { definition: MobileViewDefinition; viewId: string; type: 'updateView' }
+  | { definition: MobileViewDefinition; viewId: string; type: 'updateView'; base?: MobileSavedView; filterPatch?: FilterGroupEdit }
   | { viewId: string; type: 'deleteView' }
-  | { view: MobileSavedView; viewIndex?: number; type: 'restoreView' }
+  | { view: MobileSavedView; viewIndex?: number; type: 'restoreView'; expectedSource?: string | null }
   | { direction: MobileViewMoveDirection; viewId: string; type: 'moveView' }
   | { allNotesFileVisibility?: MobileAllNotesFileVisibility; listPropertiesDisplay: string[]; target: 'allNotes' | 'inbox'; type: 'updatePrimaryNoteListProperties' }
   | { key: FrontmatterKey; mode: MobilePropertyDisplayMode | null; type: 'updatePropertyDisplayMode' }
@@ -92,7 +93,7 @@ export type MobileWorkspaceWrite =
   | { kind: 'moveNote'; path: string; toPath: string }
   | { kind: 'renameFolder'; path: string; toPath: string }
   | { content: MarkdownContent; kind: 'saveNote'; path: string }
-  | { content: MarkdownContent; kind: 'saveView'; path: string }
+  | { content: MarkdownContent; expectedSource: string | null; kind: 'saveView'; path: string }
   | { config: MobileWorkspaceSnapshot['vaultConfig']; kind: 'saveVaultConfig' }
   | { kind: 'deleteView'; path: string }
 

@@ -1,8 +1,36 @@
 import Foundation
 
+enum WorkspaceTextSourceExpectation { case any, absent, exact(Data) }
+
 struct WorkspaceTextChange {
   let path: String
   let content: String
+  let expectedSource: WorkspaceTextSourceExpectation
+
+  init(path: String, content: String, expectedSource: WorkspaceTextSourceExpectation = .any) {
+    self.path = path
+    self.content = content
+    self.expectedSource = expectedSource
+  }
+
+  init(bridgeFields: [String: String]) throws {
+    guard let path = bridgeFields["path"], let content = bridgeFields["content"] else {
+      throw WorkspaceFileError.invalidPath
+    }
+    let expectedSource: WorkspaceTextSourceExpectation
+    switch bridgeFields["sourceExpectation"] {
+    case nil:
+      expectedSource = .any
+    case "absent":
+      expectedSource = .absent
+    case "exact":
+      guard let source = bridgeFields["expectedSource"] else { throw WorkspaceTextRecoveryError.invalidRecord }
+      expectedSource = .exact(Data(source.utf8))
+    default:
+      throw WorkspaceTextRecoveryError.invalidRecord
+    }
+    self.init(path: path, content: content, expectedSource: expectedSource)
+  }
 
   var fingerprint: WorkspaceTextFingerprint {
     .init(path: path, digest: textRecoveryDigest(Data(content.utf8)))

@@ -1,3 +1,6 @@
+import { parse } from 'yaml'
+import { parseMobileSavedViewFile } from './mobileSavedViews'
+import { portableViewYaml, requiredView } from './mobileSavedViewsTestFixtures'
 import { describe, expect, it } from 'vitest'
 import { workspaceScenarioForId } from '../fixtures/workspaceFixtures'
 import { applyMobileWorkspaceEditWithWrites } from './mobileWorkspaceEditing'
@@ -19,6 +22,7 @@ describe('applyMobileWorkspaceEdit', () => {
 
     expect(result.writes).toContainEqual({
       content: expect.stringContaining('name: "Procedures"'),
+      expectedSource: null,
       kind: 'saveView',
       path: 'views/procedures.yml',
     })
@@ -125,6 +129,23 @@ describe('applyMobileWorkspaceEdit', () => {
     })
   })
 
+  it('changes order only and restores the original desktop YAML after deletion', () => {
+    const source = portableViewYaml('kanban-extras.yml')
+    const view = requiredView(parseMobileSavedViewFile({ content: source, relativePath: 'views/projects.yml' }, 0))
+    const second = requiredView(parseMobileSavedViewFile({
+      content: 'name: Second\norder: 4\nfilters: { all: [] }\n',
+      relativePath: 'views/second.yml',
+    }, 1))
+    const snapshot = { ...workspaceScenarioForId('default'), views: [view, second] }
+    const moved = applyMobileWorkspaceEditWithWrites(snapshot, { direction: 'down', type: 'moveView', viewId: view.id })
+    const movedWrite = moved.writes.find((write) => write.kind === 'saveView' && write.path === 'views/projects.yml')
+    expect(movedWrite?.kind === 'saveView' && parse(movedWrite.content)).toEqual({ ...parse(source), order: 1 })
+
+    const removed = applyMobileWorkspaceEditWithWrites(snapshot, { type: 'deleteView', viewId: view.id })
+    const restored = applyMobileWorkspaceEditWithWrites(removed.snapshot, { type: 'restoreView', view })
+    expect(restored.writes[0]).toMatchObject({ kind: 'saveView', path: 'views/projects.yml', content: source })
+  })
+
   it('moves saved views and persists desktop-style dense order values', () => {
     const base = applyMobileWorkspaceEditWithWrites(workspaceScenarioForId('default'), {
       definition: {
@@ -144,7 +165,7 @@ describe('applyMobileWorkspaceEdit', () => {
 
     expect(result.snapshot.views?.map((view) => view.filename)).toEqual(['essays.yml', 'active-procedures.yml'])
     expect(result.snapshot.views?.map((view) => view.definition.order)).toEqual([0, 1])
-    expect(result.writes).toEqual([
+    expect(result.writes).toMatchObject([
       {
         content: expect.stringContaining('order: 0'),
         kind: 'saveView',

@@ -49,7 +49,7 @@ struct WorkspaceFileIndex {
   }
 
   private func fileRecord(_ url: URL, path: String, values: URLResourceValues) throws -> [String: Any] {
-    let content = try textContent(url)
+    let content = try textContent(url, path: path)
     return [
       "absolutePath": publishedRoot.appendingPathComponent(path).absoluteString,
       "content": content,
@@ -62,9 +62,16 @@ struct WorkspaceFileIndex {
     ]
   }
 
-  private func textContent(_ url: URL) throws -> String {
+  private func textContent(_ url: URL, path: String) throws -> String {
     guard workspaceTextExtensions.contains(url.pathExtension.lowercased())
       || workspaceTextFileNames.contains(url.lastPathComponent.lowercased()) else { return "" }
+    let parts = path.split(separator: "/")
+    if parts.count == 2, parts.first == "views", ["yaml", "yml"].contains(url.pathExtension) {
+      let bytes = try Data(contentsOf: url)
+      guard let decoded = String(data: bytes, encoding: .utf8) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
+      // Foundation strips the leading BOM; the guarded writer expects every original byte.
+      return bytes.starts(with: [0xEF, 0xBB, 0xBF]) ? "\u{FEFF}" + decoded : decoded
+    }
     return try String(contentsOf: url, encoding: .utf8)
   }
 

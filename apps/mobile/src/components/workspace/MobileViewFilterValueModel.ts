@@ -42,10 +42,9 @@ export function mobileViewFilterConditionWithOperator(
   op: MobileViewFilterOp,
   regexEnabled = condition.regex === true,
 ): MobileViewFilterCondition {
-  const next: MobileViewFilterCondition = {
-    field: condition.field,
-    op,
-  }
+  const next: MobileViewFilterCondition = { ...condition, op }
+  delete next.value
+  delete next.regex
   if (noValueFilterOps.has(op)) return next
 
   next.value = mobileViewFilterValueForOperator(condition, op)

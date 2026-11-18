@@ -82,21 +82,25 @@ function seedWorkspaceViewWrites() {
   return [
     {
       content: oldNativeProofViewContent(),
+      expectedSource: null,
       kind: 'saveView' as const,
       path: 'views/old-native-proof.yml',
     },
     {
       content: updateNativeProofViewContent(),
+      expectedSource: null,
       kind: 'saveView' as const,
       path: 'views/update-native-proof.yml',
     },
     {
       content: orderedNativeProofViewContent(reorderedViewAlphaName, 30),
+      expectedSource: null,
       kind: 'saveView' as const,
       path: 'views/order-alpha.yml',
     },
     {
       content: orderedNativeProofViewContent(reorderedViewBetaName, 31),
+      expectedSource: null,
       kind: 'saveView' as const,
       path: 'views/order-beta.yml',
     },

@@ -1,3 +1,4 @@
+import { mobileSavedViewSource } from "../workspace/mobileSavedViews";
 import {
 	mobileAllNotesFileVisibilityFromVaultConfig,
 	mobileDefaultNoteWidthFromVaultConfig,
@@ -222,7 +223,7 @@ function recordViewHistory(
 
 	for (const view of previousViews) {
 		if (nextViewsById.has(view.id)) continue;
-		entry.undoEdits.push(restoreViewEdit(view, previousViews));
+		entry.undoEdits.push(restoreViewEdit(view, previousViews, null));
 		entry.redoEdits.push({ viewId: view.id, type: "deleteView" });
 	}
 }
@@ -235,10 +236,14 @@ function recordNextViewHistory(
 ) {
 	if (!previousView) {
 		entry.undoEdits.push({ viewId: view.id, type: "deleteView" });
-		entry.redoEdits.push(restoreViewEdit(view, views.nextViews));
+		entry.redoEdits.push(restoreViewEdit(view, views.nextViews, null));
 	} else if (!sameJson(previousView, view)) {
-		entry.undoEdits.push(restoreViewEdit(previousView, views.previousViews));
-		entry.redoEdits.push(restoreViewEdit(view, views.nextViews));
+		entry.undoEdits.push(
+			restoreViewEdit(previousView, views.previousViews, mobileSavedViewSource(view)),
+		);
+		entry.redoEdits.push(
+			restoreViewEdit(view, views.nextViews, mobileSavedViewSource(previousView)),
+		);
 	}
 }
 
@@ -358,9 +363,11 @@ function emptyHistoryEntry(): MobileWorkspaceHistoryEntry {
 function restoreViewEdit(
 	view: MobileSavedView,
 	views: MobileSavedView[],
+	expectedSource: string | null,
 ): WorkspaceHistoryEdit {
 	return {
 		type: "restoreView",
+		expectedSource,
 		view,
 		viewIndex: views.findIndex((candidate) => candidate.id === view.id),
 	};

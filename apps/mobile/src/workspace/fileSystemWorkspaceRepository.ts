@@ -18,6 +18,8 @@ import type {
 import { trackWorkspacePathWrites } from "./workspacePathGenerations";
 import {
 	type WorkspaceTextBatchWriter,
+	type WorkspaceTextChange,
+	WorkspaceViewSourceChanged,
 	workspaceTextBatch,
 } from "./workspaceTextBatch";
 import {
@@ -63,6 +65,7 @@ export type WorkspaceFileSystem = {
 		content: string,
 	) => WorkspaceMutation;
 	writeTextBatch?: WorkspaceTextBatchWriter;
+	writeGuardedTextBatch?: WorkspaceTextBatchWriter;
 };
 
 export type WorkspaceFileIndex = {
@@ -159,12 +162,58 @@ function workspaceWriteOperations(
 	root: string,
 	writes: MobileWorkspaceWrite[],
 ) {
-	const batchWriter = fileSystem.writeTextBatch;
-	const batch = batchWriter && workspaceTextBatch(writes);
-	if (batch) return [() => batchWriter(root, batch)];
-	return writes.map(
-		(write) => () => persistWorkspaceWrite(fileSystem, root, write),
-	);
+	const hasViewWrites = writes.some((write) => write.kind === "saveView");
+	const batchWriter = hasViewWrites ? fileSystem.writeGuardedTextBatch : fileSystem.writeTextBatch;
+	if (batchWriter && (hasViewWrites || writes.length > 1)) {
+		const batch = workspaceTextBatch(writes);
+		if (batch) return [() => batchWriter(root, batch)];
+	}
+	const operations: (() => WorkspaceMutation)[] = [];
+	let views: ViewWrite[] = [];
+	for (const write of writes) {
+		if (write.kind === "saveView") {
+			views.push(write);
+			continue;
+		}
+		if (views.length) {
+			operations.push(workspaceViewWriteOperation(fileSystem, root, views));
+			views = [];
+		}
+		operations.push(() => persistWorkspaceWrite(fileSystem, root, write));
+	}
+	if (views.length) operations.push(workspaceViewWriteOperation(fileSystem, root, views));
+	return operations;
+}
+
+type ViewWrite = Extract<MobileWorkspaceWrite, { kind: "saveView" }>;
+
+function workspaceViewWriteOperation(
+	fileSystem: WorkspaceFileSystem,
+	root: string,
+	writes: ViewWrite[],
+) {
+	let pending: WorkspaceTextChange[] | null = null;
+	return async () => {
+		pending ??= workspaceTextBatch(writes);
+		if (!pending) throw new Error("invalidWorkspaceViewWrites");
+		if (fileSystem.writeGuardedTextBatch) {
+			await fileSystem.writeGuardedTextBatch(root, pending);
+			return;
+		}
+
+		const requireExpectedSource = ({ path, expectedSource }: WorkspaceTextChange) => {
+			if (fileSystem.readTextFile(root, path) !== expectedSource) {
+				throw new WorkspaceViewSourceChanged();
+			}
+		};
+		for (const change of pending) requireExpectedSource(change);
+		while (pending.length) {
+			const change = pending[0];
+			requireExpectedSource(change);
+			await fileSystem.writeTextFile(root, change.path, change.content);
+			pending.shift();
+		}
+	};
 }
 
 function recoveredWorkspaceIndex(
@@ -179,7 +228,7 @@ function recoveredWorkspaceIndex(
 function persistWorkspaceWrite(
 	fileSystem: WorkspaceFileSystem,
 	rootUri: string,
-	write: MobileWorkspaceWrite,
+	write: Exclude<MobileWorkspaceWrite, ViewWrite>,
 ) {
 	if (write.kind === "saveVaultConfig") {
 		return persistVaultConfig(fileSystem, rootUri, write.config);
@@ -223,8 +272,7 @@ function persistMoveOrTextWrite(
 				| "createNote"
 				| "moveNote"
 				| "renameFolder"
-				| "saveNote"
-				| "saveView";
+				| "saveNote";
 		}
 	>,
 ) {
@@ -248,7 +296,7 @@ function persistMoveOrTextWrite(
 }
 
 function isDeleteTextWrite(
-	write: MobileWorkspaceWrite,
+	write: Exclude<MobileWorkspaceWrite, ViewWrite>,
 ): write is Extract<
 	MobileWorkspaceWrite,
 	{ kind: "deleteNote" | "deleteView" }

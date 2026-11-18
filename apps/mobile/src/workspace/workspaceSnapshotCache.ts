@@ -1,3 +1,4 @@
+import { mobileSavedViewPath } from './mobileSavedViews'
 import type { LocalVaultSnapshotOptions } from './localVaultSnapshot'
 import type { MobileNote, MobileWorkspaceSnapshot } from './mobileWorkspaceModel'
 import { absoluteDate, relativeDate } from './localVaultPresentation'
@@ -50,6 +51,7 @@ function validSnapshot(snapshot: MobileWorkspaceSnapshot, options: LocalVaultSna
   const notes = [...snapshot.notes, ...snapshot.allNotes ?? []]
   if (!notes.every(note => sameEditableText(note, files))) return false
   if (!snapshot.notes.every(note => typeof note.rawContent === 'string')) return false
+  if (snapshot.views?.some(view => typeof view.sourceYaml !== 'string' || files.get(mobileSavedViewPath(view.filename))?.content !== view.sourceYaml)) return false
   return Object.values(snapshot.typeDefinitions ?? {}).every(type => sameTypeSource(type, files))
 }
 

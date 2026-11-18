@@ -1,10 +1,28 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { evaluateMobileSavedView, parseMobileSavedViewFile } from './mobileSavedViews'
-import { note, requiredView } from './mobileSavedViewsTestFixtures'
+import { note, portableViewYaml, requiredView } from './mobileSavedViewsTestFixtures'
 
 describe('mobile saved views', () => {
   afterEach(() => vi.useRealTimers())
 
+
+  it('exposes desktop presentation while evaluating the same mobile List', () => {
+    const content = portableViewYaml('kanban-extras.yml')
+    const view = requiredView(parseMobileSavedViewFile({ content, relativePath: 'views/projects.yml' }, 0))
+
+    expect(view.definition.presentation).toEqual({
+      type: 'kanban',
+      futureLayout: 'compact',
+      kanban: {
+        property: 'Status',
+        columnOrder: ['Todo', 'Doing', 'Done', null],
+        futureColumns: { hideEmpty: true },
+      },
+    })
+    expect(evaluateMobileSavedView(view, [note({ status: 'Active' }), note({ status: 'Done' })])).toEqual([
+      note({ status: 'Active' }),
+    ])
+  })
 
   it('parses desktop saved-view YAML and evaluates filters against mobile notes', () => {
     const view = parseMobileSavedViewFile({

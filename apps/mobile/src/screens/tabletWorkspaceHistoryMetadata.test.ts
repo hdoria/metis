@@ -71,6 +71,7 @@ describe('tablet workspace editing history', () => {
     expect(undoWrites).toEqual([
       {
         content: expect.stringContaining('name: "Active Procedures"'),
+        expectedSource: null,
         kind: 'saveView',
         path: 'views/active-procedures.yml',
       },

@@ -26,6 +26,17 @@ import {
 	readWorkspaceTextFileAsync,
 } from "./expoWorkspaceFileSystem";
 
+it("retains the UTF-8 BOM of a saved View for the write precondition", () => {
+	const source = "\uFEFFname: Projects\n";
+	const bytes = new TextEncoder().encode(source);
+	const file = {
+		bytesSync: () => bytes,
+		info: () => ({ size: bytes.length }),
+		uri: "file:///vault/views/projects.yml",
+	};
+	expect(localVaultFile(file as never, "views/projects.yml").content).toBe(source);
+});
+
 it("treats text files with invalid UTF-8 as binary instead of failing the vault read", () => {
 	const bytes = new Uint8Array([0x50, 0x72, 0x61, 0x67, 0x75, 0x65, 0xe1]);
 	const file = {

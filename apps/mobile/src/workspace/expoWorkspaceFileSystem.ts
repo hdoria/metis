@@ -18,6 +18,7 @@ import {
 	recoverNativeWorkspaceText,
 	writeNativeWorkspaceText,
 } from "./workspaceTextRecovery";
+import { isMobileSavedViewPath } from "./mobileSavedViews";
 import { requireWorkspaceWritePath } from "./workspaceWriteValidation";
 
 type ExpoFileSystemModule = {
@@ -35,6 +36,9 @@ let expoFileSystemModule: ExpoFileSystemModule | null = null;
 
 export const expoWorkspaceFileSystem: WorkspaceFileSystem = {
 	get writeTextBatch() {
+		return nativeWorkspaceTextBatchWriter();
+	},
+	get writeGuardedTextBatch() {
 		return nativeWorkspaceTextBatchWriter();
 	},
 	recoverPendingWrites: (rootUri) => {
@@ -70,7 +74,10 @@ export const expoWorkspaceFileSystem: WorkspaceFileSystem = {
 		if (!normalizedPath) return null;
 
 		const file = workspaceFile(expoFileSystem(), rootUri, normalizedPath);
-		return file.exists ? file.textSync() : null;
+		if (!file.exists) return null;
+		return isMobileSavedViewPath(normalizedPath)
+			? decodeWorkspaceText(file.bytesSync(), normalizedPath)
+			: file.textSync();
 	},
 	readTextFileAsync: (rootUri, relativePath) =>
 		readWorkspaceTextFileAsync(expoFileSystem(), rootUri, relativePath),
@@ -233,7 +240,7 @@ export function localVaultFile(
 	if (fileKind !== "binary") {
 		const bytes = file.bytesSync();
 		try {
-			content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+			content = decodeWorkspaceText(bytes, relativePath);
 		} catch (error) {
 			if (!(error instanceof TypeError)) throw error;
 			fileKind = "binary";
@@ -252,6 +259,13 @@ export function localVaultFile(
 		relativePath,
 		size: info.size ?? content.length,
 	};
+}
+
+function decodeWorkspaceText(bytes: Uint8Array, path: string): string {
+	return new TextDecoder("utf-8", {
+		fatal: true,
+		ignoreBOM: isMobileSavedViewPath(path),
+	}).decode(bytes);
 }
 
 function localFileTime(

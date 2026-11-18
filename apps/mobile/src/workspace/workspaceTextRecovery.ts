@@ -1,12 +1,16 @@
-import { optionalNativeWorkspaceAccessModule } from './nativeWorkspaceAccess'
+import { optionalNativeWorkspaceAccessModule, type NativeWorkspaceAccessModule } from './nativeWorkspaceAccess'
 import { runNativeWorkspaceMutation } from './nativeWorkspaceMutation'
-import type { WorkspaceTextBatchWriter, WorkspaceTextChange } from './workspaceTextBatch'
+import { WorkspaceViewSourceChanged, type WorkspaceTextBatchWriter, type WorkspaceTextChange } from './workspaceTextBatch'
 
-type NativeTextRecovery = {
-  createWorkspaceOperationId?: () => string
-  saveWorkspaceText?: (root: string, path: string, content: string, identifier: string) => Promise<void>
-  saveWorkspaceTexts?: (root: string, changes: WorkspaceTextChange[], identifier: string) => Promise<void>
-  recoverWorkspaceText?: (root: string) => boolean
+type NativeTextRecovery = Pick<NativeWorkspaceAccessModule,
+  'createWorkspaceOperationId' | 'saveWorkspaceText' | 'saveWorkspaceTexts' |
+  'recoverWorkspaceText' | 'supportsGuardedWorkspaceText'
+>
+
+function nativeTextChange({ path, content, expectedSource }: WorkspaceTextChange): Record<string, string> {
+  if (expectedSource === null) return { path, content, sourceExpectation: 'absent' }
+  if (expectedSource !== undefined) return { path, content, sourceExpectation: 'exact', expectedSource }
+  return { path, content }
 }
 
 export function nativeWorkspaceTextBatchWriter(
@@ -15,10 +19,17 @@ export function nativeWorkspaceTextBatchWriter(
   if (!module) return undefined
   return (root, changes) => {
     if (!module.saveWorkspaceTexts || !module.createWorkspaceOperationId) throw new Error('nativeTextRecoveryUnavailable')
+    if (changes.some(({ expectedSource }) => expectedSource !== undefined) && !module.supportsGuardedWorkspaceText?.()) {
+      throw new Error('nativeTextRecoveryUnavailable')
+    }
     const key = JSON.stringify(['text-batch', root, changes])
     const perform = module.saveWorkspaceTexts
-    return runNativeWorkspaceMutation(module, key, module.createWorkspaceOperationId,
-      (identifier) => perform(root, changes, identifier))
+    let sourceChanged = false
+    return runNativeWorkspaceMutation(module, key, module.createWorkspaceOperationId, async (identifier) => {
+      sourceChanged = await perform(root, changes.map(nativeTextChange), identifier) === false
+    }).then(() => {
+      if (sourceChanged) throw new WorkspaceViewSourceChanged()
+    })
   }
 }
 

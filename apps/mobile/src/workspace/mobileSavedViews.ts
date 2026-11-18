@@ -1,4 +1,6 @@
-import { parseMobileViewDefinition } from './mobileViewYaml'
+import { editMobileViewYaml, parseMobileViewDefinition } from './mobileViewYaml'
+import type { FilterGroupEdit } from '../../../../src/utils/viewFilterDraft'
+import type { MobileWorkspaceWrite } from './mobileWorkspaceEditing.types'
 import type {
   MobileNote,
   MobileSavedView,
@@ -46,7 +48,7 @@ type YamlScalar = string | number | boolean | null
 
 
 export function parseMobileSavedViewFile(file: ViewFileSource, index: ViewIndex): MobileSavedView | null {
-  if (!isViewFile(file.relativePath)) return null
+  if (!isMobileSavedViewPath(file.relativePath)) return null
 
   const filename = file.relativePath.split('/').at(-1) ?? `view-${index + 1}.yml`
   const definition = parseMobileViewDefinition(file.content, fallbackViewName(filename, index))
@@ -56,6 +58,7 @@ export function parseMobileSavedViewFile(file: ViewFileSource, index: ViewIndex)
     definition,
     filename,
     id: mobileSavedViewId(filename),
+    sourceYaml: file.content,
   }
 }
 
@@ -88,10 +91,7 @@ export function moveMobileSavedView(
 }
 
 export function mobileSavedViewOrderUpdates(views: MobileSavedView[]): MobileSavedView[] {
-  return views.map((view, order) => ({
-    ...view,
-    definition: { ...view.definition, order },
-  }))
+  return views.map((view, order) => updateMobileSavedViewSource(view, { ...view.definition, order }))
 }
 
 export function evaluateMobileSavedView(view: MobileSavedView, notes: MobileNote[]): MobileNote[] {
@@ -132,7 +132,36 @@ export function serializeMobileSavedViewDefinition(definition: MobileViewDefinit
   return `${lines.join('\n')}\n`
 }
 
-function isViewFile(path: ViewPath) {
+export function mobileSavedViewWrite(
+  view: MobileSavedView,
+  expectedSource: string | null,
+): { view: MobileSavedView; write: Extract<MobileWorkspaceWrite, { kind: 'saveView' }> } {
+  const content = mobileSavedViewSource(view)
+  return {
+    view: { ...view, sourceYaml: content },
+    write: { content, expectedSource, kind: 'saveView', path: mobileSavedViewPath(view.filename) },
+  }
+}
+
+export function mobileSavedViewSource(view: MobileSavedView): string {
+  return view.sourceYaml ?? serializeMobileSavedViewDefinition(view.definition)
+}
+
+export function updateMobileSavedViewSource(
+  view: MobileSavedView,
+  definition: MobileViewDefinition,
+  filterPatch?: FilterGroupEdit,
+): MobileSavedView {
+  const sourceYaml = view.sourceYaml === undefined
+    ? serializeMobileSavedViewDefinition(definition)
+    : editMobileViewYaml(view.sourceYaml, view.definition, definition, filterPatch)
+  if (sourceYaml === view.sourceYaml) return view
+  const persisted = view.sourceYaml === undefined ? definition : parseMobileViewDefinition(sourceYaml, definition.name)
+  if (!persisted) throw new Error('invalidMobileViewYaml')
+  return { ...view, definition: persisted, sourceYaml }
+}
+
+export function isMobileSavedViewPath(path: ViewPath) {
   return /^views\/[^/]+\.ya?ml$/u.test(path)
 }
 

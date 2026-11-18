@@ -1,4 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { parse } from 'yaml'
+import { workspaceScenarioForId } from '../fixtures/workspaceFixtures'
+import { parseMobileSavedViewFile } from '../workspace/mobileSavedViews'
+import { portableViewYaml, requiredView } from '../workspace/mobileSavedViewsTestFixtures'
+import { applyMobileWorkspaceEditWithWrites } from '../workspace/mobileWorkspaceEditing'
+import { openViewActions } from './tabletWorkspaceActionOpeners'
+import { emptyReadOnlyForm } from './tabletWorkspaceActionForms'
+import { describe, expect, it, vi } from 'vitest'
 import { requiredFixture } from '../fixtures/requiredFixture'
 import { workspaceScenarios } from '../fixtures/workspaceFixtures'
 import type { MobileViewFilterGroup } from '../workspace/mobileWorkspaceModel'
@@ -6,6 +13,8 @@ import {
   viewDefinitionCreateEdit,
   viewDefinitionSaveEdit,
 } from './tabletWorkspaceViewDefinitionSave'
+
+vi.mock('expo-clipboard', () => ({ setStringAsync: async () => true }))
 
 describe('tablet workspace view definition save', () => {
   it('creates saved-view metadata, filters, display columns, and sort as a desktop create edit', () => {
@@ -156,6 +165,94 @@ describe('tablet workspace view definition save', () => {
           ],
         },
       },
+    })
+  })
+
+  it('edits duplicate filter fields in place while preserving their metadata and the exact untouched integer', () => {
+    const relativePath = 'views/projects.yml'
+    const view = requiredView(parseMobileSavedViewFile({
+      content: portableViewYaml('filter-origin-edit.yml'),
+      relativePath,
+    }, 0))
+    const snapshot = { ...workspaceScenarioForId('default'), views: [view] }
+    const form = { ...emptyReadOnlyForm }
+    openViewActions({
+      snapshot,
+      selection: { id: view.id, label: 'Projects', sectionId: 'views' },
+      setOpenAction: () => {},
+      updateReadOnlyForm: (key, value) => { form[key] = value },
+    })
+    const filters = form.viewFilters
+    if (!('all' in filters)) throw new Error('Expected all filters')
+    const [id, first, second] = filters.all
+    form.viewFilters = { ...filters, all: [id, { ...first, value: 'Done' }, { ...second, value: 'Todo' }] }
+    const edit = requiredFixture(viewDefinitionSaveEdit(form, view.id, [view]))
+    const result = applyMobileWorkspaceEditWithWrites(snapshot, edit)
+    const write = result.writes.find((candidate) => candidate.kind === 'saveView')
+
+    expect(write && parse(write.content, { intAsBigInt: true })).toEqual({
+      name: 'Projects',
+      filters: {
+        all: [
+          { field: 'id', op: 'equals', value: 9007199254740993n },
+          { field: 'status', op: 'equals', value: 'Done', extra: 'first' },
+          { field: 'status', op: 'equals', value: 'Todo', extra: 'second' },
+        ],
+      },
+    })
+  })
+
+  it('leaves loaded metadata intact when the tablet editor changes only color', () => {
+    const view = requiredView(parseMobileSavedViewFile({
+      content: "name: ' Projects '\nicon: ' star '\nsort: ' modified:desc '\nlistPropertiesDisplay: [Status, Status]\n",
+      relativePath: 'views/projects.yml',
+    }, 0))
+    const snapshot = { ...workspaceScenarioForId('default'), views: [view] }
+    const form = { ...emptyReadOnlyForm }
+    openViewActions({
+      snapshot,
+      selection: { id: view.id, label: view.definition.name, sectionId: 'views' },
+      setOpenAction: () => {},
+      updateReadOnlyForm: (key, value) => { form[key] = value },
+    })
+    form.viewTone = 'blue'
+    const edit = requiredFixture(viewDefinitionSaveEdit(form, view.id, [view]))
+    const result = applyMobileWorkspaceEditWithWrites(snapshot, edit)
+    const write = result.writes.find((candidate) => candidate.kind === 'saveView')
+
+    expect(write && parse(write.content)).toEqual({
+      name: ' Projects ',
+      icon: ' star ',
+      color: 'blue',
+      sort: ' modified:desc ',
+      listPropertiesDisplay: ['Status', 'Status'],
+    })
+  })
+
+  it('updates one alias-backed filter while preserving the source and its other alias', () => {
+    const content = 'name: Projects\nshared: &condition { field: status, op: equals, value: Todo, extra: keep }\nfilters: { all: [*condition, *condition] }\n'
+    const view = requiredView(parseMobileSavedViewFile({ content, relativePath: 'views/projects.yml' }, 0))
+    const snapshot = { ...workspaceScenarioForId('default'), views: [view] }
+    const form = { ...emptyReadOnlyForm }
+    openViewActions({
+      snapshot,
+      selection: { id: view.id, label: view.definition.name, sectionId: 'views' },
+      setOpenAction: () => {},
+      updateReadOnlyForm: (key, value) => { form[key] = value },
+    })
+    const filters = form.viewFilters
+    if (!('all' in filters)) throw new Error('Expected all filters')
+    const [first, second] = filters.all
+    form.viewFilters = { ...filters, all: [{ ...first, value: 'Done' }, second] }
+    const edit = requiredFixture(viewDefinitionSaveEdit(form, view.id, [view]))
+    const result = applyMobileWorkspaceEditWithWrites(snapshot, edit)
+    const write = result.writes.find((candidate) => candidate.kind === 'saveView')
+
+    const unchanged = { field: 'status', op: 'equals', value: 'Todo', extra: 'keep' }
+    expect(write && parse(write.content)).toEqual({
+      name: 'Projects',
+      shared: unchanged,
+      filters: { all: [{ ...unchanged, value: 'Done' }, unchanged] },
     })
   })
 

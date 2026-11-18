@@ -1,3 +1,4 @@
+import { buildFilterGroupEdit } from '../../../../src/utils/viewFilterDraft'
 import type { MobileWorkspaceEdit } from '../workspace/mobileWorkspaceEditing'
 import { normalizedDisplayProperties } from '../workspace/mobileWorkspaceEditing'
 import {
@@ -20,7 +21,7 @@ type ViewDefinitionSaveEdit = Extract<MobileWorkspaceEdit, { type: 'updateView' 
 type ViewDefinitionForm = Pick<
   TabletReadOnlyForm,
   'viewDisplayProperties' | 'viewFilters' | 'viewIcon' | 'viewName' | 'viewSort' | 'viewTone'
->
+> & Partial<Pick<TabletReadOnlyForm, 'editingView'>>
 const listFilterOps = new Set<MobileViewFilterOp>(['any_of', 'none_of'])
 const noValueFilterOps = new Set<MobileViewFilterOp>(['is_empty', 'is_not_empty'])
 const regexFilterOps = new Set<MobileViewFilterOp>(['contains', 'equals', 'not_contains', 'not_equals'])
@@ -49,19 +50,28 @@ export function viewDefinitionSaveEdit(
   viewId: string,
   views: MobileSavedView[],
 ): ViewDefinitionSaveEdit | null {
-  const view = views.find((candidate) => candidate.id === viewId)
+  const base = form.editingView?.view.id === viewId ? form.editingView : undefined
+  const view = base?.view ?? views.find((candidate) => candidate.id === viewId)
   const trimmedName = form.viewName.trim()
   if (!view || !trimmedName) return null
 
+  const filterPatch = base && buildFilterGroupEdit(view.definition.filters, form.viewFilters)
+  const filters = filterPatch ? form.viewFilters : base?.view.definition.filters ?? cloneFilterGroup(form.viewFilters)
+  const displayProperties = normalizedDisplayProperties(form.viewDisplayProperties)
+  const initialDisplayProperties = base && normalizedDisplayProperties(base.displayProperties)
+  const unchangedDisplayProperties = initialDisplayProperties &&
+    displayProperties.length === initialDisplayProperties.length &&
+    displayProperties.every((value, index) => value === initialDisplayProperties[index])
   return {
+    ...(base && { base: view, filterPatch }),
     definition: {
       ...view.definition,
       color: form.viewTone,
-      filters: cloneFilterGroup(form.viewFilters),
-      icon: normalizedOptionalIcon(form.viewIcon),
-      listPropertiesDisplay: normalizedDisplayProperties(form.viewDisplayProperties),
-      name: trimmedName,
-      sort: normalizedOptionalSort(form.viewSort),
+      filters,
+      icon: base && form.viewIcon === (view.definition.icon ?? '') ? view.definition.icon : normalizedOptionalIcon(form.viewIcon),
+      listPropertiesDisplay: unchangedDisplayProperties ? view.definition.listPropertiesDisplay : displayProperties,
+      name: base && form.viewName === view.definition.name ? view.definition.name : trimmedName,
+      sort: base && form.viewSort === (view.definition.sort ?? '') ? view.definition.sort : normalizedOptionalSort(form.viewSort),
     },
     type: 'updateView',
     viewId,

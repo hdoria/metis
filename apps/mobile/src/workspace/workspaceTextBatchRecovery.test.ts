@@ -35,3 +35,24 @@ it('keeps pending identities separate for other vaults and other payloads', asyn
   await write?.('file:///one', changes)
   expect(saveWorkspaceTexts.mock.calls.map((call) => call.at(-1))).toEqual(['first', 'vault', 'payload', 'first'])
 })
+
+
+it('forwards exact View sources and reports a native prepublication conflict without retaining its operation ID', async () => {
+  const saveWorkspaceTexts = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true)
+  const createWorkspaceOperationId = vi.fn().mockReturnValueOnce('stale').mockReturnValueOnce('next')
+  const write = nativeWorkspaceTextBatchWriter({ supportsGuardedWorkspaceText: () => true, saveWorkspaceTexts, createWorkspaceOperationId })
+  const views = [
+    { path: 'views/first.yml', content: 'name: Updated', expectedSource: '\uFEFFname: Original' },
+    { path: 'views/second.yml', content: 'name: Created', expectedSource: null },
+  ]
+  await expect(write?.('file:///vault', views)).rejects.toThrow('workspaceViewSourceChanged')
+  await expect(write?.('file:///vault', views)).resolves.toBeUndefined()
+  expect(saveWorkspaceTexts.mock.calls).toEqual(['stale', 'next'].map((id) => [
+    'file:///vault',
+    [
+      { path: 'views/first.yml', content: 'name: Updated', expectedSource: '\uFEFFname: Original', sourceExpectation: 'exact' },
+      { path: 'views/second.yml', content: 'name: Created', sourceExpectation: 'absent' },
+    ],
+    id,
+  ]))
+})

@@ -1,3 +1,4 @@
+import { getGroupChildren, getGroupMode, isFilterGroup, newFilterDraftChild, setGroupChildren } from '../../../../../src/utils/viewFilterDraft'
 import { useMobileStyles } from '../../ui/theme/useMobileTheme'
 import type { ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
@@ -82,12 +83,12 @@ function FilterGroupEditor({
   typeDefinitions?: MobileTypeDefinitions
 }) {
   const { styles } = useMobileStyles(createThemeStyles)
-  const mode = groupMode(group)
-  const nodes = groupNodes(group)
+  const mode = getGroupMode(group)
+  const nodes = getGroupChildren(group)
 
   return (
     <View style={[styles.group, path ? styles.nestedGroup : null]} testID={`workspace-view-filter-group-${testPath(path)}`}>
-      <GroupHeader mode={mode} onRemove={onRemove} onToggleMode={() => onChange(groupWithNodes(nextMode(mode), nodes))} />
+      <GroupHeader mode={mode} onRemove={onRemove} onToggleMode={() => onChange(setGroupChildren(group, nextMode(mode), nodes))} />
       <View style={styles.nodeList}>
         {nodes.map((node, index) => (
           <FilterNodeEditor
@@ -380,36 +381,20 @@ function defaultCondition(
   }
 }
 
-function groupMode(group: MobileViewFilterGroup): FilterMode {
-  return 'any' in group ? 'any' : 'all'
-}
-
-function groupNodes(group: MobileViewFilterGroup): MobileViewFilterNode[] {
-  return 'any' in group ? group.any : group.all
-}
-
-function groupWithNodes(mode: FilterMode, nodes: MobileViewFilterNode[]): MobileViewFilterGroup {
-  return mode === 'any' ? { any: nodes } : { all: nodes }
-}
-
 function addNode(group: MobileViewFilterGroup, node: MobileViewFilterNode): MobileViewFilterGroup {
-  return groupWithNodes(groupMode(group), [...groupNodes(group), node])
+  return setGroupChildren(group, getGroupMode(group), [...getGroupChildren(group), newFilterDraftChild(group, node)])
 }
 
 function updateNode(group: MobileViewFilterGroup, index: number, node: MobileViewFilterNode): MobileViewFilterGroup {
-  return groupWithNodes(groupMode(group), groupNodes(group).map((candidate, candidateIndex) => candidateIndex === index ? node : candidate))
+  return setGroupChildren(group, getGroupMode(group), getGroupChildren(group).map((candidate, candidateIndex) => candidateIndex === index ? node : candidate))
 }
 
 function removeNode(group: MobileViewFilterGroup, index: number): MobileViewFilterGroup {
-  return groupWithNodes(groupMode(group), groupNodes(group).filter((_node, nodeIndex) => nodeIndex !== index))
+  return setGroupChildren(group, getGroupMode(group), getGroupChildren(group).filter((_node, nodeIndex) => nodeIndex !== index))
 }
 
 function nextMode(mode: FilterMode): FilterMode {
   return mode === 'all' ? 'any' : 'all'
-}
-
-function isFilterGroup(node: MobileViewFilterNode): node is MobileViewFilterGroup {
-  return 'all' in node || 'any' in node
 }
 
 function childPath(parent: FilterPath, index: number) {

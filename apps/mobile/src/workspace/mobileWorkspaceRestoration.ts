@@ -1,7 +1,7 @@
 import {
-  mobileSavedViewPath,
+  mobileSavedViewSource,
+  mobileSavedViewWrite,
   orderedMobileSavedViews,
-  serializeMobileSavedViewDefinition,
 } from './mobileSavedViews'
 import { buildMobileSidebarSections } from './mobileSidebarSections'
 import { mobileAllNotesFileVisibilityFromVaultConfig } from './mobileVaultConfig'
@@ -100,22 +100,20 @@ function restoreMobileView(
   snapshot: MobileWorkspaceSnapshot,
   edit: Extract<MobileRestorationEdit, { type: 'restoreView' }>,
 ): MobileWorkspaceEditResult {
-  const existingViews = (snapshot.views ?? []).filter((view) => view.id !== edit.view.id)
+  const currentViews = snapshot.views ?? []
+  const existing = currentViews.find((view) => view.id === edit.view.id)
+  const existingViews = currentViews.filter((view) => view.id !== edit.view.id)
   const insertionIndex = boundedInsertionIndex(edit.viewIndex, existingViews.length)
+  const expectedSource = edit.expectedSource === undefined
+    ? existing ? mobileSavedViewSource(existing) : null
+    : edit.expectedSource
+  const { view, write } = mobileSavedViewWrite(edit.view, expectedSource)
   const views = orderedMobileSavedViews([
     ...existingViews.slice(0, insertionIndex),
-    edit.view,
+    view,
     ...existingViews.slice(insertionIndex),
   ])
-
-  return {
-    snapshot: snapshotWithViews(snapshot, views),
-    writes: [{
-      content: serializeMobileSavedViewDefinition(edit.view.definition),
-      kind: 'saveView',
-      path: mobileSavedViewPath(edit.view.filename),
-    }],
-  }
+  return { snapshot: snapshotWithViews(snapshot, views), writes: [write] }
 }
 
 function restoreMobileTypeDefinition(

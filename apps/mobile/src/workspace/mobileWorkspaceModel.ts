@@ -182,6 +182,8 @@ export type MobileSavedView = {
   definition: MobileViewDefinition
   filename: string
   id: string
+  /** YAML represented by this snapshot, including fields outside the mobile editor. */
+  sourceYaml?: string
 }
 
 export type MobilePrimaryNoteListPropertyOverrides = {

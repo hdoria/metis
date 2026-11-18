@@ -1,5 +1,6 @@
+import { createFilterDraft } from '../../../../src/utils/viewFilterDraft'
 import type { MobileSidebarFolderSelection, MobileSidebarItemSelection } from '../components/workspace/MobileWorkspaceSidebar'
-import type { MobileNote, MobilePropertyValue, MobileSavedView, MobileViewFilterGroup, MobileViewFilterNode, MobileWorkspaceSnapshot } from '../workspace/mobileWorkspaceModel'
+import type { MobileNote, MobilePropertyValue, MobileSavedView, MobileWorkspaceSnapshot } from '../workspace/mobileWorkspaceModel'
 import { evaluateMobileSavedView } from '../workspace/mobileSavedViews'
 import { mobileDefaultListPropertyDisplay } from '../workspace/mobileWorkspaceSuggestions'
 import { mobileTypeNameFromSidebarLabel } from '../workspace/mobileTypeNames'
@@ -156,6 +157,7 @@ export function openCreateView({
   setOpenAction: SetOpenAction
   updateReadOnlyForm: ReadOnlyFormUpdater
 }) {
+  updateReadOnlyForm('editingView', null)
   updateReadOnlyForm('viewDisplayProperties', [])
   updateReadOnlyForm('viewFilters', createViewInitialFilters())
   updateReadOnlyForm('viewIcon', '')
@@ -182,9 +184,11 @@ export function openViewActions({
   const view = views.find((candidate) => candidate.id === (selection.viewId ?? selection.id))
   if (!view) return
   const presentation = viewActionPresentation(view)
-  updateReadOnlyForm('editingViewId', selection.viewId ?? selection.id)
-  updateReadOnlyForm('viewDisplayProperties', viewDisplayPropertiesForEdit(view, snapshot))
-  updateReadOnlyForm('viewFilters', cloneFilterGroup(view.definition.filters))
+  const displayProperties = viewDisplayPropertiesForEdit(view, snapshot)
+  updateReadOnlyForm('editingViewId', view.id)
+  updateReadOnlyForm('editingView', { view, displayProperties })
+  updateReadOnlyForm('viewDisplayProperties', displayProperties)
+  updateReadOnlyForm('viewFilters', createFilterDraft(view.definition.filters))
   updateReadOnlyForm('viewIcon', presentation.icon)
   updateReadOnlyForm('viewName', selection.label)
   updateReadOnlyForm('viewPropertyQuery', '')
@@ -252,17 +256,4 @@ export function typeNameForSidebarSelection(
     ?.typeName
 
   return mobileTypeNameFromSidebarLabel(selection.label, selection.typeName ?? sidebarTypeName)
-}
-
-export function cloneFilterGroup(group: MobileViewFilterGroup): MobileViewFilterGroup {
-  if ('any' in group) return { any: group.any.map(cloneFilterNode) }
-  return { all: group.all.map(cloneFilterNode) }
-}
-
-export function cloneFilterNode(node: MobileViewFilterNode): MobileViewFilterNode {
-  if ('all' in node || 'any' in node) return cloneFilterGroup(node)
-  return {
-    ...node,
-    value: Array.isArray(node.value) ? [...node.value] : node.value,
-  }
 }

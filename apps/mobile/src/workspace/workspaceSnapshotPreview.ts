@@ -124,7 +124,7 @@ async function previewMetadata(
 		noteListPropertyOverrides: snapshot.noteListPropertyOverrides,
 		selectedNoteId: snapshot.selectedNoteId,
 		searchQuery: snapshot.searchQuery,
-		views: snapshot.views,
+		views: snapshot.views?.map(({ definition, filename, id }) => ({ definition, filename, id })),
 		vaultConfig: snapshot.vaultConfig,
 		typeDefinitions: Object.fromEntries(
 			Object.entries(snapshot.typeDefinitions ?? {}).map(([key, value]) => [

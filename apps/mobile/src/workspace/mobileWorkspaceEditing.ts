@@ -52,7 +52,7 @@ export const mobileWorkspaceResultHandlers = new Map(Object.entries({
   updatePrimaryNoteListProperties: (snapshot, edit) => updatePrimaryNoteListProperties(snapshot, edit),
   updateTypeDefinition: (snapshot, edit) => applyMobileTypeEdit(snapshot, edit, rebuildSnapshot),
   updateProperty: (snapshot, edit) => updateMobileNoteProperty(snapshot, edit),
-  updateView: (snapshot, edit) => updateMobileView(snapshot, edit.viewId, edit.definition),
+  updateView: (snapshot, edit) => updateMobileView(snapshot, edit),
 } satisfies MobileWorkspaceResultHandlerMap))
 
 export const mobileNoteEditTypes = new Set<MobileWorkspaceEdit['type']>([

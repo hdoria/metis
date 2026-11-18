@@ -3,6 +3,54 @@ import XCTest
 @testable import MetisWorkspaceFiles
 
 final class WorkspaceTextBatchTests: XCTestCase {
+  func testGuardedViewBatchRejectsChangedOrDeletedMembersBeforePublishing() throws {
+    try withTextRecoveryFixture { root, journal in
+      let writer = WorkspaceTextRecovery(root: root, journal: journal)
+      let first = root.appendingPathComponent("first.yml")
+      let second = root.appendingPathComponent("second.yml")
+      let original = Data("name: Caf\u{00E9}\n".utf8)
+      let changed = Data("name: Cafe\u{0301}\n".utf8)
+      let other = Data("name: First\n".utf8)
+      try other.write(to: first)
+      let changes: [WorkspaceTextChange] = try [
+        ["path": "first.yml", "content": "name: First\norder: 1\n",
+         "sourceExpectation": "exact", "expectedSource": String(decoding: other, as: UTF8.self)],
+        ["path": "second.yml", "content": "name: Second\norder: 0\n",
+         "sourceExpectation": "exact", "expectedSource": String(decoding: original, as: UTF8.self)],
+      ].map { try WorkspaceTextChange(bridgeFields: $0) }
+
+      for current in [changed, nil] {
+        if let current { try current.write(to: second) }
+        else { try FileManager.default.removeItem(at: second) }
+        XCTAssertThrowsError(try writer.writeBatch(changes, identifier: "reorder")) { error in
+          XCTAssertEqual(error as? WorkspaceTextRecoveryError, .sourceChanged)
+        }
+        XCTAssertEqual(try Data(contentsOf: first), other)
+        XCTAssertEqual(try? Data(contentsOf: second), current)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: journal.path))
+      }
+    }
+  }
+
+  func testGuardedCreateDoesNotReplaceAnExistingView() throws {
+    try withTextRecoveryFixture { root, journal in
+      let writer = WorkspaceTextRecovery(root: root, journal: journal)
+      let file = root.appendingPathComponent("view.yml")
+      let changes = [try WorkspaceTextChange(bridgeFields: [
+        "path": "view.yml", "content": "name: Mobile\n", "sourceExpectation": "absent",
+      ])]
+      try writer.writeBatch(changes, identifier: "created")
+      let newer = Data("name: Desktop\n".utf8)
+      try newer.write(to: file)
+      try writer.writeBatch(changes, identifier: "created")
+      XCTAssertThrowsError(try writer.writeBatch(changes, identifier: "new-create")) { error in
+        XCTAssertEqual(error as? WorkspaceTextRecoveryError, .sourceChanged)
+      }
+      XCTAssertEqual(try Data(contentsOf: file), newer)
+      XCTAssertFalse(FileManager.default.fileExists(atPath: journal.path))
+    }
+  }
+
   func testRestartCompletesEveryTextAfterAnInterruptedFirstReplacement() throws {
     try withTextRecoveryFixture { root, journal in
       let changes = batchChanges()

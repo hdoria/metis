@@ -1,5 +1,9 @@
 import type { MobileNoteWidth, MobileSavedView, MobileViewDefinition, MobileWorkspaceSnapshot } from './mobileWorkspaceModel'
-import { createMobileSavedViewFilename, mobileSavedViewId, mobileSavedViewOrderUpdates, mobileSavedViewPath, moveMobileSavedView, nextMobileSavedViewOrder, orderedMobileSavedViews, serializeMobileSavedViewDefinition, type MobileViewMoveDirection } from './mobileSavedViews'
+import {
+  createMobileSavedViewFilename, mobileSavedViewId, mobileSavedViewOrderUpdates, mobileSavedViewPath, mobileSavedViewSource,
+  mobileSavedViewWrite, moveMobileSavedView, orderedMobileSavedViews, updateMobileSavedViewSource,
+  type MobileViewMoveDirection,
+} from './mobileSavedViews'
 import { buildMobileSidebarSections } from './mobileSidebarSections'
 import { mobileAllNotesFileVisibilityFromVaultConfig, mobileDefaultNoteWidthFromVaultConfig, mobileNoteListPropertyOverridesFromVaultConfig, mobileVaultConfigWithDefaultNoteWidth, mobileVaultConfigWithPrimaryNoteListProperties } from './mobileVaultConfig'
 import type { MobileWorkspaceEdit, MobileWorkspaceEditResult } from './mobileWorkspaceEditing.types'
@@ -11,56 +15,25 @@ export function createMobileView(
 ): MobileWorkspaceEditResult {
   const existingViews = snapshot.views ?? []
   const filename = createMobileSavedViewFilename(definition.name, existingViews.map((view) => view.filename))
-  const view: MobileSavedView = {
-    definition: {
-      ...definition,
-      order: nextMobileSavedViewOrder(existingViews),
-    },
-    filename,
-    id: mobileSavedViewId(filename),
-  }
-  const views = mobileSavedViewOrderUpdates([...existingViews, view])
-  const nextSnapshot = {
-    ...snapshot,
-    sidebarSections: buildMobileSidebarSections({
-      allNotesFileVisibility: mobileAllNotesFileVisibilityFromVaultConfig(snapshot.vaultConfig),
-      folderPaths: snapshot.folderPaths,
-      notes: workspaceNotePool(snapshot),
-      previousSections: snapshot.sidebarSections,
-      typeDefinitions: snapshot.typeDefinitions,
-      views,
-    }),
-    views,
-  }
-
-  return {
-    snapshot: nextSnapshot,
-    writes: views.map((savedView) => ({
-      content: serializeMobileSavedViewDefinition(savedView.definition),
-      kind: 'saveView',
-      path: mobileSavedViewPath(savedView.filename),
-    })),
-  }
+  const view: MobileSavedView = { definition, filename, id: mobileSavedViewId(filename) }
+  return reorderViewWrites(snapshot, [...existingViews, view], view)
 }
 
 export function updateMobileView(
   snapshot: MobileWorkspaceSnapshot,
-  viewId: string,
-  definition: MobileViewDefinition,
+  edit: Extract<MobileWorkspaceEdit, { type: 'updateView' }>,
 ): MobileWorkspaceEditResult {
-  const existingView = findMobileView(snapshot.views, viewId)
-  if (!existingView) return { snapshot, writes: [] }
+  const existingView = findMobileView(snapshot.views, edit.viewId)
+  const base = edit.base ?? existingView
+  if (!base) return { snapshot, writes: [] }
 
-  const view = { ...existingView, definition }
+  const updated = updateMobileSavedViewSource(base, edit.definition, edit.filterPatch)
+  const { view, write } = mobileSavedViewWrite(updated, mobileSavedViewSource(base))
+  if (write.content === write.expectedSource) return { snapshot, writes: [] }
   const views = orderedMobileSavedViews((snapshot.views ?? []).map((candidate) => candidate.id === view.id ? view : candidate))
-
   return {
     snapshot: snapshotWithViews(snapshot, views),
-    writes: [{
-      content: serializeMobileSavedViewDefinition(definition),
-      kind: 'saveView',
-      path: mobileSavedViewPath(existingView.filename),
-    }],
+    writes: [write],
   }
 }
 
@@ -90,14 +63,21 @@ export function moveMobileView(
   const views = moveMobileSavedView(snapshot.views ?? [], viewId, direction)
   if (!views) return { snapshot, writes: [] }
 
-  const orderedViews = mobileSavedViewOrderUpdates(views)
+  return reorderViewWrites(snapshot, views)
+}
+
+function reorderViewWrites(
+  snapshot: MobileWorkspaceSnapshot,
+  views: MobileSavedView[],
+  created?: MobileSavedView,
+): MobileWorkspaceEditResult {
+  const ordered = mobileSavedViewOrderUpdates(views).map((updated, index) => {
+    const view = views[index]
+    return mobileSavedViewWrite(updated, view === created ? null : mobileSavedViewSource(view))
+  })
   return {
-    snapshot: snapshotWithViews(snapshot, orderedViews),
-    writes: orderedViews.map((view) => ({
-      content: serializeMobileSavedViewDefinition(view.definition),
-      kind: 'saveView',
-      path: mobileSavedViewPath(view.filename),
-    })),
+    snapshot: snapshotWithViews(snapshot, ordered.map(({ view }) => view)),
+    writes: ordered.map(({ write }) => write).filter((write) => write.content !== write.expectedSource),
   }
 }
 

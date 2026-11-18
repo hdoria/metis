@@ -134,6 +134,7 @@ function baseForm(overrides: Partial<TabletReadOnlyForm> = {}): TabletReadOnlyFo
     editingFavoriteNoteId: '',
     editingFolderPath: '',
     editingViewId: '',
+    editingView: null,
     filenameStem: '',
     folderName: '',
     folderParentPath: '',

@@ -14,6 +14,7 @@ export const emptyReadOnlyForm: TabletReadOnlyForm = {
   editingFavoriteNoteId: '',
   editingFolderPath: '',
   editingViewId: '',
+  editingView: null,
   filenameStem: '',
   folderName: '',
   folderParentPath: '',

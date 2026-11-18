@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 enum WorkspaceTextWriteStage { case prepared, published, replaced }
-enum WorkspaceTextRecoveryError: Error { case invalidRecord, checkoutPending, missingRoot }
+enum WorkspaceTextRecoveryError: Error { case invalidRecord, checkoutPending, missingRoot, sourceChanged }
 
 struct WorkspaceTextRecovery {
   let root: URL
@@ -23,7 +23,15 @@ struct WorkspaceTextRecovery {
     if try completed(changes, identifier: identifier) { return }
     let entries = try changes.map { change in
       try withDestination(change.path) { destination in
-        PendingWorkspaceText(path: change.path, before: try existingDigest(destination), content: Data(change.content.utf8))
+        let current = try existingData(destination)
+        switch change.expectedSource {
+        case .absent where current != nil:
+          throw WorkspaceTextRecoveryError.sourceChanged
+        case .exact(let expected) where current != expected:
+          throw WorkspaceTextRecoveryError.sourceChanged
+        default:
+          return PendingWorkspaceText(path: change.path, before: current.map(textRecoveryDigest), content: Data(change.content.utf8))
+        }
       }
     }
     let pending = WorkspaceTextRecord(identifier: identifier, entries: entries)

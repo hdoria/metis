@@ -9,6 +9,7 @@ import type {
   MobileNote,
   MobileNoteWidth,
   MobilePropertyValue,
+  MobileSavedView,
   MobileSidebarIcon,
   MobileTone,
   MobileViewFilterGroup,
@@ -51,6 +52,7 @@ export type TabletReadOnlyForm = {
   editingFavoriteNoteId: ReadOnlyFormValue
   editingFolderPath: ReadOnlyFormValue
   editingViewId: ReadOnlyFormValue
+  editingView: { view: MobileSavedView; displayProperties: string[] } | null
   filenameStem: ReadOnlyFormValue
   folderName: ReadOnlyFormValue
   folderParentPath: ReadOnlyFormValue

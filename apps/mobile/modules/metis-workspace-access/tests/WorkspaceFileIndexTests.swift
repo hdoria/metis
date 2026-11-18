@@ -3,6 +3,17 @@ import XCTest
 @testable import MetisWorkspaceFiles
 
 final class WorkspaceFileIndexTests: XCTestCase {
+  func testSavedViewIndexRetainsTheExactUtf8BytesUsedByGuardedWrites() throws {
+    try withDisposableWorkspace { root in
+      let views = root.appendingPathComponent("views")
+      try FileManager.default.createDirectory(at: views, withIntermediateDirectories: false)
+      let source = Data("\u{FEFF}name: Caf\u{00E9}\r\n".utf8)
+      try source.write(to: views.appendingPathComponent("projects.yml"))
+      let content = try XCTUnwrap(indexFile(root, path: "views/projects.yml")["content"] as? String)
+      XCTAssertEqual(Data(content.utf8), source)
+    }
+  }
+
   func testInvalidTextFailsInsteadOfBecomingAnEmptyNote() throws {
     try withDisposableWorkspace { root in
       let note = root.appendingPathComponent("note.md")
