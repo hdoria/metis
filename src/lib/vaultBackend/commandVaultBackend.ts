@@ -1,5 +1,5 @@
 import type { FolderNode, SearchResult, VaultEntry, ViewFile } from '../../types'
-import { contentRevision } from './contentRevision'
+import { contentRevision, isGuardedDocument, nativeFileRevision } from './contentRevision'
 import {
   VAULT_BACKEND_INTERFACE_VERSION,
   type VaultAttachment,
@@ -23,9 +23,8 @@ import {
  * VaultBackend over the existing command surface: the same adapter serves the
  * Tauri `invoke` and the browser `mockInvoke`, which already share command
  * names. The two differ only in argument casing and a few command aliases,
- * captured by `CommandDialect`. Neither store versions files, so revisions are
- * content hashes and the base-revision check is compare-then-write in the
- * client (`atomicRevisions: false`).
+ * captured by `CommandDialect`. Desktop document preconditions are checked
+ * by the native writer under its worktree lock. Mock files use a local hash.
  */
 
 export type CommandInvoker = <T>(command: string, args?: Record<string, unknown>) => Promise<T>
@@ -68,14 +67,6 @@ const BASE64_CHUNK_SIZE = 0x8000
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-function toVaultFile({ path, content }: NoteDraft): VaultFile {
-  return { path, content, revision: contentRevision(content) }
-}
-
-function written({ content }: NoteDraft): VaultWriteResult {
-  return { status: 'written', revision: contentRevision(content) }
 }
 
 function toSearchResult(raw: RawSearchResult): SearchResult {
@@ -149,13 +140,22 @@ function createFileOps(options: CommandVaultBackendOptions): VaultFileOps {
   const { dialect, invoke, vaultPath } = options
   const isTauri = dialect === 'tauri'
 
-  const read = async (path: string): Promise<VaultFile> =>
-    toVaultFile({ path, content: await invoke<string>('get_note_content', { path, vaultPath }) })
+  const revision = ({ path, content }: NoteDraft) =>
+    isTauri && isGuardedDocument(path) ? nativeFileRevision(content) : contentRevision(content)
+
+  const read = async (path: string): Promise<VaultFile> => {
+    const content = await invoke<string>('get_note_content', { path, vaultPath })
+    return { path, content, revision: await revision({ path, content }) }
+  }
 
   const readOrNull = (path: string): Promise<VaultFile | null> => read(path).catch(() => null)
 
-  const save = async (draft: NoteDraft): Promise<VaultWriteResult> => {
-    await invoke<void>('save_note_content', { ...draft, vaultPath })
+  const written = async (draft: NoteDraft): Promise<VaultWriteResult> =>
+    ({ status: 'written', revision: await revision(draft) })
+
+  const save = async (draft: NoteDraft, expectedRevision?: string): Promise<VaultWriteResult> => {
+    const args = expectedRevision ? { ...draft, vaultPath, expectedRevision } : { ...draft, vaultPath }
+    await invoke<void>('save_note_content', args)
     return written(draft)
   }
 
@@ -172,14 +172,25 @@ function createFileOps(options: CommandVaultBackendOptions): VaultFileOps {
   }
 
   const saveIfUnchanged = async (draft: NoteDraft, baseRevision: VaultRevision): Promise<VaultWriteResult> => {
+    if (isTauri && isGuardedDocument(draft.path)) {
+      try {
+        return await save(draft, baseRevision)
+      } catch (error) {
+        if (!['stale', 'missing'].includes(errorMessage(error))) throw error
+        return { status: 'conflict', current: await readOrNull(draft.path) }
+      }
+    }
     const current = await readOrNull(draft.path)
     if (current?.revision !== baseRevision) return { status: 'conflict', current }
     return save(draft)
   }
 
-  const write: VaultFileOps['write'] = (path, content, { baseRevision } = {}) => {
+  const write: VaultFileOps['write'] = async (path, content, { baseRevision } = {}) => {
     const draft = { path, content }
-    if (baseRevision === undefined) return save(draft)
+    if (baseRevision === undefined) {
+      if (isTauri && isGuardedDocument(path)) throw new Error('stale')
+      return save(draft)
+    }
     if (baseRevision === null) return create(draft)
     return saveIfUnchanged(draft, baseRevision)
   }

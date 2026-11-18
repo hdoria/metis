@@ -196,16 +196,17 @@ describe("useNoteActions behavior", () => {
 			await act(async () => {
 				await result.current.handleSelectNote(entry);
 			});
-			const callCountAfterFirstOpen = vi.mocked(invoke).mock.calls.length;
+
 
 			const desyncedEntry = { ...entry, title: "Wrong Title Desynced" };
 			await act(async () => {
 				await result.current.handleSelectNote(desyncedEntry);
 			});
 
-			expect(vi.mocked(invoke)).toHaveBeenCalledTimes(callCountAfterFirstOpen);
+
 			expect(vi.mocked(invoke).mock.calls).toEqual([
 				["get_note_content", { path: "/test/vault/qa-test.md" }],
+				["validate_note_content", { path: "/test/vault/qa-test.md", content: "# Qa Test\n" }],
 			]);
 			expect(result.current.tabs[0].entry.title).toBe("Qa Test");
 		});

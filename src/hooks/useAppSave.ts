@@ -1,3 +1,4 @@
+import { loadedTabContent } from './useTabManagement'
 import { startTransition, useCallback, useEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { createVaultBackend } from '../lib/vaultBackend'
@@ -14,6 +15,7 @@ import { vaultPathForEntry } from '../utils/workspaces'
 import { notePathFilename, notePathsMatch } from '../utils/notePathIdentity'
 
 interface TabState {
+  base?: import('../lib/vaultBackend/contentRevision').DocumentBase
   entry: VaultEntry
   content: string
 }
@@ -100,10 +102,10 @@ function findUnsavedFallback({
   tabs: TabState[]
   activeTabPath: string | null
   unsavedPaths: Set<string>
-}): { path: string; content: string } | undefined {
+}): { path: string; content: string; base?: TabState['base'] } | undefined {
   const activeTab = tabs.find((t) => t.entry.path === activeTabPath)
   if (!activeTab || !unsavedPaths.has(activeTab.entry.path)) return undefined
-  return { path: activeTab.entry.path, content: activeTab.content }
+  return { path: activeTab.entry.path, content: activeTab.content, base: activeTab.base }
 }
 
 function isUntitledRenameCandidate(path: string): boolean {
@@ -213,9 +215,15 @@ async function reloadAutoRenamedNote(options: {
   const { oldPath, newPath, renamedEntry, vaultPath, tabsRef, activeTabPathRef, setTabs, handleSwitchTab, replaceEntry, loadModifiedFiles } = options
   const backend = createVaultBackend(vaultPath)
   const newEntry = renamedEntry ?? (await backend.files.reloadEntry(newPath))
-  const preservedContent =
-    tabsRef.current.find((tab) => tab.entry.path === oldPath)?.content ??
-    (await backend.files.read(newPath)).content
+  const findEditorTab = () => tabsRef.current.find(tab => notePathsMatch(tab.entry.path, oldPath))
+  const previousTab = findEditorTab()
+  const storedContent = previousTab && !isTauri()
+    ? previousTab.content
+    : (await backend.files.read(newPath)).content
+  const editorTab = findEditorTab()
+  const draft = editorTab && editorTab.content !== editorTab.base?.content ? editorTab : undefined
+  const nextDocument = draft ?? loadedTabContent(newPath, storedContent, vaultPath)
+  const preservedContent = nextDocument.content
 
   const otherTabPaths = tabsRef.current
     .filter((tab) => tab.entry.path !== oldPath && tab.entry.path !== newPath)
@@ -228,6 +236,7 @@ async function reloadAutoRenamedNote(options: {
           ? {
               entry: { ...tab.entry, ...newEntry, path: newPath },
               content: preservedContent,
+              base: nextDocument.base,
             }
           : tab,
       ),
@@ -240,7 +249,7 @@ async function reloadAutoRenamedNote(options: {
     otherTabPaths.map(async (path) => {
       const { content } = await backend.files.read(path)
     startTransition(() => {
-        setTabs((prev: TabState[]) => prev.map((tab) => (tab.entry.path === path ? { ...tab, content } : tab)))
+        setTabs((prev: TabState[]) => prev.map((tab) => (tab.entry.path === path ? { ...tab, ...loadedTabContent(path, content, vaultPath) } : tab)))
     })
     }),
   ).finally(() => {
@@ -505,6 +514,7 @@ function useUntitledRenameCoordinator(options: {
     }
 
     interface EditorPersistenceOptions {
+      getDocumentBase: (path: string) => TabState['base']
       updateEntry: AppSaveDeps['updateEntry']
       setTabs: AppSaveDeps['setTabs']
       setToastMessage: AppSaveDeps['setToastMessage']
@@ -589,6 +599,7 @@ function useUntitledRenameCoordinator(options: {
     try {
       await flushEditorContent(currentPath, {
         savePendingForPath,
+          getDocumentBase: (p) => tabsRef.current.find(t => notePathsMatch(t.entry.path, p))?.base,
           getTabContent: (p) => tabsRef.current.find((t) => t.entry.path === p)?.content,
         isUnsaved: (p) => unsavedPathsRef.current.has(p),
           onSaved: (p) => {
@@ -759,8 +770,10 @@ function useEditorPersistence(options: EditorPersistenceOptions) {
         handleSave: handleSaveRaw,
         handleContentChange: handleContentChangeRaw,
         savePendingForPath: savePendingForPathRaw,
+        hasPendingForPath,
         savePending,
       } = useEditorSaveWithLinks({
+        getDocumentBase: options.getDocumentBase,
         updateEntry,
         setTabs,
         setToastMessage,
@@ -797,6 +810,7 @@ function useEditorPersistence(options: EditorPersistenceOptions) {
 
       return {
         handleSaveRaw,
+        hasPendingForPath,
         handleContentChange,
         savePendingForPath,
         savePending,
@@ -920,7 +934,9 @@ function useAppSaveServices(
     onInternalVaultWrite,
     initialH1AutoRenameEnabled,
   })
-  const { handleSaveRaw, handleContentChange, savePendingForPath, savePending } = useEditorPersistence({
+  const getDocumentBase = useCallback((path: string) => tabsRef.current.find(t => notePathsMatch(resolveCurrentPath(t.entry.path), path))?.base, [tabsRef, resolveCurrentPath])
+  const { handleSaveRaw, handleContentChange, savePendingForPath, hasPendingForPath, savePending } = useEditorPersistence({
+    getDocumentBase,
     updateEntry,
     setTabs,
     setToastMessage,
@@ -941,7 +957,7 @@ function useAppSaveServices(
     registerRenamedPath,
     replaceEntry,
   })
-  return { pendingUntitledRenameRef, cancelPendingUntitledRename, registerRenamedPath, resolveCurrentPath, resolvePathBeforeSave, flushPendingUntitledRename, handleSaveRaw, handleContentChange, savePendingForPath, savePending, replaceRenamedEntry }
+  return { pendingUntitledRenameRef, cancelPendingUntitledRename, registerRenamedPath, resolveCurrentPath, resolvePathBeforeSave, flushPendingUntitledRename, handleSaveRaw, handleContentChange, savePendingForPath, hasPendingForPath, savePending, replaceRenamedEntry }
 }
 
 /**
@@ -964,7 +980,7 @@ export function useAppSave(options: AppSaveDeps) {
   const canPersist = resolvedPath.trim().length > 0
   const refs = useAppSaveStateRefs({ tabs, activeTabPath, unsavedPaths })
   const { tabsRef, unsavedPathsRef } = refs
-  const { pendingUntitledRenameRef, cancelPendingUntitledRename, registerRenamedPath, resolveCurrentPath, resolvePathBeforeSave, flushPendingUntitledRename, handleSaveRaw, handleContentChange, savePendingForPath, savePending, replaceRenamedEntry } = useAppSaveServices(options, refs, canPersist)
+  const { pendingUntitledRenameRef, cancelPendingUntitledRename, registerRenamedPath, resolveCurrentPath, resolvePathBeforeSave, flushPendingUntitledRename, handleSaveRaw, handleContentChange, savePendingForPath, hasPendingForPath, savePending, replaceRenamedEntry } = useAppSaveServices(options, refs, canPersist)
   const { handleFilenameRename, handleSave, handleTitleSync, flushBeforeAction } = useAppSaveHandlers({
     contentChangeRef,
     handleContentChange,
@@ -999,6 +1015,7 @@ export function useAppSave(options: AppSaveDeps) {
     handleTitleSync,
     savePending,
     savePendingForPath,
+    hasPendingForPath,
     trackRenamedPath: registerRenamedPath,
     flushBeforeAction,
   }

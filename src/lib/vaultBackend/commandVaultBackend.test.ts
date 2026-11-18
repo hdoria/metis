@@ -1,7 +1,10 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { bytesToBase64, createCommandVaultBackend, type CommandDialect } from './commandVaultBackend'
 import { contentRevision } from './contentRevision'
 import { VAULT_BACKEND_INTERFACE_VERSION } from './types'
+
+const sha = (value: string) => createHash('sha256').update(value).digest('hex')
 
 const VAULT = '/vault'
 const NOTE = '/vault/note.md'
@@ -22,6 +25,12 @@ function harness(dialect: CommandDialect, responders: Record<string, Responder> 
   return { backend, calls, commands: () => calls.map((call) => call.command) }
 }
 
+function checkNativeRevision(expected: unknown, content: string | null) {
+  if (!expected) return
+  if (content === null) throw 'missing'
+  if (expected !== sha(content)) throw 'stale'
+}
+
 /** A one-file store, enough to exercise read/write/revision behaviour. */
 function fileStore(initial: string | null) {
   let content = initial
@@ -31,6 +40,7 @@ function fileStore(initial: string | null) {
       return content
     },
     save_note_content: (args) => {
+      checkNativeRevision(args.expectedRevision, content)
       content = String(args.content)
       return null
     },
@@ -91,7 +101,7 @@ describe('createCommandVaultBackend', () => {
   describe('write', () => {
     it('overwrites unconditionally when no base revision is given', async () => {
       const store = fileStore('old')
-      const { backend, commands } = harness('tauri', store.responders)
+      const { backend, commands } = harness('mock', store.responders)
 
       const result = await backend.files.write(NOTE, 'new')
 
@@ -104,9 +114,9 @@ describe('createCommandVaultBackend', () => {
       const store = fileStore('old')
       const { backend } = harness('tauri', store.responders)
 
-      const result = await backend.files.write(NOTE, 'new', { baseRevision: contentRevision('old') })
+      const result = await backend.files.write(NOTE, 'new', { baseRevision: sha('old') })
 
-      expect(result).toEqual({ status: 'written', revision: contentRevision('new') })
+      expect(result).toEqual({ status: 'written', revision: sha('new') })
       expect(store.current()).toBe('new')
     })
 
@@ -114,21 +124,21 @@ describe('createCommandVaultBackend', () => {
       const store = fileStore('changed elsewhere')
       const { backend, commands } = harness('tauri', store.responders)
 
-      const result = await backend.files.write(NOTE, 'mine', { baseRevision: contentRevision('old') })
+      const result = await backend.files.write(NOTE, 'mine', { baseRevision: sha('old') })
 
       expect(result).toEqual({
         status: 'conflict',
-        current: { path: NOTE, content: 'changed elsewhere', revision: contentRevision('changed elsewhere') },
+        current: { path: NOTE, content: 'changed elsewhere', revision: sha('changed elsewhere') },
       })
       expect(store.current()).toBe('changed elsewhere')
-      expect(commands()).not.toContain('save_note_content')
+      expect(commands()).toEqual(['save_note_content', 'get_note_content'])
     })
 
     it('reports a conflict when the base file no longer exists', async () => {
       const store = fileStore(null)
       const { backend } = harness('tauri', store.responders)
 
-      const result = await backend.files.write(NOTE, 'mine', { baseRevision: contentRevision('old') })
+      const result = await backend.files.write(NOTE, 'mine', { baseRevision: sha('old') })
 
       expect(result).toEqual({ status: 'conflict', current: null })
       expect(store.current()).toBeNull()
@@ -140,7 +150,7 @@ describe('createCommandVaultBackend', () => {
 
       const result = await backend.files.write(NOTE, 'fresh', { baseRevision: null })
 
-      expect(result).toEqual({ status: 'written', revision: contentRevision('fresh') })
+      expect(result).toEqual({ status: 'written', revision: sha('fresh') })
       expect(commands()).toEqual(['create_note_content'])
     })
 
@@ -347,4 +357,11 @@ describe('chrome operations', () => {
     await expect(backend.chrome.listViews()).resolves.toBe(views)
     expect(calls).toEqual([{ command: 'list_views', args: { vaultPath: VAULT } }])
   })
+})
+
+it('rejects a desktop document draft with no original revision', async () => {
+  const store = fileStore('another window')
+  const { backend } = harness('tauri', store.responders)
+  await expect(backend.files.write(NOTE, 'late draft')).rejects.toThrow('stale')
+  expect(store.current()).toBe('another window')
 })

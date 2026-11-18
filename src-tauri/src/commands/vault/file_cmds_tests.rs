@@ -34,6 +34,9 @@ async fn note_content_commands_roundtrip_with_requested_vault() {
         note.clone(),
         "---\ntitle: Command Note\n---\n# Command Note\nBody\n".to_string(),
         Some(root.clone()),
+        Some(crate::vault::guarded_write::file_revision(
+            &fs::read(&note).unwrap(),
+        )),
     )
     .await
     .unwrap();
@@ -45,6 +48,9 @@ async fn note_content_commands_roundtrip_with_requested_vault() {
         note.clone(),
         "# Updated Command Note\n".to_string(),
         Some(root.clone()),
+        Some(crate::vault::guarded_write::file_revision(
+            &fs::read(&note).unwrap(),
+        )),
     )
     .await
     .unwrap();
@@ -89,7 +95,7 @@ async fn note_content_commands_accept_windows_sensitive_valid_segments() {
         .join("notes with spaces")
         .join("résumé note.md");
 
-    save_note_content(
+    create_note_content(
         note.clone(),
         "# Windows-Sensitive Path\n\nBody\n".to_string(),
         Some(root.clone()),
@@ -258,4 +264,52 @@ async fn validate_note_content_compares_against_disk() {
             .await
             .unwrap()
     );
+}
+
+#[tokio::test]
+async fn guarded_write_editor_without_baseline_preserves_existing_bytes() {
+    let dir = TempDir::new().unwrap();
+    let note = dir.path().join("existing.md");
+    fs::write(&note, b"another editor").unwrap();
+    let result = save_note_content(note.clone(), "mine".into(), Some(vault_root(&dir)), None).await;
+    assert_eq!(result, Err("stale".into()));
+    assert_eq!(fs::read(note).unwrap(), b"another editor");
+}
+
+#[tokio::test]
+async fn guarded_write_large_bytes_and_raw_view_share_the_json_precondition() {
+    use base64::Engine;
+    let dir = TempDir::new().unwrap();
+    let views = dir.path().join("views");
+    fs::create_dir(&views).unwrap();
+    let path = views.join("日本語.yml");
+    fs::write(&path, b"name: old\n").unwrap();
+    let mut headers = tauri::http::HeaderMap::new();
+    for (header, value) in [
+        ("x-metis-note-path", path.as_path()),
+        ("x-metis-vault-path", dir.path()),
+    ] {
+        let encoded = base64::engine::general_purpose::STANDARD.encode(value.to_str().unwrap());
+        headers.insert(header, encoded.parse().unwrap());
+    }
+    let revision = crate::vault::guarded_write::file_revision(b"name: old\n");
+    headers.insert("x-metis-expected-revision", revision.parse().unwrap());
+    let large = vec![b'x'; 1024 * 1024];
+    save_note_bytes_body(&tauri::ipc::InvokeBody::Raw(large.clone()), &headers)
+        .await
+        .unwrap();
+    let stale = save_note_content(
+        path.clone(),
+        "earlier renderer".into(),
+        Some(vault_root(&dir)),
+        Some(revision),
+    )
+    .await;
+    assert_eq!(stale, Err("stale".into()));
+    headers.remove("x-metis-expected-revision");
+    assert_eq!(
+        save_note_bytes_body(&tauri::ipc::InvokeBody::Raw(vec![b'y']), &headers).await,
+        Err("stale".into())
+    );
+    assert_eq!(fs::read(path).unwrap(), large);
 }

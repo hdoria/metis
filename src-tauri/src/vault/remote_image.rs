@@ -279,11 +279,13 @@ fn save_downloaded_image(
     extension: ImageExtension,
     bytes: Vec<u8>,
 ) -> Result<String, String> {
-    let filename = downloaded_filename(final_url, extension);
-    let target_path = prepare_attachment_path(vault_path, &filename)?;
-    fs::write(&target_path, bytes)
-        .map_err(|_| remote_image_error(FailureReason("attachment could not be written")))?;
-    Ok(target_path.to_string_lossy().to_string())
+    super::guarded_write::with_worktree_mutation(&[Path::new(vault_path)], || {
+        let filename = downloaded_filename(final_url, extension);
+        let target_path = prepare_attachment_path(vault_path, &filename)?;
+        fs::write(&target_path, bytes)
+            .map_err(|_| remote_image_error(FailureReason("attachment could not be written")))?;
+        Ok(target_path.to_string_lossy().to_string())
+    })
 }
 
 #[cfg(test)]

@@ -4,7 +4,8 @@ use crate::vault::{self, FolderNode, VaultEntry};
 use std::path::{Path, PathBuf};
 
 use super::boundary::{
-    with_boundary, with_existing_paths, with_requested_root, with_validated_path, ValidatedPathMode,
+    with_boundary, with_document_target, with_existing_paths, with_mutating_path,
+    with_requested_root, with_validated_path, ValidatedPathMode,
 };
 
 const LOCALIZED_ERROR_PREFIX: &str = "metis:i18n-error:";
@@ -189,14 +190,14 @@ fn with_writable_note_path<T>(
     vault_path: Option<PathBuf>,
     action: impl FnOnce(&str) -> Result<T, String>,
 ) -> Result<T, String> {
-    with_validated_path(
+    with_mutating_path(
         path.to_string_lossy().as_ref(),
         vault_path
             .as_ref()
             .map(|value| value.to_string_lossy())
             .as_deref(),
         ValidatedPathMode::Writable,
-        action,
+        |_, path| action(path),
     )
 }
 
@@ -267,8 +268,52 @@ fn decode_note_bytes_request(
 
 #[tauri::command]
 pub async fn save_note_content_bytes(request: tauri::ipc::Request<'_>) -> Result<(), String> {
-    let (path, content) = decode_note_bytes_request(request.body(), request.headers())?;
-    save_note_content(path, content, None).await
+    save_note_bytes_body(request.body(), request.headers()).await
+}
+
+async fn save_note_bytes_body(
+    body: &tauri::ipc::InvokeBody,
+    headers: &tauri::http::HeaderMap,
+) -> Result<(), String> {
+    let (path, content) = decode_note_bytes_request(body, headers)?;
+    let expected_revision = byte_revision(headers)?;
+    let vault = headers
+        .get("x-metis-vault-path")
+        .map(|header| {
+            use base64::Engine;
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(header.as_bytes())
+                .map_err(|_| "ineligible")?;
+            String::from_utf8(bytes)
+                .map(PathBuf::from)
+                .map_err(|_| "ineligible")
+        })
+        .transpose()?;
+    save_note_content(path, content, vault, expected_revision).await
+}
+
+fn byte_revision(headers: &tauri::http::HeaderMap) -> Result<Option<String>, String> {
+    headers
+        .get("x-metis-expected-revision")
+        .map(|value| {
+            value
+                .to_str()
+                .map(str::to_owned)
+                .map_err(|_| "stale".to_string())
+        })
+        .transpose()
+}
+
+fn guarded_document(path: &Path) -> bool {
+    let extension = path.extension().and_then(|v| v.to_str()).unwrap_or("");
+    let extension = extension.to_ascii_lowercase();
+    matches!(extension.as_str(), "md" | "markdown")
+        || (matches!(extension.as_str(), "yml" | "yaml")
+            && path
+                .parent()
+                .and_then(Path::file_name)
+                .and_then(|s| s.to_str())
+                .is_some_and(|s| s.eq_ignore_ascii_case("views")))
 }
 
 #[tauri::command]
@@ -276,13 +321,33 @@ pub async fn save_note_content(
     path: PathBuf,
     content: String,
     vault_path: Option<PathBuf>,
+    expected_revision: Option<String>,
 ) -> Result<(), String> {
-    crate::commands::blocking::run_blocking(move || {
-        with_writable_note_path(path, vault_path, |validated_path| {
-            vault::save_note_content(validated_path, &content)
+    super::off_main_thread(move || {
+        let vault = vault_path.as_deref().map(Path::to_string_lossy);
+        if guarded_document(&path) || expected_revision.is_some() {
+            return with_document_target(
+                &path.to_string_lossy(),
+                vault.as_deref(),
+                |root, target| {
+                    let expected = expected_revision.as_deref().ok_or("stale")?;
+                    vault::guarded_write::replace_existing_checked(root, target, expected, |_| {
+                        Ok(content.into_bytes())
+                    })
+                },
+            );
+        }
+        with_writable_note_path(path, vault_path, |validated| {
+            if Path::new(validated)
+                .canonicalize()
+                .is_ok_and(|resolved| guarded_document(&resolved))
+            {
+                return Err("ineligible".into());
+            }
+            vault::save_note_content(validated, &content)
         })
     })
-    .await?
+    .await
 }
 
 pub(crate) fn create_note_content_blocking(
@@ -306,11 +371,11 @@ pub async fn create_note_content(
 
 #[tauri::command]
 pub fn delete_note(path: PathBuf) -> Result<String, String> {
-    with_validated_path(
+    with_mutating_path(
         path.to_string_lossy().as_ref(),
         None,
         ValidatedPathMode::Existing,
-        vault::delete_note,
+        |_, path| vault::delete_note(path),
     )
 }
 
@@ -333,17 +398,19 @@ pub fn create_vault_folder(
 ) -> Result<String, String> {
     let raw_vault_path = vault_path.to_string_lossy();
     with_boundary(Some(raw_vault_path.as_ref()), |boundary| {
-        let folder_name = folder_name.to_string_lossy();
-        let relative_path = match parent_path.as_deref() {
-            Some(parent) if !parent.as_os_str().is_empty() => parent.join(folder_name.as_ref()),
-            _ => PathBuf::from(folder_name.as_ref()),
-        };
-        let folder_path = boundary.child_path(&relative_path.to_string_lossy())?;
-        validate_folder_name(folder_name.as_ref())?;
-        ensure_missing_folder(&folder_path, folder_name.as_ref())?;
-        std::fs::create_dir_all(&folder_path)
-            .map_err(|e| format!("Failed to create folder: {}", e))?;
-        Ok(folder_name.into_owned())
+        vault::guarded_write::with_worktree_mutation(&[boundary.requested_root()], || {
+            let folder_name = folder_name.to_string_lossy();
+            let relative_path = match parent_path.as_deref() {
+                Some(parent) if !parent.as_os_str().is_empty() => parent.join(folder_name.as_ref()),
+                _ => PathBuf::from(folder_name.as_ref()),
+            };
+            let folder_path = boundary.child_path(&relative_path.to_string_lossy())?;
+            validate_folder_name(folder_name.as_ref())?;
+            ensure_missing_folder(&folder_path, folder_name.as_ref())?;
+            std::fs::create_dir_all(&folder_path)
+                .map_err(|e| format!("Failed to create folder: {}", e))?;
+            Ok(folder_name.into_owned())
+        })
     })
 }
 
@@ -388,12 +455,13 @@ pub(crate) fn sync_note_title_blocking(
 ) -> Result<bool, String> {
     use vault::SyncAction;
 
-    with_note_path(
-        path.as_path(),
-        vault_path.as_deref(),
+    let vault = vault_path.as_deref().map(Path::to_string_lossy);
+    with_mutating_path(
+        &path.to_string_lossy(),
+        vault.as_deref(),
         ValidatedPathMode::Existing,
-        |validated_path| {
-            let action = vault::sync_title_on_open(validated_path)?;
+        |_, validated_path| {
+            let action = vault::sync_title_on_open(Path::new(validated_path))?;
             Ok(matches!(action, SyncAction::Updated { .. }))
         },
     )
@@ -412,7 +480,9 @@ pub fn save_image(
     data: String,
 ) -> Result<String, String> {
     with_image_asset_scope(&app_handle, vault_path.as_path(), |requested_root| {
-        vault::save_image(requested_root, &filename, &data)
+        vault::guarded_write::with_worktree_mutation(&[Path::new(requested_root)], || {
+            vault::save_image(requested_root, &filename, &data)
+        })
     })
 }
 
@@ -423,7 +493,9 @@ pub fn copy_image_to_vault(
     source_path: PathBuf,
 ) -> Result<String, String> {
     with_image_asset_scope(&app_handle, vault_path.as_path(), |requested_root| {
-        vault::copy_image_to_vault(requested_root, source_path.to_string_lossy().as_ref())
+        vault::guarded_write::with_worktree_mutation(&[Path::new(requested_root)], || {
+            vault::copy_image_to_vault(requested_root, source_path.to_string_lossy().as_ref())
+        })
     })
 }
 

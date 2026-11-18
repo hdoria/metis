@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
+import { invoke } from '@tauri-apps/api/core'
+import { isTauri } from '../mock-tauri'
 import { AUTO_SAVE_DEBOUNCE_MS, useEditorSave } from './useEditorSave'
 
 const mockInvokeFn = vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<null>>(() => Promise.resolve(null))
@@ -9,7 +11,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 }))
 
 vi.mock('../mock-tauri', () => ({
-  isTauri: () => false,
+  isTauri: vi.fn(() => false),
   mockInvoke: (cmd: string, args?: Record<string, unknown>) => mockInvokeFn(cmd, args),
   updateMockContent: vi.fn(),
 }))
@@ -20,6 +22,7 @@ describe('useEditorSave', () => {
   let setToastMessage: Mock
 
   beforeEach(() => {
+    vi.mocked(isTauri).mockReturnValue(false)
     updateVaultContent = vi.fn()
     setTabs = vi.fn()
     setToastMessage = vi.fn()
@@ -226,6 +229,57 @@ describe('useEditorSave', () => {
       resolveSave(null)
       await expect(Promise.all([firstSave, secondSave])).resolves.toEqual([true, true])
     })
+  })
+
+  it('retains the original draft on stale even after the displayed document refreshes', async () => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    vi.mocked(invoke).mockRejectedValue('stale')
+    const path = '/vault/note.md'
+    let displayed = { content: 'abc' }
+    const onNotePersisted = vi.fn()
+    const { result } = renderHook(() => useEditorSave({
+      updateVaultContent, setTabs, setToastMessage, onNotePersisted, getDocumentBase: () => displayed,
+    }))
+    act(() => result.current.handleContentChange(path, 'my draft'))
+    displayed = { content: 'changed elsewhere' }
+    await expect(result.current.savePendingForPath(path)).rejects.toBe('stale')
+    await expect(result.current.savePendingForPath(path)).rejects.toBe('stale')
+    expect(vi.mocked(invoke).mock.calls.slice(-2).map(([, args]) => args)).toEqual(
+      Array(2).fill({ path, content: 'my draft', expectedRevision: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' }),
+    )
+    expect(onNotePersisted).not.toHaveBeenCalled()
+    expect(updateVaultContent).not.toHaveBeenCalled()
+  })
+
+  it('orders distinct drafts even while the first path resolution is paused', async () => {
+    let release!: (value: string) => void
+    const firstResolution = new Promise<string>(resolve => { release = resolve })
+    const path = '/vault/note.md'
+    const resolvePathBeforeSave = vi.fn().mockReturnValueOnce(firstResolution).mockResolvedValue(path)
+    const { result } = renderHook(() => useEditorSave({ updateVaultContent, setTabs, setToastMessage, resolvePathBeforeSave }))
+    act(() => result.current.handleContentChange(path, 'first'))
+    const first = result.current.savePendingForPath(path)
+    act(() => result.current.handleContentChange(path, 'second'))
+    const second = result.current.savePendingForPath(path)
+    await act(async () => { await Promise.resolve() })
+    release(path)
+    await act(async () => { await Promise.all([first, second]) })
+    expect(mockInvokeFn.mock.calls.map(([, args]) => args?.content)).toEqual(['first', 'second'])
+  })
+
+  it('finishes the latest draft before releasing a path-specific navigation flush', async () => {
+    let release!: () => void
+    const firstWrite = new Promise<void>(resolve => { release = resolve })
+    mockInvokeFn.mockReturnValueOnce(firstWrite).mockResolvedValue(undefined)
+    const { result } = renderSaveHook()
+    const path = '/vault/note.md'
+    act(() => result.current.handleContentChange(path, 'first'))
+    const flush = result.current.savePendingForPath(path)
+    await act(async () => { await Promise.resolve() })
+    act(() => result.current.handleContentChange(path, 'second'))
+    release()
+    await act(async () => { await expect(flush).resolves.toBe(true) })
+    expect(mockInvokeFn.mock.calls.map(([, args]) => args?.content)).toEqual(['first', 'second'])
   })
 
   it('calls onAfterSave callback after successful save', async () => {

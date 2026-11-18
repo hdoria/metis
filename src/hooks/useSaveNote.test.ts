@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
+import { createHash } from 'node:crypto'
+import { invoke } from '@tauri-apps/api/core'
+import { isTauri } from '../mock-tauri'
 import { useSaveNote } from './useSaveNote'
 import { clearNoteContentCache, getCachedNoteContentEntry } from './noteContentCache'
 
@@ -10,7 +13,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 }))
 
 vi.mock('../mock-tauri', () => ({
-  isTauri: () => false,
+  isTauri: vi.fn(() => false),
   mockInvoke: (cmd: string, args?: Record<string, unknown>) => mockInvokeFn(cmd, args),
   updateMockContent: vi.fn(),
 }))
@@ -19,6 +22,7 @@ describe('useSaveNote', () => {
   let updateContent: (path: string, content: string) => void
 
   beforeEach(() => {
+    vi.mocked(isTauri).mockReturnValue(false)
     updateContent = vi.fn<(path: string, content: string) => void>()
     mockInvokeFn.mockClear()
     clearNoteContentCache()
@@ -36,6 +40,27 @@ describe('useSaveNote', () => {
       content: '---\ntitle: Test\n---\n\n# Test\n\nContent',
     })
     expect(updateContent).toHaveBeenCalledWith('/test/note.md', '---\ntitle: Test\n---\n\n# Test\n\nContent')
+  })
+
+  it('keeps a detached renderer on its own base when the first renderer saves', async () => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const path = '/vault/views/personal.yml'
+    let disk = 'name: Personal'
+    const first = { content: disk }
+    const detached = { content: disk }
+    const acknowledged = vi.fn()
+    vi.mocked(invoke).mockImplementation(async (_cmd, payload) => {
+      const { expectedRevision, content } = payload as { expectedRevision: string; content: string }
+      if (expectedRevision !== createHash('sha256').update(disk).digest('hex')) throw new Error('stale')
+      disk = content
+    })
+    const one = renderHook(() => useSaveNote(updateContent))
+    const two = renderHook(() => useSaveNote(acknowledged))
+    await act(() => one.result.current.saveNote(path, 'name: Shared', first))
+    await expect(two.result.current.saveNote(path, 'name: Earlier draft', detached)).rejects.toThrow('stale')
+    expect(disk).toBe('name: Shared')
+    expect(detached.content).toBe('name: Personal')
+    expect(acknowledged).not.toHaveBeenCalled()
   })
 
   it('updates in-memory state after saving', async () => {

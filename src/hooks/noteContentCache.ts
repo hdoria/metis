@@ -1,3 +1,4 @@
+import { isGuardedDocument } from '../lib/vaultBackend/contentRevision'
 import { invoke } from '@tauri-apps/api/core'
 import { isTauri, mockInvoke } from '../mock-tauri'
 import type { VaultEntry } from '../types'
@@ -425,6 +426,7 @@ function matchesCachedContentVault(entry: VaultEntry, cachedEntry: NoteContentCa
 }
 
 function canTrustCachedContentIdentity(entry: VaultEntry, cachedEntry: NoteContentCacheEntry): boolean {
+  if (isTauri() && isGuardedDocument(entry.path)) return false
   return matchesCachedContentVault(entry, cachedEntry)
     && sameIdentity(noteContentIdentity(entry), cachedEntry.identity)
 }

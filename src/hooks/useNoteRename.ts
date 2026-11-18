@@ -1,3 +1,4 @@
+import { loadedTabContent } from './useTabManagement'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { isTauri, mockInvoke } from '../mock-tauri'
@@ -211,7 +212,7 @@ function useRenameResultApplier(config: NoteRenameConfig, tabDeps: RenameTabDeps
       .map((tab) => tab.entry.path)
     if (!notePathsMatch(oldPath, result.new_path)) onPathRenamed?.(oldPath, result.new_path)
       setTabs((prev) =>
-        prev.map((tab) => (notePathsMatch(tab.entry.path, oldPath) ? { entry: newEntry, content: newContent } : tab)),
+        prev.map((tab) => (notePathsMatch(tab.entry.path, oldPath) ? { entry: newEntry, ...loadedTabContent(newEntry.path, newContent) } : tab)),
       )
     if (notePathsMatch(activeTabPathRef.current, oldPath)) handleSwitchTab(result.new_path)
     onEntryRenamed(oldPath, newEntry, newContent)

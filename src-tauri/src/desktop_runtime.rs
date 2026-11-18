@@ -136,12 +136,18 @@ where
 }
 
 fn run_startup_tasks_for_vault(vault_path: &Path) {
-    let vault_path_string = vault_path.to_str().unwrap_or_default();
-    log_startup_result(
-        "Migrated is_a to type on startup",
-        crate::vault::migrate_is_a_to_type(vault_path_string),
-    );
-    crate::vault::seed_config_files(vault_path_string);
+    let result = crate::vault::guarded_write::with_worktree_mutation(&[vault_path], || {
+        let vault_path_string = vault_path.to_str().unwrap_or_default();
+        log_startup_result(
+            "Migrated is_a to type on startup",
+            crate::vault::migrate_is_a_to_type(vault_path_string),
+        );
+        crate::vault::seed_config_files(vault_path_string);
+        Ok(())
+    });
+    if let Err(code) = result {
+        log::warn!("Startup vault maintenance skipped: {code}");
+    }
 }
 
 pub(crate) fn spawn_startup_tasks_for_vault_with<F>(vault_path: PathBuf, task: F) -> bool

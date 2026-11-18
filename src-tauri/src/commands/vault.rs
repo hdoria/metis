@@ -204,11 +204,12 @@ mod tests {
             escape_path,
             "# Outside\n".to_string(),
             vault_path_arg(vault_path),
+            Some(crate::vault::guarded_write::file_revision(b"")),
         )
         .await
         .expect_err("expected traversal write to be rejected");
 
-        assert_eq!(err, ACTIVE_VAULT_PATH_ERROR);
+        assert_eq!(err, "ineligible");
     }
 
     #[test]

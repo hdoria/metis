@@ -6,8 +6,12 @@ pub async fn clone_git_repo(url: String, local_path: String) -> Result<String, S
     let url = crate::git::validate_user_remote_url(&url)?.to_string();
     let local_path = expand_tilde(&local_path).into_owned();
 
-    crate::commands::blocking::run_blocking(move || crate::git::clone_repo(&url, &local_path))
-        .await?
+    crate::commands::blocking::run_blocking(move || {
+        crate::vault::guarded_write::with_new_worktree(std::path::Path::new(&local_path), || {
+            crate::git::clone_repo(&url, &local_path)
+        })
+    })
+    .await?
 }
 
 #[cfg(mobile)]

@@ -39,6 +39,19 @@ where
     crate::commands::blocking::run_blocking(move || operation(&vault_path)).await
 }
 
+#[cfg(desktop)]
+async fn mutate_worktree<T: Send + 'static>(
+    vault_path: String,
+    operation: impl FnOnce(&str) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    run_vault_git_operation(vault_path, move |vault| {
+        crate::vault::guarded_write::with_worktree_mutation(&[std::path::Path::new(vault)], || {
+            operation(vault)
+        })
+    })
+    .await?
+}
+
 // ── Git commands (desktop) ──────────────────────────────────────────────────
 
 #[cfg(desktop)]
@@ -107,10 +120,10 @@ pub async fn git_commit(
     vault_path: VaultPathArg,
     message: CommitMessageArg,
 ) -> Result<String, String> {
-    run_vault_git_operation(vault_path, move |vault_path| {
+    mutate_worktree(vault_path, move |vault_path| {
         crate::git::git_commit(vault_path, &message)
     })
-    .await?
+    .await
 }
 
 #[cfg(desktop)]
@@ -136,9 +149,8 @@ pub async fn get_last_commit_info(
 #[cfg(desktop)]
 #[tauri::command]
 pub async fn git_pull(vault_path: VaultPathArg) -> Result<GitPullResult, String> {
-    let vault_path = expand_tilde(&vault_path).into_owned();
-    crate::commands::blocking::run_blocking(move || {
-        if !crate::git::is_inside_work_tree(std::path::Path::new(&vault_path)) {
+    mutate_worktree(vault_path, |vault_path| {
+        if !crate::git::is_inside_work_tree(std::path::Path::new(vault_path)) {
             return Ok(GitPullResult {
                 status: "no_remote".to_string(),
                 message: "No remote configured".to_string(),
@@ -147,9 +159,9 @@ pub async fn git_pull(vault_path: VaultPathArg) -> Result<GitPullResult, String>
             });
         }
 
-        crate::git::git_pull(&vault_path)
+        crate::git::git_pull(vault_path)
     })
-    .await?
+    .await
 }
 
 #[cfg(desktop)]
@@ -177,36 +189,35 @@ pub async fn git_resolve_conflict(
     file: NotePathArg,
     strategy: ConflictStrategyArg,
 ) -> Result<(), String> {
-    run_vault_git_operation(vault_path, move |vault_path| {
+    mutate_worktree(vault_path, move |vault_path| {
         crate::git::git_resolve_conflict(vault_path, &file, &strategy)
     })
-    .await?
+    .await
 }
 
 #[cfg(desktop)]
 #[tauri::command]
 pub async fn git_commit_conflict_resolution(vault_path: VaultPathArg) -> Result<String, String> {
-    run_vault_git_operation(vault_path, |vault_path| {
+    mutate_worktree(vault_path, |vault_path| {
         crate::git::git_commit_conflict_resolution(vault_path)
     })
-    .await?
+    .await
 }
 
 #[cfg(desktop)]
 #[tauri::command]
 pub async fn git_push(vault_path: VaultPathArg) -> Result<GitPushResult, String> {
-    let vault_path = expand_tilde(&vault_path).into_owned();
-    crate::commands::blocking::run_blocking(move || {
-        if !crate::git::is_inside_work_tree(std::path::Path::new(&vault_path)) {
+    mutate_worktree(vault_path, |vault_path| {
+        if !crate::git::is_inside_work_tree(std::path::Path::new(vault_path)) {
             return Ok(GitPushResult {
                 status: "no_remote".to_string(),
                 message: "No remote configured".to_string(),
             });
         }
 
-        crate::git::git_push(&vault_path)
+        crate::git::git_push(vault_path)
     })
-    .await?
+    .await
 }
 
 #[cfg(desktop)]
@@ -245,10 +256,10 @@ pub async fn git_discard_file(
     vault_path: VaultPathArg,
     relative_path: NotePathArg,
 ) -> Result<(), String> {
-    run_vault_git_operation(vault_path, move |vault_path| {
+    mutate_worktree(vault_path, move |vault_path| {
         crate::git::discard_file_changes(vault_path, &relative_path)
     })
-    .await?
+    .await
 }
 
 #[cfg(desktop)]
@@ -361,8 +372,9 @@ fn has_metis_vault_marker(path: &std::path::Path) -> bool {
 #[tauri::command]
 pub fn init_git_repo(vault_path: VaultPathArg) -> Result<(), String> {
     let vault_path = expand_tilde(&vault_path);
+    let root = std::path::Path::new(vault_path.as_ref());
     validate_git_init_target(&vault_path)?;
-    crate::git::init_repo(std::path::Path::new(vault_path.as_ref()))
+    crate::vault::guarded_write::with_new_worktree(root, || crate::git::init_repo(root))
 }
 
 // ── Git commands (mobile stubs) ─────────────────────────────────────────────

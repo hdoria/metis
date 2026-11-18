@@ -1,6 +1,7 @@
 import { persistContent } from '../hooks/useSaveNote'
 
 export interface FlushDeps {
+  getDocumentBase?: (path: string) => import('../lib/vaultBackend/contentRevision').DocumentBase | undefined
   savePendingForPath: (path: string) => Promise<boolean>
   getTabContent: (path: string) => string | undefined
   isUnsaved: (path: string) => boolean
@@ -22,7 +23,7 @@ export async function flushEditorContent(path: string, deps: FlushDeps): Promise
   if (tabContent === undefined) return
 
   if (deps.isUnsaved(path)) {
-    await persistContent(path, tabContent)
+    await persistContent(path, tabContent, deps.getDocumentBase?.(path))
     deps.onSaved?.(path, tabContent)
   }
 }

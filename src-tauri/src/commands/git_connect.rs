@@ -25,7 +25,10 @@ pub async fn git_add_remote(request: GitAddRemoteRequest) -> Result<GitAddRemote
     };
 
     crate::commands::blocking::run_blocking(move || {
-        crate::git::git_add_remote(&vault_path, &remote_url)
+        crate::vault::guarded_write::with_worktree_mutation(
+            &[std::path::Path::new(&vault_path)],
+            || crate::git::git_add_remote(&vault_path, &remote_url),
+        )
     })
     .await?
 }

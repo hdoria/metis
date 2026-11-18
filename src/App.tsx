@@ -539,6 +539,12 @@ function MainApp({ noteWindowParams }: { noteWindowParams: NoteWindowParams | nu
   const flushPendingRawContentRef = useRef<((path: string) => void) | null>(null)
   const appSaveFlushBeforeActionRef = useRef<((path: string) => Promise<unknown>) | null>(null)
   const appSavePendingForPathRef = useRef<((path: string) => Promise<unknown>) | null>(null)
+  const appHasPendingDraftRef = useRef<((path: string) => boolean) | null>(null)
+  const hasEditorDraft = useCallback((path: string) => {
+    flushPendingEditorContentRef.current?.(path)
+    flushPendingRawContentRef.current?.(path)
+    return appHasPendingDraftRef.current?.(path) ?? false
+  }, [])
   const flushEditorStateBeforeAction = useCallback(async (path: string) => {
     flushPendingEditorContentRef.current?.(path)
     flushPendingRawContentRef.current?.(path)
@@ -570,6 +576,7 @@ function MainApp({ noteWindowParams }: { noteWindowParams: NoteWindowParams | nu
     removeEntry: vault.removeEntry,
     entries: visibleEntries,
     flushBeforeNoteSwitch: flushEditorStateBeforeAction,
+    hasEditorDraft,
     flushBeforeNoteMutation: flushEditorStateBeforeMutation,
     reloadVault: vault.reloadVault,
     setToastMessage,
@@ -622,6 +629,7 @@ function MainApp({ noteWindowParams }: { noteWindowParams: NoteWindowParams | nu
     tabs: notes.tabs,
   })
   const { handleFocusedVaultUpdate, handlePulledVaultUpdate, refocusActiveEditor } = useVaultRefreshHandlers({
+    hasEditorDraft,
     closeAllTabs,
     handleReplaceActiveTab,
     noteActiveTabPath,
@@ -704,7 +712,7 @@ function MainApp({ noteWindowParams }: { noteWindowParams: NoteWindowParams | nu
     closeAllTabs,
     replaceActiveTab: handleReplaceActiveTab,
     refocusActiveEditor,
-    hasUnsavedChanges: (path) => vault.unsavedPaths.has(path),
+    hasUnsavedChanges: (path) => vault.unsavedPaths.has(path) || hasEditorDraft(path),
     shouldRefocusActiveEditor: isActiveElementInsideEditorSurface,
     onSelectNote: notes.handleSelectNote,
     activeTabPath: notes.activeTabPath,
@@ -751,8 +759,9 @@ function MainApp({ noteWindowParams }: { noteWindowParams: NoteWindowParams | nu
   })
   useEffect(() => {
     appSaveFlushBeforeActionRef.current = appSave.flushBeforeAction
+    appHasPendingDraftRef.current = appSave.hasPendingForPath
     appSavePendingForPathRef.current = appSave.savePendingForPath
-  }, [appSave.flushBeforeAction, appSave.savePendingForPath])
+  }, [appSave.flushBeforeAction, appSave.hasPendingForPath, appSave.savePendingForPath])
 
   const handleChangeWorkspace = useCallback(async (entry: VaultEntry, workspace: WorkspaceIdentity) => {
     const sourceVaultPath = vaultPathForEntry(entry, resolvedPath)

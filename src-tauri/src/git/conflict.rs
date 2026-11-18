@@ -34,6 +34,57 @@ impl GitStatePath {
     }
 }
 
+/// A child vault also stops for unresolved entries in a sibling folder.
+pub fn check_write_state(root: &Path) -> Result<(), String> {
+    let unmerged = git_command_at(root)
+        .and_then(|mut command| command.args(["ls-files", "--unmerged", "-z"]).output())
+        .map_err(|_| "unavailable")?;
+    if !unmerged.status.success() {
+        return Err("unavailable".into());
+    }
+    if !unmerged.stdout.is_empty() {
+        return Err("git_conflict".into());
+    }
+    let git_dir = checked_git_directory(root)?;
+    for state in [
+        GitStatePath::MergeHead,
+        GitStatePath::RebaseMerge,
+        GitStatePath::RebaseApply,
+    ] {
+        match git_dir.join(state.as_str()).symlink_metadata() {
+            Ok(_) => return Err("git_conflict".into()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return Err("unavailable".into()),
+        }
+    }
+    Ok(())
+}
+
+fn checked_git_directory(root: &Path) -> Result<std::path::PathBuf, String> {
+    // Resolve one Git-relative directory so a WSL provider never hands a host
+    // filesystem call an absolute Linux path. Refuse unreadable metadata.
+    let directory = git_command_at(root)
+        .and_then(|mut command| {
+            command
+                .args(["rev-parse", "--path-format=relative", "--git-dir"])
+                .output()
+        })
+        .map_err(|_| "unavailable")?;
+    if !directory.status.success() {
+        return Err("unavailable".into());
+    }
+    let raw = std::str::from_utf8(&directory.stdout).map_err(|_| "unavailable")?;
+    let relative = Path::new(raw.trim_end_matches(['\r', '\n']));
+    if relative.as_os_str().is_empty() || relative.is_absolute() {
+        return Err("unavailable".into());
+    }
+    let git_dir = root.join(relative);
+    if !git_dir.is_dir() {
+        return Err("unavailable".into());
+    }
+    Ok(git_dir)
+}
+
 /// List files with merge conflicts (unmerged paths).
 ///
 /// Uses `git ls-files --unmerged` instead of `git diff --diff-filter=U` because

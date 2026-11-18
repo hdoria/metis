@@ -1,5 +1,6 @@
 use crate::commands::expand_tilde;
 use crate::vault::filename_rules::validate_view_filename_stem;
+use crate::vault::guarded_write::with_worktree_mutation;
 use crate::vault_list;
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
@@ -319,20 +320,51 @@ pub(crate) fn with_validated_path<T>(
     mode: ValidatedPathMode,
     action: impl FnOnce(&str) -> Result<T, String>,
 ) -> Result<T, String> {
+    let boundary = boundary_for_path(path, vault_path)?;
+    action(&validate_for_mode(&boundary, path, mode)?)
+}
+
+fn boundary_for_path(path: &str, vault_path: Option<&str>) -> Result<VaultBoundary, String> {
     if vault_path.is_none() {
         if let Some(root) = find_registered_root_for_absolute_path(path)? {
-            let boundary = VaultBoundary {
+            return Ok(VaultBoundary {
                 requested_root: root.requested,
                 canonical_root: root.canonical,
-            };
-            let validated_path = validate_for_mode(&boundary, path, mode)?;
-            return action(&validated_path);
+            });
         }
     }
+    VaultBoundary::from_request(vault_path)
+}
 
-    with_boundary(vault_path, |boundary| {
-        let validated_path = validate_for_mode(boundary, path, mode)?;
-        action(&validated_path)
+pub(crate) fn with_document_target<T>(
+    path: &str,
+    vault: Option<&str>,
+    action: impl FnOnce(&Path, &Path) -> Result<T, String>,
+) -> Result<T, String> {
+    let boundary = boundary_for_path(path, vault).map_err(|error| {
+        if error == ACTIVE_VAULT_MISMATCH_ERROR || error == ACTIVE_VAULT_PATH_ERROR {
+            "ineligible"
+        } else {
+            "unavailable"
+        }
+    })?;
+    with_worktree_mutation(&[&boundary.canonical_root], || {
+        action(&boundary.canonical_root, &boundary.requested_path(path))
+    })
+}
+
+pub(crate) fn with_mutating_path<T>(
+    path: &str,
+    vault_path: Option<&str>,
+    mode: ValidatedPathMode,
+    action: impl FnOnce(&Path, &str) -> Result<T, String>,
+) -> Result<T, String> {
+    let boundary = boundary_for_path(path, vault_path)?;
+    with_worktree_mutation(&[&boundary.canonical_root], || {
+        action(
+            &boundary.canonical_root,
+            &validate_for_mode(&boundary, path, mode)?,
+        )
     })
 }
 
@@ -353,8 +385,9 @@ pub(crate) fn with_existing_paths<T>(
     action: impl FnOnce(Vec<String>) -> Result<T, String>,
 ) -> Result<T, String> {
     with_boundary(vault_path, |boundary| {
-        let validated_paths = boundary.validate_existing_paths(paths)?;
-        action(validated_paths)
+        with_worktree_mutation(&[&boundary.canonical_root], || {
+            action(boundary.validate_existing_paths(paths)?)
+        })
     })
 }
 
@@ -371,6 +404,7 @@ pub(crate) fn with_requested_root<T>(
 pub(crate) fn with_existing_path_in_requested_vault<T>(
     vault_path: &str,
     path: &str,
+    additional_roots: &[&Path],
     action: impl FnOnce(&str, &str) -> Result<T, String>,
 ) -> Result<T, String> {
     let requested_validation = with_boundary(Some(vault_path), |boundary| {
@@ -397,7 +431,12 @@ pub(crate) fn with_existing_path_in_requested_vault<T>(
         }
         Err(error) => return Err(error),
     };
-    action(&validated.0, &validated.1)
+    let mut roots = vec![Path::new(&validated.0)];
+    roots.extend_from_slice(additional_roots);
+    with_worktree_mutation(&roots, || {
+        let boundary = VaultBoundary::from_request(Some(&validated.0))?;
+        action(&validated.0, &boundary.validate_existing_path(path)?)
+    })
 }
 
 pub(crate) fn with_view_file<T>(
@@ -406,9 +445,11 @@ pub(crate) fn with_view_file<T>(
     action: impl FnOnce(&str, &str) -> Result<T, String>,
 ) -> Result<T, String> {
     with_boundary(Some(vault_path), |boundary| {
-        validate_view_filename(filename)?;
-        let requested_root = boundary.requested_root_str();
-        action(&requested_root, filename)
+        with_worktree_mutation(&[&boundary.canonical_root], || {
+            validate_view_filename(filename)?;
+            boundary.child_path(&format!("views/{filename}"))?;
+            action(&boundary.requested_root_str(), filename)
+        })
     })
 }
 

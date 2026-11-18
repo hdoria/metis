@@ -43,8 +43,8 @@ pub(crate) use author::{
 pub use clone::clone_repo;
 pub use commit::git_commit;
 pub use conflict::{
-    get_conflict_files, get_conflict_mode, git_commit_conflict_resolution, git_resolve_conflict,
-    is_merge_in_progress, is_rebase_in_progress,
+    check_write_state, get_conflict_files, get_conflict_mode, git_commit_conflict_resolution,
+    git_resolve_conflict, is_merge_in_progress, is_rebase_in_progress,
 };
 pub use connect::{disconnect_all_remotes, git_add_remote, GitAddRemoteResult};
 pub(crate) use dates::get_all_file_dates_for_workspace;

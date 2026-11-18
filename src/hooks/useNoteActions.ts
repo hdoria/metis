@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react'
 import type { VaultEntry, VaultPropertyValue } from '../types'
 import type { FrontmatterValue } from '../components/Inspector'
-import { cacheNoteContent, useTabManagement } from './useTabManagement'
+import { cacheNoteContent, loadedTabContent, useTabManagement } from './useTabManagement'
 import {
   GITIGNORED_VISIBILITY_APPLIED_EVENT,
   type GitignoredVisibilityAppliedEvent,
@@ -26,6 +26,7 @@ export interface NoteActionsConfig {
   addEntry: (entry: VaultEntry) => void
   removeEntry: (path: string) => void
   entries: VaultEntry[]
+  hasEditorDraft?: (path: string) => boolean
   flushBeforeNoteSwitch?: (path: string) => Promise<void>
   flushBeforeNoteMutation?: (path: string) => Promise<void>
   reloadVault?: () => Promise<unknown>
@@ -185,7 +186,7 @@ async function applyTitleRenamePathChange({
               filename: newFilename,
               title: newTitle,
             },
-            content: newContent,
+            ...loadedTabContent(newPath, newContent),
           }
         : t,
     ),
@@ -426,7 +427,7 @@ function shouldRecordFrontmatterHistory(
 function buildTabManagementOptions(
   config: Pick<
     NoteActionsConfig,
-    'flushBeforeNoteSwitch' | 'onMissingActiveVault' | 'reloadVault' | 'setToastMessage' | 'unsavedPaths'
+    'hasEditorDraft' | 'flushBeforeNoteSwitch' | 'onMissingActiveVault' | 'reloadVault' | 'setToastMessage' | 'unsavedPaths'
   >,
 ) {
   const options: {
@@ -436,7 +437,7 @@ function buildTabManagementOptions(
     onMissingNotePath: (entry: VaultEntry) => void
     onUnreadableNoteContent: (entry: VaultEntry) => void
   } = {
-    hasUnsavedChanges: (path) => config.unsavedPaths?.has(path) ?? false,
+    hasUnsavedChanges: (path) => Boolean(config.unsavedPaths?.has(path) || config.hasEditorDraft?.(path)),
     onMissingActiveVault: (entry, error) => {
       void config.onMissingActiveVault?.(entry, error)
     },
@@ -867,7 +868,7 @@ function useTabContentUpdater(setTabs: ReturnType<typeof useTabManagement>['setT
       const next = previous.map((tab) => {
         if (!notePathsMatch(tab.entry.path, path) || tab.content === newContent) return tab
         changed = true
-        return { ...tab, content: newContent }
+        return { ...tab, ...loadedTabContent(path, newContent) }
       })
       return changed ? next : previous
     })

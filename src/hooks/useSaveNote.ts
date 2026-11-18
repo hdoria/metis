@@ -1,28 +1,55 @@
 import { invoke } from "@tauri-apps/api/core";
+import { isGuardedDocument, nativeFileRevision, type DocumentBase } from "../lib/vaultBackend/contentRevision";
+import { normalizeNotePathForIdentity } from "../utils/notePathIdentity";
 import { useCallback } from "react";
 import { isTauri, mockInvoke, updateMockContent } from "../mock-tauri";
 import { cacheNoteContent } from "./useTabManagement";
 
 const MAX_JSON_NOTE_CHARS = 256 * 1024;
 
-export async function persistContent(
-	path: string,
-	content: string,
-): Promise<void> {
-	if (isTauri() && content.length > MAX_JSON_NOTE_CHARS) {
-		const encoder = new TextEncoder();
-		const encodedPath = btoa(
-			Array.from(encoder.encode(path), (byte) =>
-				String.fromCharCode(byte),
-			).join(""),
-		);
-		await invoke("save_note_content_bytes", encoder.encode(content), {
-			headers: { "x-metis-note-path": encodedPath },
-		});
-	} else if (isTauri()) {
-		await invoke("save_note_content", { path, content });
+const writes = new Map<string, Promise<void>>();
+
+async function baseRevision(path: string, base?: DocumentBase) {
+	if (!isGuardedDocument(path)) return undefined;
+	if (!base) throw new Error("stale");
+	return nativeFileRevision(base.content);
+}
+
+function encodedPath(value: string) {
+	const bytes = new TextEncoder().encode(value);
+	return btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(""));
+}
+
+function saveBytes(path: string, content: string, expectedRevision?: string, vaultPath?: string) {
+	const headers: Record<string, string> = { "x-metis-note-path": encodedPath(path) };
+	if (expectedRevision) headers["x-metis-expected-revision"] = expectedRevision;
+	if (vaultPath) headers["x-metis-vault-path"] = encodedPath(vaultPath);
+	return invoke("save_note_content_bytes", new TextEncoder().encode(content), { headers });
+}
+
+async function saveNative(path: string, content: string, base?: DocumentBase) {
+	const expectedRevision = await baseRevision(path, base);
+	const vaultPath = base?.vaultPath;
+	if (content.length > MAX_JSON_NOTE_CHARS) {
+		await saveBytes(path, content, expectedRevision, vaultPath);
 	} else {
-		await mockInvoke("save_note_content", { path, content });
+		await invoke("save_note_content", { path, content, expectedRevision, vaultPath });
+	}
+	if (base) base.content = content;
+}
+
+export async function persistContent(path: string, content: string, base?: DocumentBase): Promise<void> {
+	if (!isTauri()) return mockInvoke<void>("save_note_content", { path, content });
+	const key = normalizeNotePathForIdentity(path);
+	const previous = writes.get(key);
+	const write = previous
+		? previous.catch(() => {}).then(() => saveNative(path, content, base))
+		: saveNative(path, content, base);
+	writes.set(key, write);
+	try {
+		await write;
+	} finally {
+		if (writes.get(key) === write) writes.delete(key);
 	}
 }
 
@@ -36,8 +63,8 @@ export function useSaveNote(
 	updateContent: (path: string, content: string) => void,
 ) {
 	const saveNote = useCallback(
-		async (path: string, content: string) => {
-			await persistContent(path, content);
+		async (path: string, content: string, base?: DocumentBase) => {
+			await persistContent(path, content, base);
 			cacheNoteContent(path, content);
 			if (!isTauri()) {
 				updateMockContent(path, content);

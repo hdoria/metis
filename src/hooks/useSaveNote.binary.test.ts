@@ -13,7 +13,7 @@ describe("native note persistence", () => {
 	it("sends embedded images as UTF-8 bytes instead of a JSON note payload", async () => {
 		const content = `# Photo\n\n![photo](data:image/png;base64,${"A".repeat(8 * 1024 * 1024)})\n\nTyped after clicking the image — 日本語`;
 		const path = "/vault/日本語 🖼.md";
-		await persistContent(path, content);
+		await persistContent(path, content, { content: "abc" });
 		const [command, body, options] = vi.mocked(invoke).mock.calls[0];
 		expect(command).toBe("save_note_content_bytes");
 		expect(ArrayBuffer.isView(body)).toBe(true);
@@ -21,6 +21,7 @@ describe("native note persistence", () => {
 		const encodedPath = new TextEncoder().encode(path);
 		expect(options).toEqual({
 			headers: {
+				"x-metis-expected-revision": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
 				"x-metis-note-path": btoa(
 					Array.from(encodedPath, (byte) => String.fromCharCode(byte)).join(""),
 				),
@@ -30,19 +31,20 @@ describe("native note persistence", () => {
 
 	it("keeps JSON serialization bounded at the small-note threshold", async () => {
 		const content = "x".repeat(256 * 1024);
-		await persistContent("/vault/note.md", content);
+		await persistContent("/vault/note.md", content, { content: "abc" });
 		expect(invoke).toHaveBeenLastCalledWith("save_note_content", {
 			path: "/vault/note.md",
+			expectedRevision: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
 			content,
 		});
-		await persistContent("/vault/note.md", `${content}x`);
+		await persistContent("/vault/note.md", `${content}x`, { content });
 		expect(vi.mocked(invoke).mock.calls[1][0]).toBe("save_note_content_bytes");
 	});
 
 	it("propagates native save failures without retrying through JSON", async () => {
 		vi.mocked(invoke).mockRejectedValueOnce(new Error("Disk full"));
 		await expect(
-			persistContent("/vault/note.md", "x".repeat(256 * 1024 + 1)),
+			persistContent("/vault/note.md", "x".repeat(256 * 1024 + 1), { content: "abc" }),
 		).rejects.toThrow("Disk full");
 		expect(invoke).toHaveBeenCalledTimes(1);
 		expect(vi.mocked(invoke).mock.calls[0][0]).toBe("save_note_content_bytes");

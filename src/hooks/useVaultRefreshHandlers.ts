@@ -16,6 +16,7 @@ type RefreshableVault = Pick<
 >
 
 interface VaultRefreshHandlersOptions {
+  hasEditorDraft?: (path: string) => boolean
   closeAllTabs: () => void
   handleReplaceActiveTab: (entry: VaultEntry) => Promise<void>
   noteActiveTabPath: string | null
@@ -63,6 +64,7 @@ function useFullVaultUpdate(deps: VaultUpdateDeps) {
     closeAllTabs,
     handleReplaceActiveTab,
     isActiveTabContentCurrent,
+    hasEditorDraft,
     noteActiveTabPath,
     noteActiveTabPathRef,
     refreshGitModifiedFiles,
@@ -78,7 +80,7 @@ function useFullVaultUpdate(deps: VaultUpdateDeps) {
       activeTabPath: noteActiveTabPath,
       closeAllTabs,
       getActiveTabPath: () => noteActiveTabPathRef.current,
-      hasUnsavedChanges: (path) => vault.unsavedPaths.has(path),
+      hasUnsavedChanges: (path) => vault.unsavedPaths.has(path) || Boolean(hasEditorDraft?.(path)),
       isActiveTabContentCurrent,
       reloadFolders: vault.reloadFolders,
       reloadVault: vault.reloadVault,
@@ -95,6 +97,7 @@ function useFullVaultUpdate(deps: VaultUpdateDeps) {
     closeAllTabs,
     handleReplaceActiveTab,
     isActiveTabContentCurrent,
+    hasEditorDraft,
     noteActiveTabPath,
     noteActiveTabPathRef,
     refreshGitModifiedFiles,
@@ -114,6 +117,7 @@ function useFocusedVaultUpdate(
     closeAllTabs,
     handleReplaceActiveTab,
     isActiveTabContentCurrent,
+    hasEditorDraft,
     noteActiveTabPath,
     noteActiveTabPathRef,
     noteWindowParams,
@@ -139,7 +143,7 @@ function useFocusedVaultUpdate(
       closeAllTabs,
       currentEntries: visibleEntries,
       getActiveTabPath: () => noteActiveTabPathRef.current,
-      hasUnsavedChanges: (path) => vault.unsavedPaths.has(path),
+      hasUnsavedChanges: (path) => vault.unsavedPaths.has(path) || Boolean(hasEditorDraft?.(path)),
       isActiveTabContentCurrent,
       paths: updatedFiles,
       refreshFullVault: handleVaultUpdate,
@@ -157,6 +161,7 @@ function useFocusedVaultUpdate(
     handleReplaceActiveTab,
     handleVaultUpdate,
     isActiveTabContentCurrent,
+    hasEditorDraft,
     noteActiveTabPath,
     noteActiveTabPathRef,
     noteWindowParams,

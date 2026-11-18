@@ -170,7 +170,10 @@ pub fn get_vault_ai_guidance_status(vault_path: String) -> Result<VaultAiGuidanc
 #[tauri::command]
 pub fn restore_vault_ai_guidance(vault_path: String) -> Result<VaultAiGuidanceStatus, String> {
     let vault_path = expand_tilde(&vault_path);
-    crate::vault::restore_ai_guidance_files(vault_path.as_ref())
+    crate::vault::guarded_write::with_worktree_mutation(
+        &[std::path::Path::new(vault_path.as_ref())],
+        || crate::vault::restore_ai_guidance_files(vault_path.as_ref()),
+    )
 }
 
 #[cfg(desktop)]

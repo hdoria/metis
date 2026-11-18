@@ -27,3 +27,20 @@ export function contentRevision(content: string): VaultRevision {
   const finalLow = mix(low, high) >>> 0
   return `${REVISION_PREFIX}${finalLow.toString(16).padStart(8, '0')}${finalHigh.toString(16).padStart(8, '0')}`
 }
+
+// Each editor load owns a distinct base. Only its acknowledged saves can
+// advance this object; a watcher reload supplies a different instance.
+export interface DocumentBase {
+  vaultPath?: string
+  content: string
+}
+
+export function isGuardedDocument(path: string): boolean {
+  return /\.(md|markdown)$/iu.test(path) || /(?:^|[/\\])views[/\\][^/\\]+\.ya?ml$/iu.test(path)
+}
+
+export async function nativeFileRevision(content: string): Promise<string> {
+  const bytes = new TextEncoder().encode(content)
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+}

@@ -22,12 +22,28 @@ import {
   type NoteContentRequestOptions,
 } from './noteContentCache'
 import { clearParsedNoteBlockCache } from './editorParsedBlockCache'
+import { isTauri } from '../mock-tauri'
+import { isGuardedDocument } from '../lib/vaultBackend/contentRevision'
+import { getNoteWindowParams, isNoteWindow } from '../utils/windowMode'
+import { workspacePathForEntry } from '../utils/workspaces'
+import type { DocumentBase } from '../lib/vaultBackend/contentRevision'
 import { notePathsMatch } from '../utils/notePathIdentity'
 import { normalizeVaultEntry } from '../utils/vaultMetadataNormalization'
 
 interface Tab {
+  base?: DocumentBase
   entry: VaultEntry
   content: string
+}
+
+export function loadedTabContent(path: string, content: string, vaultPath?: string): Pick<Tab, 'content' | 'base'> {
+  if (!isTauri() || !isGuardedDocument(path)) return { content }
+  return { content, base: { content, vaultPath } }
+}
+
+function loadedTab(entry: VaultEntry, content: string): Tab {
+  const vaultPath = workspacePathForEntry(entry) ?? (isNoteWindow() ? getNoteWindowParams()?.vaultPath : undefined)
+  return { entry, ...loadedTabContent(entry.path, content, vaultPath) }
 }
 
 export {
@@ -425,6 +441,7 @@ async function loadTextEntry(options: Required<Pick<NavigateToEntryOptions, 'for
       cachedEntry,
     })
     markNoteOpenTrace(entry.path, 'contentLoadEnd')
+    if (tabsRef.current.some(tab => notePathsMatch(tab.entry.path, entry.path)) && options.hasUnsavedChanges?.(entry.path)) return
     if (!shouldApplyLoadedEntry({
       seq,
       navSeqRef,
@@ -434,7 +451,7 @@ async function loadTextEntry(options: Required<Pick<NavigateToEntryOptions, 'for
       tabsRef,
       path: entry.path,
     })) return
-    setSingleTab(tabsRef, setTabs, { entry, content })
+    setSingleTab(tabsRef, setTabs, loadedTab(entry, content))
   } catch (err) {
     handleEntryLoadFailure({
       entry,
@@ -479,11 +496,7 @@ export function useTabManagement(options: TabManagementOptions = {}) {
   // Sequence counter for rapid-switch safety: only the latest navigation wins.
   const navSeqRef = useRef(0)
   const beforeNavigateSeqRef = useRef(0)
-  const beforeNavigate = options.beforeNavigate
-  const hasUnsavedChanges = options.hasUnsavedChanges
-  const onMissingActiveVault = options.onMissingActiveVault
-  const onMissingNotePath = options.onMissingNotePath
-  const onUnreadableNoteContent = options.onUnreadableNoteContent
+  const { beforeNavigate, hasUnsavedChanges, onMissingActiveVault, onMissingNotePath, onUnreadableNoteContent } = options
 
   const executeNavigationWithBoundary = useCallback(async (
     targetPath: string,
@@ -547,7 +560,7 @@ export function useTabManagement(options: TabManagementOptions = {}) {
     requestedActiveTabPathRef.current = openEntry.path
     void executeNavigationWithBoundary(openEntry.path, () => {
       cacheNoteContent(openEntry.path, content, openEntry)
-      setSingleTab(tabsRef, setTabs, { entry: openEntry, content })
+      setSingleTab(tabsRef, setTabs, loadedTab(openEntry, content))
       syncActiveTabPath(activeTabPathRef, setActiveTabPath, openEntry.path)
     }).then((navigated) => {
       if (!navigated) resetRequestedPathIfStillPending(requestedActiveTabPathRef, activeTabPathRef, openEntry.path)
@@ -571,6 +584,7 @@ export function useTabManagement(options: TabManagementOptions = {}) {
       activeTabPathRef,
       setTabs,
       setActiveTabPath,
+      hasUnsavedChanges,
       onMissingActiveVault,
       onMissingNotePath,
       onUnreadableNoteContent,
@@ -578,7 +592,7 @@ export function useTabManagement(options: TabManagementOptions = {}) {
     if (!navigated) {
       resetRequestedPathIfStillPending(requestedActiveTabPathRef, activeTabPathRef, openEntry.path)
     }
-  }, [executeNavigationWithBoundary, onMissingActiveVault, onMissingNotePath, onUnreadableNoteContent])
+  }, [executeNavigationWithBoundary, hasUnsavedChanges, onMissingActiveVault, onMissingNotePath, onUnreadableNoteContent])
 
   const closeAllTabs = useCallback(() => {
     navSeqRef.current += 1

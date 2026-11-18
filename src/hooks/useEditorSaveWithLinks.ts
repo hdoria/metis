@@ -239,6 +239,7 @@ function useEditorMetadataSync(updateEntry: UpdateEntry) {
 }
 
 export function useEditorSaveWithLinks(config: {
+  getDocumentBase?: Parameters<typeof useEditorSave>[0]['getDocumentBase']
   updateEntry: (path: string, patch: Partial<VaultEntry>) => void
   setTabs: Parameters<typeof useEditorSave>[0]['setTabs']
   setToastMessage: (msg: string | null) => void

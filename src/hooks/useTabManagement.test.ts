@@ -1220,3 +1220,19 @@ describe('useTabManagement (single-note model)', () => {
     })
   })
 })
+
+it('keeps the loaded tab when an editor draft arrives during a watcher reload', async () => {
+  const entry = makeEntry()
+  let pending = false
+  const { result } = renderHook(() => useTabManagement({ hasUnsavedChanges: () => pending }))
+  act(() => result.current.openTabWithContent(entry, 'original'))
+  let finish!: (value: string) => void
+  const read = new Promise<string>(resolve => { finish = resolve })
+  vi.mocked(isTauri).mockReturnValue(false)
+  vi.mocked(mockInvoke).mockReturnValueOnce(read)
+  let refresh!: Promise<void>
+  act(() => { refresh = result.current.handleReplaceActiveTab(entry) })
+  pending = true
+  await act(async () => { finish('newer on disk'); await refresh })
+  expect(result.current.tabs[0].content).toBe('original')
+})

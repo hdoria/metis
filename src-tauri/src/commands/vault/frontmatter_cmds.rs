@@ -1,7 +1,7 @@
 use crate::frontmatter;
 use crate::frontmatter::FrontmatterValue;
 
-use super::boundary::{with_existing_paths, with_validated_path, ValidatedPathMode};
+use super::boundary::{with_existing_paths, with_mutating_path, ValidatedPathMode};
 
 pub(crate) fn update_frontmatter_blocking(
     path: String,
@@ -9,11 +9,11 @@ pub(crate) fn update_frontmatter_blocking(
     value: FrontmatterValue,
     vault_path: Option<String>,
 ) -> Result<String, String> {
-    with_validated_path(
+    with_mutating_path(
         &path,
         vault_path.as_deref(),
         ValidatedPathMode::Existing,
-        |validated_path| frontmatter::update_frontmatter(validated_path, &key, value),
+        |_, validated_path| frontmatter::update_frontmatter(validated_path, &key, value),
     )
 }
 
@@ -32,11 +32,11 @@ pub(crate) fn delete_frontmatter_property_blocking(
     key: String,
     vault_path: Option<String>,
 ) -> Result<String, String> {
-    with_validated_path(
+    with_mutating_path(
         &path,
         vault_path.as_deref(),
         ValidatedPathMode::Existing,
-        |validated_path| frontmatter::delete_frontmatter_property(validated_path, &key),
+        |_, validated_path| frontmatter::delete_frontmatter_property(validated_path, &key),
     )
 }
 

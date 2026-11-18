@@ -28,11 +28,13 @@ impl<'a> RequestedNotePath<'a> {
 
 fn with_note_path_in_vault<T>(
     request: RequestedNotePath<'_>,
+    additional_roots: &[&Path],
     action: impl FnOnce(ValidatedNotePath<'_>) -> Result<T, String>,
 ) -> Result<T, String> {
     with_existing_path_in_requested_vault(
         request.vault_path,
         request.note_path,
+        additional_roots,
         |requested_root, validated_path| {
             action(ValidatedNotePath {
                 vault_path: requested_root,
@@ -154,7 +156,7 @@ fn pending_note_rename(
 
 fn rename_existing_note(command: PendingNoteRenameCommand) -> Result<RenameResult, String> {
     let request = RequestedNotePath::new(&command.vault_path, &command.old_path);
-    with_note_path_in_vault(request, |note| command.args.run(note))
+    with_note_path_in_vault(request, &[], |note| command.args.run(note))
 }
 
 fn rename_public_note(args: PublicNoteRenameCommandArgs) -> Result<RenameResult, String> {
@@ -202,7 +204,7 @@ pub async fn rename_note_filename(
 
 fn run_folder_move(args: MoveNoteToFolderCommandArgs) -> Result<RenameResult, String> {
     let request = RequestedNotePath::new(&args.vault_path, &args.old_path);
-    with_note_path_in_vault(request, |note| {
+    with_note_path_in_vault(request, &[], |note| {
         let trimmed_folder_path = args.folder_path.trim();
         let folder_absolute_path = Path::new(note.vault_path).join(trimmed_folder_path);
         with_validated_path(
@@ -242,7 +244,9 @@ pub fn move_note_to_workspace(
     args: MoveNoteToWorkspaceCommandArgs,
 ) -> Result<RenameResult, String> {
     let request = RequestedNotePath::new(&args.source_vault_path, &args.old_path);
-    with_note_path_in_vault(request, |note| {
+    let destination =
+        super::boundary::VaultBoundary::from_request(Some(&args.destination_vault_path))?;
+    with_note_path_in_vault(request, &[destination.requested_root()], |note| {
         let source_root_path = Path::new(note.vault_path);
         let old_file = Path::new(note.note_path);
         let relative_path = old_file
@@ -274,6 +278,7 @@ pub(crate) fn auto_rename_untitled_blocking(
     with_existing_path_in_requested_vault(
         &args.vault_path,
         &args.note_path,
+        &[],
         |requested_root, validated_path| {
             vault::auto_rename_untitled(vault::AutoRenameUntitledRequest {
                 vault_path: requested_root,
@@ -303,7 +308,10 @@ pub(crate) fn update_wikilinks_for_renames_blocking(
     args: UpdateWikilinksForRenamesCommandArgs,
 ) -> Result<usize, String> {
     let vault_path = expand_tilde(&args.vault_path);
-    vault::update_wikilinks_for_renames(Path::new(vault_path.as_ref()), &args.renames)
+    let root = Path::new(vault_path.as_ref());
+    vault::guarded_write::with_worktree_mutation(&[root], || {
+        vault::update_wikilinks_for_renames(root, &args.renames)
+    })
 }
 
 #[tauri::command]

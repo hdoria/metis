@@ -5,14 +5,18 @@ use std::path::Path;
 #[tauri::command]
 pub fn migrate_is_a_to_type(vault_path: String) -> Result<usize, String> {
     let vault_path = expand_tilde(&vault_path);
-    vault::migrate_is_a_to_type(&vault_path)
+    vault::guarded_write::with_worktree_mutation(&[Path::new(vault_path.as_ref())], || {
+        vault::migrate_is_a_to_type(&vault_path)
+    })
 }
 
 #[tauri::command]
 pub fn create_empty_vault(target_path: String) -> Result<String, String> {
     let path = expand_tilde(&target_path).into_owned();
     let vault_dir = Path::new(&path);
-    initialize_empty_vault(vault_dir, &path)?;
+    vault::guarded_write::with_new_worktree(vault_dir, || {
+        initialize_empty_vault(vault_dir, &path)
+    })?;
     Ok(canonical_vault_path_string(vault_dir))
 }
 
@@ -59,8 +63,12 @@ fn canonical_vault_path_string(vault_dir: &Path) -> String {
 #[tauri::command]
 pub async fn create_getting_started_vault(target_path: Option<String>) -> Result<String, String> {
     let path = resolve_getting_started_target(target_path.as_deref())?;
-    crate::commands::blocking::run_blocking(move || vault::create_getting_started_vault(&path))
-        .await?
+    crate::commands::blocking::run_blocking(move || {
+        vault::guarded_write::with_new_worktree(Path::new(&path), || {
+            vault::create_getting_started_vault(&path)
+        })
+    })
+    .await?
 }
 
 fn resolve_getting_started_target(target_path: Option<&str>) -> Result<String, String> {
@@ -84,10 +92,12 @@ pub fn get_default_vault_path() -> Result<String, String> {
 #[tauri::command]
 pub fn repair_vault(vault_path: String) -> Result<String, String> {
     let vault_path = expand_tilde(&vault_path);
-    vault::migrate_is_a_to_type(&vault_path)?;
-    vault::repair_config_files(&vault_path)?;
-    git::ensure_gitignore(std::path::Path::new(vault_path.as_ref()))?;
-    Ok("Vault repaired".to_string())
+    vault::guarded_write::with_worktree_mutation(&[Path::new(vault_path.as_ref())], || {
+        vault::migrate_is_a_to_type(&vault_path)?;
+        vault::repair_config_files(&vault_path)?;
+        git::ensure_gitignore(std::path::Path::new(vault_path.as_ref()))?;
+        Ok("Vault repaired".to_string())
+    })
 }
 
 #[cfg(test)]

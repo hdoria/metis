@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import type { SetStateAction } from 'react'
@@ -27,6 +28,20 @@ vi.mock('../mock-tauri', () => ({
   mockInvoke: vi.fn().mockResolvedValue(undefined),
   updateMockContent: vi.fn(),
 }))
+
+// These hook fixtures start after an authoritative tab read.
+const loadedBases = new WeakMap<VaultEntry, { content: string }>()
+function useLoadedAppSave(options: Parameters<typeof useAppSave>[0]) {
+  const tabs = options.tabs.map(tab => {
+    let base = loadedBases.get(tab.entry)
+    if (!base) {
+      base = { content: tab.content }
+      loadedBases.set(tab.entry, base)
+    }
+    return { ...tab, base }
+  })
+  return useAppSave({ ...options, tabs })
+}
 
 function makeEntry(path: string, title = 'Test', filename = 'test.md'): VaultEntry {
   return { path, title, filename, content: '', outgoingLinks: [], snippet: '', wordCount: 0, isA: 'Note', status: null, createdAt: null, modifiedAt: null, icon: null, tags: [] } as unknown as VaultEntry
@@ -69,6 +84,14 @@ describe('useAppSave', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    // WebCrypto uses a background thread; drive its completion on the same fake
+    // clock as these autosave/rename tests, using a real SHA-256 digest.
+    vi.spyOn(crypto.subtle, 'digest').mockImplementation(async (_algorithm, data) => {
+      const bytes = ArrayBuffer.isView(data)
+        ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+        : new Uint8Array(data)
+      return Uint8Array.from(createHash('sha256').update(bytes).digest()).buffer
+    })
     vi.useRealTimers()
     vi.mocked(isTauri).mockReturnValue(false)
     deps.unsavedPaths = new Set()
@@ -82,11 +105,12 @@ describe('useAppSave', () => {
   })
 
   afterEach(() => {
+    vi.mocked(crypto.subtle.digest).mockRestore()
     vi.useRealTimers()
   })
 
   function renderSave(overrides = {}) {
-    return renderHook(() => useAppSave({ ...deps, ...overrides }))
+    return renderHook(() => useLoadedAppSave({ ...deps, ...overrides }))
   }
 
   function createDeferred<T>() {
@@ -172,7 +196,7 @@ describe('useAppSave', () => {
     return {
       entry,
       ...renderHook(
-        ({ vaultPath }: { vaultPath: string }) => useAppSave({
+        ({ vaultPath }: { vaultPath: string }) => useLoadedAppSave({
           ...deps,
           resolvedPath: vaultPath,
           tabs,
@@ -507,6 +531,7 @@ describe('useAppSave', () => {
       await vi.advanceTimersByTimeAsync(AUTO_SAVE_DEBOUNCE_MS)
     })
     expect(vi.mocked(invoke)).toHaveBeenCalledWith('save_note_content', {
+      expectedRevision: expect.stringMatching(/^[0-9a-f]{64}$/),
       path: oldPath,
       content: revisedTitleContent,
     })
@@ -584,7 +609,7 @@ describe('useAppSave', () => {
     const entry = makeEntry('/vault/untitled-note-123.md', 'Untitled Note 123', 'untitled-note-123.md')
     const tabs = [{ entry, content: '# Fresh Title\n\nBody' }]
     const { result, rerender } = renderHook(
-      ({ currentActiveTabPath }: { currentActiveTabPath: string | null }) => useAppSave({
+      ({ currentActiveTabPath }: { currentActiveTabPath: string | null }) => useLoadedAppSave({
         ...deps,
         tabs,
         activeTabPath: currentActiveTabPath,
@@ -623,11 +648,11 @@ describe('useAppSave', () => {
     const saveCalls = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'save_note_content')
     expect(saveCalls.at(-1)).toEqual([
       'save_note_content',
-      { path: newPath, content: '# Fresh Title\n\nBody\n\nMore text' },
+      { expectedRevision: expect.stringMatching(/^[0-9a-f]{64}$/), path: newPath, content: '# Fresh Title\n\nBody\n\nMore text' },
     ])
     expect(saveCalls).not.toContainEqual([
       'save_note_content',
-      { path: oldPath, content: '# Fresh Title\n\nBody\n\nMore text' },
+      { expectedRevision: expect.stringMatching(/^[0-9a-f]{64}$/), path: oldPath, content: '# Fresh Title\n\nBody\n\nMore text' },
     ])
   })
 
@@ -654,16 +679,17 @@ describe('useAppSave', () => {
     await act(async () => {
       pendingRename.resolve({ new_path: newPath, updated_files: 0 })
       await Promise.resolve()
+      await result.current.savePendingForPath(oldPath)
     })
 
     const saveCalls = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'save_note_content')
     expect(saveCalls.at(-1)).toEqual([
       'save_note_content',
-      { path: newPath, content: '# Fresh Title\n\nBody\n\nTyped during rename' },
+      { expectedRevision: expect.stringMatching(/^[0-9a-f]{64}$/), path: newPath, content: '# Fresh Title\n\nBody\n\nTyped during rename' },
     ])
     expect(saveCalls).not.toContainEqual([
       'save_note_content',
-      { path: oldPath, content: '# Fresh Title\n\nBody\n\nTyped during rename' },
+      { expectedRevision: expect.stringMatching(/^[0-9a-f]{64}$/), path: oldPath, content: '# Fresh Title\n\nBody\n\nTyped during rename' },
     ])
   })
 
@@ -705,11 +731,11 @@ describe('useAppSave', () => {
     const saveCalls = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'save_note_content')
     expect(saveCalls.at(-1)).toEqual([
       'save_note_content',
-      { path: newPath, content: '# Fresh Title\n\nBody\n\nMore text' },
+      { expectedRevision: expect.stringMatching(/^[0-9a-f]{64}$/), path: newPath, content: '# Fresh Title\n\nBody\n\nMore text' },
     ])
     expect(saveCalls).not.toContainEqual([
       'save_note_content',
-      { path: oldPath, content: '# Fresh Title\n\nBody\n\nMore text' },
+      { expectedRevision: expect.stringMatching(/^[0-9a-f]{64}$/), path: oldPath, content: '# Fresh Title\n\nBody\n\nMore text' },
     ])
     expect(deps.replaceEntry).toHaveBeenCalledWith(
       oldPath,
@@ -758,11 +784,11 @@ describe('useAppSave', () => {
     const saveCalls = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'save_note_content')
     expect(saveCalls.at(-1)).toEqual([
       'save_note_content',
-      { path: newPath, content: '# Fresh Title\n\nBody\n\nAlias edit' },
+      { expectedRevision: expect.stringMatching(/^[0-9a-f]{64}$/), path: newPath, content: '# Fresh Title\n\nBody\n\nAlias edit' },
     ])
     expect(saveCalls).not.toContainEqual([
       'save_note_content',
-      { path: aliasOldPath, content: '# Fresh Title\n\nBody\n\nAlias edit' },
+      { expectedRevision: expect.stringMatching(/^[0-9a-f]{64}$/), path: aliasOldPath, content: '# Fresh Title\n\nBody\n\nAlias edit' },
     ])
   })
 
@@ -816,7 +842,7 @@ describe('useAppSave', () => {
     let currentTabs = [{ entry, content: '# Fresh Title\n\nBody' }]
 
     const { result, rerender } = renderHook(
-      ({ currentTabs, currentActiveTabPath }: { currentTabs: typeof currentTabs; currentActiveTabPath: string | null }) => useAppSave({
+      ({ currentTabs, currentActiveTabPath }: { currentTabs: typeof currentTabs; currentActiveTabPath: string | null }) => useLoadedAppSave({
         ...deps,
         setTabs,
         tabs: currentTabs,
@@ -889,6 +915,7 @@ describe('useAppSave', () => {
     })
 
     expect(vi.mocked(invoke)).toHaveBeenCalledWith('save_note_content', {
+      expectedRevision: expect.stringMatching(/^[0-9a-f]{64}$/),
       path: viewPath,
       content: viewContent,
     })
@@ -913,6 +940,7 @@ describe('useAppSave', () => {
     })
 
     expect(vi.mocked(invoke)).toHaveBeenCalledWith('save_note_content', {
+      expectedRevision: expect.stringMatching(/^[0-9a-f]{64}$/),
       path: notePath,
       content: noteContent,
     })
@@ -945,11 +973,11 @@ describe('useAppSave', () => {
     const saveCalls = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'save_note_content')
     expect(saveCalls.at(-1)).toEqual([
       'save_note_content',
-      { path: newPath, content: bufferedContent },
+      { expectedRevision: expect.stringMatching(/^[0-9a-f]{64}$/), path: newPath, content: bufferedContent },
     ])
     expect(saveCalls).not.toContainEqual([
       'save_note_content',
-      { path: oldPath, content: bufferedContent },
+      { expectedRevision: expect.stringMatching(/^[0-9a-f]{64}$/), path: oldPath, content: bufferedContent },
     ])
   })
 
@@ -972,7 +1000,7 @@ describe('useAppSave', () => {
     expect(saveCallsBeforeRename).toHaveLength(1)
     expect(saveCallsBeforeRename[0]).toEqual([
       'save_note_content',
-      { path: oldPath, content: initialContent },
+      { expectedRevision: expect.stringMatching(/^[0-9a-f]{64}$/), path: oldPath, content: initialContent },
     ])
 
     await act(async () => {
@@ -987,16 +1015,17 @@ describe('useAppSave', () => {
       renameDeferred.resolve({ new_path: newPath, updated_files: 0 })
       await Promise.resolve()
       await Promise.resolve()
+      await result.current.savePendingForPath(oldPath)
     })
 
     const finalSaveCalls = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'save_note_content')
     expect(finalSaveCalls.at(-1)).toEqual([
       'save_note_content',
-      { path: newPath, content: bodyDuringRename },
+      { expectedRevision: expect.stringMatching(/^[0-9a-f]{64}$/), path: newPath, content: bodyDuringRename },
     ])
     expect(finalSaveCalls).not.toContainEqual([
       'save_note_content',
-      { path: oldPath, content: bodyDuringRename },
+      { expectedRevision: expect.stringMatching(/^[0-9a-f]{64}$/), path: oldPath, content: bodyDuringRename },
     ])
   })
 

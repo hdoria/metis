@@ -7,6 +7,7 @@ pub(crate) mod filename_rules;
 mod folders;
 mod frontmatter;
 mod getting_started;
+pub(crate) mod guarded_write;
 mod ignored;
 mod image;
 mod migration;
@@ -495,12 +496,16 @@ pub fn scan_vault(
         ));
     }
 
-    if let Err(err) = rename::recover_pending_rename_transactions(vault_path) {
-        log::warn!(
-            "Failed to recover pending rename transactions in {}: {}",
-            vault_path.display(),
-            err
-        );
+    if vault_path.join(".metis-rename-txn").exists() {
+        if let Err(err) = guarded_write::with_worktree_mutation(&[vault_path], || {
+            rename::recover_pending_rename_transactions(vault_path)
+        }) {
+            log::warn!(
+                "Failed to recover pending rename transactions in {}: {}",
+                vault_path.display(),
+                err
+            );
+        }
     }
 
     let mut entries = Vec::new();

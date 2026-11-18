@@ -8,9 +8,12 @@ pub async fn batch_delete_notes_async(
     vault_path: Option<String>,
 ) -> Result<Vec<String>, String> {
     let boundary = VaultBoundary::from_request(vault_path.as_deref())?;
-    let validated_paths = boundary.validate_existing_paths(&paths)?;
-    crate::commands::blocking::run_blocking(move || vault::batch_delete_notes(&validated_paths))
-        .await?
+    crate::commands::blocking::run_blocking(move || {
+        vault::guarded_write::with_worktree_mutation(&[boundary.requested_root()], || {
+            vault::batch_delete_notes(&boundary.validate_existing_paths(&paths)?)
+        })
+    })
+    .await?
 }
 
 #[cfg(test)]
