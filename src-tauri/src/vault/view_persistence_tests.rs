@@ -66,13 +66,27 @@ fn editing_a_saved_view_preserves_unedited_yaml_nodes() {
         json!({
             "sort": null,
             "order": 1,
-            "filters": {"all": [{"any": [{"field": "status", "op": "equals", "value": "Done"}]}]},
+            "filters": {"children": [{"kind": "existing", "index": 0, "edit": {
+                "kind": "group", "patch": {"mode": "all", "children": [
+                    {"kind": "existing", "index": 0, "edit": {
+                        "kind": "condition", "patch": {"value": "Done"}
+                    }},
+                    {"kind": "new", "node": {"field": "title", "op": "contains", "value": "Project"}}
+                ]}
+            }}]},
         }),
     )
     .unwrap();
     expected.as_mapping_mut().unwrap().remove("sort");
     expected["order"] = 1.into();
-    expected["filters"]["all"][0]["any"][0]["value"] = "Done".into();
+    let group = expected["filters"]["all"][0].as_mapping_mut().unwrap();
+    let mut children = group.remove("any").unwrap();
+    children[0]["value"] = "Done".into();
+    children
+        .as_sequence_mut()
+        .unwrap()
+        .push(serde_yaml::from_str("{field: title, op: contains, value: Project}").unwrap());
+    group.insert("all".into(), children);
     assert_eq!(read_yaml(&file), expected);
 
     let observed = scan_views(dir.path()).remove(0);
@@ -185,26 +199,42 @@ fn reading_legacy_and_future_views_keeps_their_bytes_and_layout_shape() {
 }
 
 #[test]
-fn ambiguous_decorated_filter_edits_leave_original_bytes_intact() {
-    for (original, updated) in [
-        (["Done", "Done"], vec!["Done"]),
-        (["Todo", "Doing"], vec!["Doing", "Done"]),
+fn ambiguous_and_invalid_filter_origins_leave_original_bytes_intact() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = view_file(dir.path(), PORTABLE_KANBAN_VIEW);
+    let observed = scan_views(dir.path()).remove(0);
+    let keep = |index| json!({"kind": "existing", "index": index});
+    for (filters, error) in [
+        (json!({"children": [keep(0), keep(0)]}), "ambiguous_filters"),
+        (json!({"children": [keep(7)]}), "invalid_filter_edit"),
+        (json!({"all": []}), "invalid_filter_edit"),
     ] {
-        let dir = tempfile::tempdir().unwrap();
-        let source = format!(
-            "name: Duplicate field\nfilters:\n  all:\n    - {{field: status, op: equals, value: {}, extra: first}}\n    - {{field: status, op: equals, value: {}, extra: second}}\n",
-            original[0], original[1]
-        );
-        let file = view_file(dir.path(), &source);
-        let observed = scan_views(dir.path()).remove(0);
-        let conditions: Vec<_> = updated
-            .into_iter()
-            .map(|value| json!({"field": "status", "op": "equals", "value": value}))
-            .collect();
         assert_eq!(
-            patch_observed(&observed, "edit", json!({"filters": {"all": conditions}})),
-            Err("ambiguous_filters".into())
+            patch_observed(&observed, "edit", json!({"filters": filters})),
+            Err(error.into())
         );
-        assert_eq!(fs::read_to_string(&file).unwrap(), source);
+        assert_eq!(fs::read_to_string(&file).unwrap(), PORTABLE_KANBAN_VIEW);
     }
+}
+
+#[test]
+fn serialized_dialog_edit_keeps_filter_row_metadata_and_unedited_integer() {
+    // The wire fixture pins the LF bytes, including on autocrlf checkouts.
+    let yaml = include_str!("../../../tests/fixtures/saved-views/filter-origin-edit.yml")
+        .replace("\r\n", "\n");
+    let wire = include_str!("../../../tests/fixtures/saved-views/filter-origin-edit.json");
+    let dir = tempfile::tempdir().unwrap();
+    let file = view_file(dir.path(), &yaml);
+    let observed = scan_views(dir.path()).remove(0);
+    save_view_cmd(
+        observed.source_vault_path,
+        observed.filename,
+        serde_json::from_str(wire).unwrap(),
+    )
+    .unwrap();
+
+    let mut expected: Value = serde_yaml::from_str(&yaml).unwrap();
+    expected["filters"]["all"][1]["value"] = "Done".into();
+    expected["filters"]["all"][2]["value"] = "Todo".into();
+    assert_eq!(read_yaml(&file), expected);
 }

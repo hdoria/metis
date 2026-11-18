@@ -1,3 +1,4 @@
+import type { ViewDefinitionPatchHandler } from './SidebarViewActions'
 import { closestCenter, DndContext, type DragEndEvent, type useSensors } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -8,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { APP_COMMAND_IDS, getAppCommandShortcutDisplay } from '../../hooks/appCommandCatalog'
 import { useDragRegion } from '../../hooks/useDragRegion'
 import { type AppLocale, translate } from '../../lib/i18n'
-import type { SidebarSelection, VaultEntry, ViewDefinition, ViewFile } from '../../types'
+import type { SidebarSelection, VaultEntry, ViewFile } from '../../types'
 import { MACOS_TRAFFIC_LIGHT_SAFE_PADDING } from '../../utils/platform'
 import { viewIdentityKey, viewSelectionForView } from '../../utils/viewIdentity'
 import { getContextMenuPositionStyle } from '../contextMenuPosition'
@@ -44,7 +45,7 @@ export function ViewsSection(options: {
   onCreateView?: () => void
   onEditView?: (filename: string, rootPath?: string) => void
   onDeleteView?: (filename: string, rootPath?: string) => void
-  onUpdateViewDefinition?: (filename: string, patch: Partial<ViewDefinition>, rootPath?: string) => void
+  onUpdateViewDefinition?: ViewDefinitionPatchHandler
   onReorderViews?: (orderedFilenames: string[]) => void
   sensors: ReturnType<typeof useSensors>
   entries: VaultEntry[]
@@ -141,7 +142,7 @@ function SortableViewItem(options: {
   onSelect: (selection: SidebarSelection) => void
   onEditView?: (filename: string, rootPath?: string) => void
   onDeleteView?: (filename: string, rootPath?: string) => void
-  onUpdateViewDefinition?: (filename: string, patch: Partial<ViewDefinition>, rootPath?: string) => void
+  onUpdateViewDefinition?: ViewDefinitionPatchHandler
   entries: VaultEntry[]
   locale?: AppLocale
 }) {

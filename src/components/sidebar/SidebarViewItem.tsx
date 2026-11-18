@@ -1,5 +1,5 @@
 import { useMemo, type ButtonHTMLAttributes, type RefObject } from 'react'
-import type { VaultEntry, ViewDefinition, ViewFile } from '../../types'
+import type { VaultEntry, ViewFile } from '../../types'
 import { Funnel } from '@phosphor-icons/react'
 import { NoteTitleIcon } from '../NoteTitleIcon'
 import { SidebarCountPill } from '../SidebarParts'
@@ -7,7 +7,7 @@ import { SIDEBAR_ITEM_PADDING } from './sidebarStyles'
 import type { AppLocale } from '../../lib/i18n'
 import { ACCENT_COLORS } from '../../utils/typeColors'
 import { filterEntriesForViewFile } from '../../utils/noteListHelpers'
-import { ViewContextMenu, ViewCustomizePanel, ViewRenameInput } from './SidebarViewActions'
+import { ViewContextMenu, ViewCustomizePanel, ViewRenameInput, type ViewDefinitionPatchHandler } from './SidebarViewActions'
 import { useSidebarViewItemInteractions } from './useSidebarViewItemInteractions'
 
 interface ViewAccent {
@@ -21,7 +21,7 @@ interface SidebarViewItemProps {
   onSelect: () => void
   onEditView?: (filename: string, rootPath?: string) => void
   onDeleteView?: (filename: string, rootPath?: string) => void
-  onUpdateViewDefinition?: (filename: string, patch: Partial<ViewDefinition>, rootPath?: string) => void
+  onUpdateViewDefinition?: ViewDefinitionPatchHandler
   dragHandleProps?: ButtonHTMLAttributes<HTMLButtonElement>
   entries: VaultEntry[]
   locale?: AppLocale
@@ -39,7 +39,7 @@ interface SidebarViewRowProps {
   accent: ViewAccent | null
   rowRef: SidebarViewInteractions['rowRef']
   isRenaming: boolean
-  setIsRenaming: SidebarViewInteractions['setIsRenaming']
+  cancelRename: SidebarViewInteractions['cancelRename']
   handleRenameSubmit: SidebarViewInteractions['handleRenameSubmit']
   handleContextMenu: SidebarViewInteractions['handleContextMenu']
   startRename: SidebarViewInteractions['startRename']
@@ -103,7 +103,7 @@ function ViewCountChip({ count, isActive, accent }: { count: number; isActive: b
 }
 
 function SidebarViewRowAsHtml(options: SidebarViewRowProps) {
-  const { view, isActive, onSelect, dragHandleProps, count, locale, accent, rowRef, isRenaming, setIsRenaming, handleRenameSubmit, handleContextMenu, startRename, handleRowKeyDown } = options
+  const { view, isActive, onSelect, dragHandleProps, count, locale, accent, rowRef, isRenaming, cancelRename, handleRenameSubmit, handleContextMenu, startRename, handleRowKeyDown } = options
   const showCount = count > 0
   const rowClassName = `flex cursor-pointer select-none items-center gap-2 rounded transition-colors ${isActive ? 'bg-primary/10 text-primary' : 'text-foreground hover:bg-accent'}`
   const rowStyle = getViewRowStyle(showCount, isActive, accent)
@@ -114,7 +114,7 @@ function SidebarViewRowAsHtml(options: SidebarViewRowProps) {
         <ViewRenameInput
           initialValue={view.definition.name}
           locale={locale}
-          onCancel={() => setIsRenaming(false)}
+          onCancel={cancelRename}
           onSubmit={handleRenameSubmit}
         />
       </div>
@@ -201,13 +201,13 @@ export function SidebarViewItem(options: SidebarViewItemProps) {
     handleRowKeyDown,
     isRenaming,
     rowRef,
-    setIsRenaming,
+    cancelRename,
     startRename,
   } = interactions
 
   return (
     <div className="relative">
-      <SidebarViewRowAsHtml {...{ view, isActive, onSelect, dragHandleProps, count, locale, accent, rowRef, isRenaming, setIsRenaming, handleRenameSubmit, handleContextMenu, startRename, handleRowKeyDown }} />
+      <SidebarViewRowAsHtml {...{ view, isActive, onSelect, dragHandleProps, count, locale, accent, rowRef, isRenaming, cancelRename, handleRenameSubmit, handleContextMenu, startRename, handleRowKeyDown }} />
       <SidebarViewMenus {...{ view, locale, onEditView, onDeleteView, onUpdateViewDefinition, contextMenuPos, contextMenuRef, customizePos, customizeRef, closeCustomize, handleCustomize, handleDelete, handleEdit }} />
     </div>
   )

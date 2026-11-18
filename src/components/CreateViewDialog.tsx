@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FilterBuilder } from './FilterBuilder'
 import type { FilterGroup, ViewDefinition } from '../types'
+import { createFilterDraft } from '../utils/viewFilterDraft'
 import { translate, type AppLocale, type TranslationKey } from '../lib/i18n'
 
 type SaveViewResult = boolean | undefined
@@ -51,7 +52,7 @@ function CreateViewDialogForm(options: CreateViewDialogFormProps) {
     onCreate,
   } = options
   const [name, setName] = useState(initialName)
-  const [filters, setFilters] = useState<FilterGroup>(initialFilters)
+  const [filters, setFilters] = useState<FilterGroup>(() => isEditing ? createFilterDraft(initialFilters) : initialFilters)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)

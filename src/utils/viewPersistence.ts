@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { isTauri, mockInvoke } from '../mock-tauri'
 import type { ViewDefinition, ViewFile } from '../types'
 import { viewVaultPath } from './viewIdentity'
+import { buildFilterGroupEdit, plainFilterDraft } from './viewFilterDraft'
 import type { ViewDefinitionPatch, ViewPresentationPatch } from './viewSchema'
 
 type ExistingViewMutation =
@@ -27,6 +28,12 @@ export async function createSavedView(target: ViewWriteTarget, definition: ViewD
   }
 }
 
+function nativeEditPatch(view: ViewFile, patch: ViewDefinitionPatch) {
+  const { filters, ...fields } = patch
+  const filterEdit = filters ? buildFilterGroupEdit(view.definition.filters, filters) : undefined
+  return filterEdit ? { ...fields, filters: filterEdit } : fields
+}
+
 export async function editSavedView(
   view: ViewFile,
   fallbackVaultPath: string,
@@ -34,12 +41,14 @@ export async function editSavedView(
 ): Promise<void> {
   const target = writeTarget(view, fallbackVaultPath)
   if (isTauri()) {
-    await invoke('save_view_cmd', {
-      ...target,
-      mutation: { ...mutation, expectedRevision: observedRevision(view) },
-    })
+    const expectedRevision = observedRevision(view)
+    const nativeMutation = mutation.kind === 'edit'
+      ? { ...mutation, patch: nativeEditPatch(view, mutation.patch) }
+      : mutation
+    await invoke('save_view_cmd', { ...target, mutation: { ...nativeMutation, expectedRevision } })
   } else if (mutation.kind === 'edit') {
-    await mockInvoke('save_view_cmd', { ...target, definition: { ...view.definition, ...mutation.patch } })
+    const definition = { ...view.definition, ...mutation.patch }
+    await mockInvoke('save_view_cmd', { ...target, definition: { ...definition, filters: plainFilterDraft(definition.filters) } })
   } else {
     throw new Error('unavailable')
   }

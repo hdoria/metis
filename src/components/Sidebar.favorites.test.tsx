@@ -317,7 +317,7 @@ describe("Sidebar.favorites", () => {
 			fireEvent.keyDown(input, { key: "Enter" });
 
 			expect(onUpdateViewDefinition).toHaveBeenCalledWith(
-				"active-projects.yml",
+				mockViews[0],
 				{ name: "Today Focus" },
 			);
 		});
@@ -335,11 +335,11 @@ describe("Sidebar.favorites", () => {
 			fireEvent.click(screen.getByTitle("book"));
 
 			expect(onUpdateViewDefinition).toHaveBeenCalledWith(
-				"active-projects.yml",
+				mockViews[0],
 				{ color: "blue" },
 			);
 			expect(onUpdateViewDefinition).toHaveBeenCalledWith(
-				"active-projects.yml",
+				mockViews[0],
 				{ icon: "book" },
 			);
 		});

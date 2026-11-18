@@ -46,14 +46,12 @@ function runViewFilenameAction(view: ViewFile, action?: ViewFilenameAction) {
 function commitViewRename(view: ViewFile, nextName: string, onUpdateViewDefinition?: ViewDefinitionPatchHandler) {
   const trimmed = nextName.trim()
   if (trimmed && trimmed !== view.definition.name) {
-    if (view.rootPath) onUpdateViewDefinition?.(view.filename, { name: trimmed }, view.rootPath)
-    else onUpdateViewDefinition?.(view.filename, { name: trimmed })
+    onUpdateViewDefinition?.(view, { name: trimmed })
   }
 }
 
 function useViewInteractionState() {
   const [customizePos, setCustomizePos] = useState<MenuPosition | null>(null)
-  const [isRenaming, setIsRenaming] = useState(false)
   const customizeRef = useRef<HTMLDivElement>(null)
   const rowRef = useRef<HTMLElement>(null)
   const { closeContextMenu, contextMenu, contextMenuRef, openContextMenuAt, openContextMenuFromPointer } =
@@ -69,10 +67,8 @@ function useViewInteractionState() {
     contextMenuRef,
     customizePos,
     customizeRef,
-    isRenaming,
     rowRef,
     setCustomizePos,
-    setIsRenaming,
     openContextMenuAt,
     openContextMenuFromPointer,
   }
@@ -82,30 +78,26 @@ function useViewRenameActions({
   closeContextMenu,
   closeCustomize,
   onUpdateViewDefinition,
-  setIsRenaming,
   view,
 }: {
   closeContextMenu: () => void
   closeCustomize: () => void
   onUpdateViewDefinition?: ViewDefinitionPatchHandler
-  setIsRenaming: Dispatch<SetStateAction<boolean>>
   view: ViewFile
 }) {
+  const [observedView, setObservedView] = useState<ViewFile | null>(null)
   const startRename = useCallback(() => {
     closeContextMenu()
     closeCustomize()
-    setIsRenaming(true)
-  }, [closeContextMenu, closeCustomize, setIsRenaming])
+    setObservedView(view)
+  }, [closeContextMenu, closeCustomize, view])
+  const cancelRename = useCallback(() => setObservedView(null), [])
+  const handleRenameSubmit = useCallback((nextName: string) => {
+    cancelRename()
+    if (observedView) commitViewRename(observedView, nextName, onUpdateViewDefinition)
+  }, [cancelRename, observedView, onUpdateViewDefinition])
 
-  const handleRenameSubmit = useCallback(
-    (nextName: string) => {
-    setIsRenaming(false)
-    commitViewRename(view, nextName, onUpdateViewDefinition)
-    },
-    [onUpdateViewDefinition, setIsRenaming, view],
-  )
-
-  return { handleRenameSubmit, startRename }
+  return { cancelRename, handleRenameSubmit, isRenaming: observedView !== null, startRename }
 }
 
 function useViewMenuActions(
@@ -216,7 +208,6 @@ export function useSidebarViewItemInteractions(input: SidebarViewItemInteraction
     closeContextMenu: state.closeContextMenu,
     closeCustomize: state.closeCustomize,
     onUpdateViewDefinition,
-    setIsRenaming: state.setIsRenaming,
     view,
   })
   const menu = useViewMenuActions({
@@ -229,7 +220,7 @@ export function useSidebarViewItemInteractions(input: SidebarViewItemInteraction
     setCustomizePos: state.setCustomizePos,
   })
   const handleRowKeyDown = useViewRowKeyboardActions({
-    isRenaming: state.isRenaming,
+    isRenaming: rename.isRenaming,
     onSelect,
     openKeyboardContextMenu: menu.openKeyboardContextMenu,
     startRename: rename.startRename,
@@ -247,9 +238,9 @@ export function useSidebarViewItemInteractions(input: SidebarViewItemInteraction
     handleEdit: menu.handleEdit,
     handleRenameSubmit: rename.handleRenameSubmit,
     handleRowKeyDown,
-    isRenaming: state.isRenaming,
+    isRenaming: rename.isRenaming,
     rowRef: state.rowRef,
-    setIsRenaming: state.setIsRenaming,
+    cancelRename: rename.cancelRename,
     startRename: rename.startRename,
   }
 }

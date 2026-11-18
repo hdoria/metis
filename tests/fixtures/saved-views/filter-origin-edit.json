@@ -1,0 +1,34 @@
+{
+  "kind": "edit",
+  "expectedRevision": "bd6011c8d848aa5e9829a35293d49d5e16e972ac0d727aa55888c3235b88672a",
+  "patch": {
+    "filters": {
+      "children": [
+        {
+          "kind": "existing",
+          "index": 0
+        },
+        {
+          "kind": "existing",
+          "index": 1,
+          "edit": {
+            "kind": "condition",
+            "patch": {
+              "value": "Done"
+            }
+          }
+        },
+        {
+          "kind": "existing",
+          "index": 2,
+          "edit": {
+            "kind": "condition",
+            "patch": {
+              "value": "Todo"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

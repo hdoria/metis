@@ -1,0 +1,6 @@
+name: Projects
+filters:
+  all:
+    - {field: id, op: equals, value: 9007199254740993}
+    - {field: status, op: equals, value: Todo, extra: first}
+    - {field: status, op: equals, value: Done, extra: second}

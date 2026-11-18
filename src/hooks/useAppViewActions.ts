@@ -69,14 +69,6 @@ interface SaveViewContext extends SavedViewActionParams {
   definition: ViewDefinition
 }
 
-interface UpdateViewContext {
-  filename: string
-  patch: ViewDefinitionPatch
-  resolvedPath: string
-  rootPath?: string
-  vault: AppViewVaultActions
-}
-
 interface DeleteViewContext extends Pick<
   ViewMutationActionParams,
   'handleSetSelection' | 'resolvedPath' | 'selection' | 'setToastMessage' | 'vault'
@@ -96,11 +88,10 @@ function viewSelection(filename: string, rootPath?: string): SidebarSelection {
 }
 
 function viewDialogPatch(previous: ViewDefinition, draft: ViewDefinition): ViewDefinitionPatch {
-  const patch: ViewDefinitionPatch = {}
+  const patch: ViewDefinitionPatch = { filters: draft.filters }
   if (draft.name !== previous.name) patch.name = draft.name
   if (draft.icon !== previous.icon) patch.icon = draft.icon
   if (draft.color !== previous.color) patch.color = draft.color
-  if (JSON.stringify(draft.filters) !== JSON.stringify(previous.filters)) patch.filters = draft.filters
   return patch
 }
 
@@ -159,22 +150,8 @@ async function persistViewDialogDraft(context: SaveViewContext) {
   return { vaultPath, filename }
 }
 
-function selectAfterDialogSave(context: SaveViewContext, target: { vaultPath: string; filename: string }) {
-  const { editingView, handleSetSelection, resolvedPath, vault } = context
-  if (!editingView) {
-    const rootPath = vault.views.some((view) => view.rootPath) ? target.vaultPath : undefined
-    handleSetSelection(viewSelection(target.filename, rootPath))
-    return
-  }
-  const selection = viewSelection(target.filename, editingView.rootPath)
-  const visibleView = vault.views.find((view) => viewMatchesSelection(view, selection))
-  if (visibleView && viewVaultPath(visibleView, resolvedPath) === target.vaultPath) {
-    handleSetSelection(selection)
-  }
-}
-
 async function saveCreatedOrUpdatedView(context: SaveViewContext): Promise<boolean> {
-  const { definition, editingView, setToastMessage, vault } = context
+  const { definition, editingView, handleSetSelection, setToastMessage, vault } = context
   try {
     const target = await persistViewDialogDraft(context)
     trackEvent(savedViewEvent(editingView))
@@ -182,22 +159,15 @@ async function saveCreatedOrUpdatedView(context: SaveViewContext): Promise<boole
     await vault.reloadVault()
     vault.reloadFolders()
     setToastMessage(savedViewMessage(editingView, definition.name))
-    selectAfterDialogSave(context, target)
+    if (!editingView) {
+      const rootPath = vault.views.some((view) => view.rootPath) ? target.vaultPath : undefined
+      handleSetSelection(viewSelection(target.filename, rootPath))
+    }
     return true
   } catch (err) {
     setToastMessage(`Could not save view: ${errorMessage(err)}`)
     return false
   }
-}
-
-async function updateExistingViewDefinition(context: UpdateViewContext): Promise<boolean> {
-  const { filename, patch, resolvedPath, rootPath, vault } = context
-  const existing = vault.views.find((view) => viewMatchesSelection(view, viewSelection(filename, rootPath)))
-  if (!existing) return false
-
-  await editSavedView(existing, resolvedPath, { kind: 'edit', patch })
-  await vault.reloadViews()
-  return true
 }
 
 async function deleteExistingView(context: DeleteViewContext): Promise<void> {
@@ -291,9 +261,11 @@ function useSavedViewActions(params: SavedViewActionParams) {
 function useViewMutationActions(params: ViewMutationActionParams) {
   const { handleSetSelection, onOpenEditView, resolvedPath, selection, setToastMessage, vault } = params
 
-  const handleUpdateViewDefinition = useCallback(async (filename: string, patch: ViewDefinitionPatch, rootPath?: string) => {
+  const persistViewDefinition = useCallback(async (view: ViewFile, patch: ViewDefinitionPatch) => {
     try {
-      return await updateExistingViewDefinition({ filename, patch, resolvedPath, rootPath, vault })
+      await editSavedView(view, resolvedPath, { kind: 'edit', patch })
+      await vault.reloadViews()
+      return true
     } catch (err) {
       setToastMessage(`Could not save view: ${errorMessage(err)}`)
       await vault.reloadViews()
@@ -301,14 +273,18 @@ function useViewMutationActions(params: ViewMutationActionParams) {
     }
   }, [resolvedPath, setToastMessage, vault])
 
-  const handleSidebarUpdateViewDefinition = useCallback((filename: string, patch: ViewDefinitionPatch, rootPath?: string) => {
-    void handleUpdateViewDefinition(filename, patch, rootPath)
-      .then((saved) => {
-        if (!saved) return
-        trackEvent('view_updated', { source: 'sidebar_view_actions' })
-        if (typeof patch.name === 'string') setToastMessage(`View "${patch.name}" renamed`)
-      })
-  }, [handleUpdateViewDefinition, setToastMessage])
+  const handleUpdateViewDefinition = useCallback(async (filename: string, patch: ViewDefinitionPatch, rootPath?: string) => {
+    const view = vault.views.find((candidate) => viewMatchesSelection(candidate, viewSelection(filename, rootPath)))
+    return view ? persistViewDefinition(view, patch) : false
+  }, [persistViewDefinition, vault.views])
+
+  const handleSidebarUpdateViewDefinition = useCallback((view: ViewFile, patch: ViewDefinitionPatch) => {
+    void persistViewDefinition(view, patch).then((saved) => {
+      if (!saved) return
+      trackEvent('view_updated', { source: 'sidebar_view_actions' })
+      if (typeof patch.name === 'string') setToastMessage(`View "${patch.name}" renamed`)
+    })
+  }, [persistViewDefinition, setToastMessage])
 
   const updatePresentation = useCallback(async (view: ViewFile, patch: ViewPresentationPatch) => {
     await editSavedView(view, resolvedPath, { kind: 'presentation', patch })

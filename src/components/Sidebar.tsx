@@ -1,5 +1,6 @@
+import type { ViewDefinitionPatchHandler } from './sidebar/SidebarViewActions'
 import { useCallback, memo } from 'react'
-import type { FolderCreationParent, FolderNode, SidebarSelection, VaultEntry, ViewDefinition, ViewFile } from '../types'
+import type { FolderCreationParent, FolderNode, SidebarSelection, VaultEntry, ViewFile } from '../types'
 import { KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { FolderTree } from './FolderTree'
@@ -44,7 +45,7 @@ interface SidebarProps {
   onCreateView?: () => void
   onEditView?: (filename: string, rootPath?: string) => void
   onDeleteView?: (filename: string, rootPath?: string) => void
-  onUpdateViewDefinition?: (filename: string, patch: Partial<ViewDefinition>, rootPath?: string) => void
+  onUpdateViewDefinition?: ViewDefinitionPatchHandler
   onReorderViews?: (orderedFilenames: string[]) => void
   folders?: FolderNode[]
   onCreateFolder?: (name: string, parent?: FolderCreationParent) => Promise<boolean> | boolean

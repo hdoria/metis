@@ -2,7 +2,8 @@ import type { ReactNode, RefObject } from 'react'
 import { Palette, PencilSimple, Trash } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import type { ViewDefinition, ViewFile } from '../../types'
+import type { ViewFile } from '../../types'
+import type { ViewDefinitionPatch } from '../../utils/viewSchema'
 import { translate, type AppLocale } from '../../lib/i18n'
 import { TypeCustomizePopover } from '../TypeCustomizePopover'
 import { getContextMenuPositionStyle } from '../contextMenuPosition'
@@ -13,21 +14,12 @@ export interface MenuPosition {
   y: number
 }
 
-export type ViewDefinitionPatchHandler = (filename: string, patch: Partial<ViewDefinition>, rootPath?: string) => void
+export type ViewDefinitionPatchHandler = (view: ViewFile, patch: ViewDefinitionPatch) => void
 
 const VIEW_CONTEXT_MENU_SURFACE_CLASSNAME =
   'fixed z-50 inline-flex w-fit max-w-[calc(100vw-16px)] flex-col rounded-md border bg-popover p-1 text-popover-foreground shadow-md'
 const VIEW_CONTEXT_MENU_BUTTON_CLASSNAME =
   'h-auto w-auto max-w-full justify-start gap-2 rounded-sm px-2 py-1.5 text-left text-sm font-normal'
-
-function updateViewDefinition(
-  view: ViewFile,
-  patch: Partial<ViewDefinition>,
-  onUpdateViewDefinition: ViewDefinitionPatchHandler,
-) {
-  if (view.rootPath) onUpdateViewDefinition(view.filename, patch, view.rootPath)
-  else onUpdateViewDefinition(view.filename, patch)
-}
 
 export function ViewRenameInput({
   initialValue,
@@ -152,8 +144,8 @@ export function ViewCustomizePanel({
         currentIcon={view.definition.icon}
         currentColor={view.definition.color}
         currentTemplate={null}
-        onChangeIcon={(icon) => updateViewDefinition(view, { icon }, onUpdateViewDefinition)}
-        onChangeColor={(color) => updateViewDefinition(view, { color }, onUpdateViewDefinition)}
+        onChangeIcon={(icon) => onUpdateViewDefinition(view, { icon })}
+        onChangeColor={(color) => onUpdateViewDefinition(view, { color })}
         onChangeTemplate={() => {}}
         onClose={onClose}
         showTemplate={false}

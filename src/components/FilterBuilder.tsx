@@ -5,6 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { cn } from '@/lib/utils'
 import type { FilterCondition, FilterOp, FilterGroup, FilterNode } from '../types'
 import { compileSafeUserRegex } from '../utils/safeRegex'
+import { getGroupChildren, getGroupMode, isFilterGroup, newFilterDraftChild, setGroupChildren } from '../utils/viewFilterDraft'
 import { FilterFieldCombobox } from './FilterFieldCombobox'
 import { DateValueInput } from './filter-builder/DateValueInput'
 
@@ -34,22 +35,6 @@ function normalizeRegexFlag(op: FilterOp, enabled: boolean): boolean | undefined
 function hasInvalidRegex(value: string, regexEnabled: boolean): boolean {
   if (!regexEnabled) return false
   return !compileSafeUserRegex(value, 'i').ok
-}
-
-function isFilterGroup(node: FilterNode): node is FilterGroup {
-  return 'all' in node || 'any' in node
-}
-
-function getGroupChildren(group: FilterGroup): FilterNode[] {
-  return 'all' in group ? group.all : group.any
-}
-
-function getGroupMode(group: FilterGroup): 'all' | 'any' {
-  return 'all' in group ? 'all' : 'any'
-}
-
-function setGroupChildren(mode: 'all' | 'any', children: FilterNode[]): FilterGroup {
-  return mode === 'all' ? { all: children } : { any: children }
 }
 
 function keyedFilterNodes(children: FilterNode[]): Array<{ key: string; node: FilterNode }> {
@@ -198,27 +183,28 @@ function FilterGroupView({ group, fields, depth, onChange, onRemove }: {
   const children = getGroupChildren(group)
 
   const toggleMode = () => {
-    onChange(setGroupChildren(mode === 'all' ? 'any' : 'all', children))
+    onChange(setGroupChildren(group, mode === 'all' ? 'any' : 'all', children))
   }
 
   const updateChild = (index: number, node: FilterNode) => {
     const next = [...children]
     next.splice(index, 1, node)
-    onChange(setGroupChildren(mode, next))
+    onChange(setGroupChildren(group, mode, next))
   }
 
   const removeChild = (index: number) => {
     const next = children.filter((_, i) => i !== index)
-    onChange(setGroupChildren(mode, next))
+    onChange(setGroupChildren(group, mode, next))
   }
 
   const addCondition = () => {
-    onChange(setGroupChildren(mode, [...children, { field: fields[0] ?? 'type', op: 'equals' as FilterOp, value: '' }]))
+    const condition = newFilterDraftChild(group, { field: fields[0] ?? 'type', op: 'equals', value: '' })
+    onChange(setGroupChildren(group, mode, [...children, condition]))
   }
 
   const addGroup = () => {
-    const nested: FilterGroup = { all: [{ field: fields[0] ?? 'type', op: 'equals' as FilterOp, value: '' }] }
-    onChange(setGroupChildren(mode, [...children, nested]))
+    const nested = newFilterDraftChild(group, { all: [{ field: fields[0] ?? 'type', op: 'equals', value: '' }] })
+    onChange(setGroupChildren(group, mode, [...children, nested]))
   }
 
   return (

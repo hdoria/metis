@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Sidebar } from './Sidebar'
+import { SidebarViewItem } from './sidebar/SidebarViewItem'
 import type { SidebarSelection, VaultEntry } from '../types'
 
 const defaultSelection: SidebarSelection = { kind: 'filter', filter: 'all' }
@@ -69,6 +70,20 @@ afterEach(() => {
 })
 
 describe('Sidebar View row actions', () => {
+  it('submits the View observed at rename start after a watcher refresh', () => {
+    const original = { ...views[0], revision: 'before', sourceVaultPath: '/vault' }
+    const updated = { ...original, revision: 'after', definition: { ...original.definition, name: 'External rename' } }
+    const onUpdateViewDefinition = vi.fn()
+    const props = { entries, isActive: false, onSelect: vi.fn(), onUpdateViewDefinition }
+    const { rerender } = render(<SidebarViewItem {...props} view={original} />)
+    fireEvent.keyDown(screen.getByRole('button', { name: /Active Projects/ }), { key: 'F2' })
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'My draft' } })
+    rerender(<SidebarViewItem {...props} view={updated} />)
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+
+    expect(onUpdateViewDefinition).toHaveBeenCalledExactlyOnceWith(original, { name: 'My draft' })
+  })
+
   it('sizes the View context menu to visible actions instead of filling the viewport', () => {
     renderSidebar()
     openViewContextMenu()
