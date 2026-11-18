@@ -36,10 +36,10 @@ interface Tab {
   content: string
 }
 
-export function loadedTabContent(path: string, content: string, vaultPath?: string): Pick<Tab, 'content' | 'base'> {
+export function loadedTabContent(path: string, content: string, vaultPath?: string, revision?: string): Pick<Tab, 'content' | 'base'> {
   if (!isTauri()) return { content }
   if (!mayNeedDocumentBase(path)) return { content }
-  return { content, base: { content, vaultPath } }
+  return { content, base: { content, vaultPath, revision } }
 }
 
 function unchangedDocument(initial: Tab, latest: Tab | undefined, generation?: number) {
@@ -527,6 +527,12 @@ function useCurrentDirtyCheck(check: TabManagementOptions['hasUnsavedChanges']) 
   return useCallback((path: string) => !!latest.current?.(path), [])
 }
 
+function useTabReadAccess(tabsRef: { current: Tab[] }, hasUnsavedChanges: (path: string) => boolean) {
+  const openTab = useCallback(() => tabsRef.current[0], [tabsRef])
+  const captureRead = useCallback((path: string) => captureTabRead(tabsRef, path, hasUnsavedChanges), [tabsRef, hasUnsavedChanges])
+  return { openTab, captureRead }
+}
+
 export function useTabManagement(options: TabManagementOptions = {}) {
   // Single-note model: tabs has 0 or 1 elements.
   const [tabs, setTabs] = useState<Tab[]>([])
@@ -629,8 +635,7 @@ export function useTabManagement(options: TabManagementOptions = {}) {
     }
   }, [executeNavigationWithBoundary, navigation])
 
-  const captureRead = useCallback((path: string) => captureTabRead(tabsRef, path, hasUnsavedChanges), [hasUnsavedChanges])
-
+  const readAccess = useTabReadAccess(tabsRef, hasUnsavedChanges)
   const closeAllTabs = useCallback(() => {
     navSeqRef.current += 1
     beforeNavigateSeqRef.current += 1
@@ -642,7 +647,7 @@ export function useTabManagement(options: TabManagementOptions = {}) {
 
   return {
     tabs,
-    captureRead,
+    ...readAccess,
     setTabs,
     activeTabPath,
     activeTabPathRef,

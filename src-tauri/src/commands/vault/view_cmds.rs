@@ -14,7 +14,7 @@ pub fn save_view_cmd(
     vault_path: String,
     filename: String,
     mutation: ViewMutation,
-) -> Result<(), String> {
+) -> Result<vault::ViewWriteReceipt, String> {
     with_view_file(&vault_path, &filename, |scope, target| {
         vault::save_view(scope, target, mutation)
     })
@@ -61,7 +61,7 @@ mod tests {
 
         assert!(list_views(vault_path.clone()).unwrap().is_empty());
 
-        save_view_cmd(
+        let receipt = save_view_cmd(
             vault_path.clone(),
             "active-projects.yml".to_string(),
             ViewMutation::Create {
@@ -72,6 +72,9 @@ mod tests {
 
         let views = list_views(vault_path.clone()).unwrap();
         assert_eq!(views.len(), 1);
+        let bytes = std::fs::read(dir.path().join("views/active-projects.yml")).unwrap();
+        assert_eq!(receipt.content.as_bytes(), bytes);
+        assert_eq!(receipt.revision, views[0].revision);
         assert_eq!(views[0].filename, "active-projects.yml");
         assert_eq!(views[0].definition.name, "Active Projects");
 

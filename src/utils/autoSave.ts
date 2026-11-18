@@ -1,11 +1,21 @@
+import { captureDocumentLineage, type DocumentBase } from '../lib/vaultBackend/contentRevision'
 import { persistContent } from '../hooks/useSaveNote'
 
 export interface FlushDeps {
-  getDocumentBase?: (path: string) => import('../lib/vaultBackend/contentRevision').DocumentBase | undefined
+  getDocumentBase?: (path: string) => DocumentBase | undefined
+  onContentConfirmed?: (path: string, content: string) => void
   savePendingForPath: (path: string) => Promise<boolean>
   getTabContent: (path: string) => string | undefined
   isUnsaved: (path: string) => boolean
   onSaved?: (path: string, content: string) => void
+}
+
+async function persistTabFallback(path: string, content: string, deps: FlushDeps) {
+  const base = deps.getDocumentBase?.(path)
+  const sameLineage = captureDocumentLineage(base)
+  await persistContent(path, content, base)
+  deps.onContentConfirmed?.(path, content)
+  if (sameLineage(deps.getDocumentBase?.(path))) deps.onSaved?.(path, content)
 }
 
 /**
@@ -22,8 +32,5 @@ export async function flushEditorContent(path: string, deps: FlushDeps): Promise
   const tabContent = deps.getTabContent(path)
   if (tabContent === undefined) return
 
-  if (deps.isUnsaved(path)) {
-    await persistContent(path, tabContent, deps.getDocumentBase?.(path))
-    deps.onSaved?.(path, tabContent)
-  }
+  if (deps.isUnsaved(path)) await persistTabFallback(path, tabContent, deps)
 }

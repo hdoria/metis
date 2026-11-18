@@ -519,6 +519,8 @@
   "save.toast.saved": "保存済み",
   "save.toast.nothingToSave": "保存するものがありません",
   "save.toast.missingActiveVault": "保存する前に、ボルトを選択するか復元してください。",
+  "save.error.mutationBusy": "保管庫は使用中です。変更をもう一度お試しください。",
+  "save.error.mutationRefresh": "ビューを更新してから、変更をもう一度お試しください。",
   "save.error.failed": "保存に失敗しました：{error}",
   "save.error.autoFailed": "自動保存に失敗しました：{error}",
   "save.error.invalidPath": "保存に失敗しました：このプラットフォームでは、ノートのパスが無効です。ノートの名前を変更するか、有効なフォルダーに移動してから、もう一度お試しください。",

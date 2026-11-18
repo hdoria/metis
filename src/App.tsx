@@ -540,6 +540,7 @@ function MainApp({ noteWindowParams }: { noteWindowParams: NoteWindowParams | nu
   const flushPendingRawContentRef = useRef<((path: string) => void) | null>(null)
   const appSaveFlushBeforeActionRef = useRef<((path: string) => Promise<unknown>) | null>(null)
   const appSavePendingForPathRef = useRef<((path: string) => Promise<unknown>) | null>(null)
+  const drainEditorRef = useRef<((path: string) => Promise<boolean>) | null>(null)
   const appHasPendingDraftRef = useRef<((path: string) => boolean) | null>(null)
   const hasEditorDraft = useCallback((path: string) => {
     flushPendingEditorContentRef.current?.(path)
@@ -578,6 +579,9 @@ function MainApp({ noteWindowParams }: { noteWindowParams: NoteWindowParams | nu
     entries: visibleEntries,
     flushBeforeNoteSwitch: flushEditorStateBeforeAction,
     hasEditorDraft,
+    locale: appLocale,
+    replacePendingMetadata: (path, content) => appSave.replacePendingMetadata(path, content),
+    drainEditor: path => drainEditorRef.current?.(path) ?? Promise.reject(new Error('unavailable')),
     flushBeforeNoteMutation: flushEditorStateBeforeMutation,
     reloadVault: vault.reloadVault,
     setToastMessage,
@@ -759,10 +763,11 @@ function MainApp({ noteWindowParams }: { noteWindowParams: NoteWindowParams | nu
     locale: appLocale,
   })
   useEffect(() => {
+    drainEditorRef.current = appSave.drainForMutation
     appSaveFlushBeforeActionRef.current = appSave.flushBeforeAction
     appHasPendingDraftRef.current = appSave.hasPendingForPath
     appSavePendingForPathRef.current = appSave.savePendingForPath
-  }, [appSave.flushBeforeAction, appSave.hasPendingForPath, appSave.savePendingForPath])
+  }, [appSave.drainForMutation, appSave.flushBeforeAction, appSave.hasPendingForPath, appSave.savePendingForPath])
 
   const handleChangeWorkspace = useCallback(async (entry: VaultEntry, workspace: WorkspaceIdentity) => {
     const sourceVaultPath = vaultPathForEntry(entry, resolvedPath)

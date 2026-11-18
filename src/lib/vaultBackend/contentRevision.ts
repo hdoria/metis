@@ -32,6 +32,8 @@ export function contentRevision(content: string): VaultRevision {
 // Each editor load owns a distinct base. Only its acknowledged saves can
 // advance this object; a watcher reload supplies a different instance.
 export interface DocumentBase {
+  /** Known SHA-256 when native publication returned the document bytes. */
+  revision?: string
   rejected?: boolean
   vaultPath?: string
   content: string
@@ -41,6 +43,13 @@ const editGenerations = new WeakMap<DocumentBase, number>()
 
 export function documentGeneration(base?: DocumentBase) {
   return base ? editGenerations.get(base) ?? 0 : 0
+}
+
+export function captureDocumentLineage(base?: DocumentBase) {
+  const generation = documentGeneration(base)
+  const owner = base?.vaultPath
+  return (latest?: DocumentBase) =>
+    latest === base && latest?.vaultPath === owner && documentGeneration(latest) === generation
 }
 
 export function recordDocumentEdit(base?: DocumentBase) {

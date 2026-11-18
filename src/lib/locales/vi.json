@@ -519,6 +519,8 @@
   "save.toast.saved": "Saved",
   "save.toast.nothingToSave": "Nothing to save",
   "save.toast.missingActiveVault": "Select or restore a vault before saving.",
+  "save.error.mutationBusy": "Kho đang bận. Hãy thử thực hiện thay đổi lần nữa.",
+  "save.error.mutationRefresh": "Làm mới chế độ xem trước khi thử thay đổi lần nữa.",
   "save.error.failed": "Save failed: {error}",
   "save.error.autoFailed": "Auto-save failed: {error}",
   "save.error.invalidPath": "Save failed: The note path is invalid on this platform. Rename the note or move it to a valid folder, then try again.",

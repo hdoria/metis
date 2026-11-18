@@ -519,6 +519,8 @@
   "save.toast.saved": "Zapisano",
   "save.toast.nothingToSave": "Nic do zapisania",
   "save.toast.missingActiveVault": "Wybierz lub przywróć sejf przed zapisaniem.",
+  "save.error.mutationBusy": "Sejf jest zajęty. Spróbuj ponownie wprowadzić zmianę.",
+  "save.error.mutationRefresh": "Odśwież widok przed ponowną próbą wprowadzenia zmiany.",
   "save.error.failed": "Zapisywanie nie powiodło się: {error}",
   "save.error.autoFailed": "Automatyczny zapis nie powiódł się: {error}",
   "save.error.invalidPath": "Zapisywanie nie powiodło się: Ścieżka notatki jest nieprawidłowa na tej platformie. Zmień nazwę notatki lub przenieś ją do prawidłowego folderu, a następnie spróbuj ponownie.",

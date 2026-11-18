@@ -422,7 +422,8 @@ async fn assert_saved_view_edit_through_directory_alias(reverse: bool) {
     for path in [&canonical, &alias] {
         assert!(is_saved_view_file(
             path.to_string_lossy().into_owned(),
-            Some(dir.path().to_string_lossy().into_owned())
+            Some(dir.path().to_string_lossy().into_owned()),
+            None
         )
         .await
         .unwrap());
@@ -476,7 +477,8 @@ async fn saved_view_leaf_link_is_readable_and_cannot_modify_an_ordinary_backing_
     assert!(unversioned.is_err());
     assert!(is_saved_view_file(
         link.to_string_lossy().into_owned(),
-        Some(dir.path().to_string_lossy().into_owned())
+        Some(dir.path().to_string_lossy().into_owned()),
+        None
     )
     .await
     .unwrap());
@@ -518,7 +520,8 @@ async fn saved_view_scan_ignores_foreign_and_dangling_links() {
         let path = views.join(name);
         assert!(is_saved_view_file(
             path.to_string_lossy().into_owned(),
-            Some(dir.path().to_string_lossy().into_owned())
+            Some(dir.path().to_string_lossy().into_owned()),
+            None
         )
         .await
         .is_err());

@@ -231,6 +231,66 @@ describe('useEditorSave', () => {
     })
   })
 
+  it('drains renderer work before IPC even after the pending draft changes path', async () => {
+    let release!: (path: string) => void
+    const resolvePathBeforeSave = () => new Promise<string>(r => { release = r })
+    const onContentConfirmed = vi.fn()
+    const { result } = renderHook(() => useEditorSave({
+      updateVaultContent, setTabs, setToastMessage, onContentConfirmed, resolvePathBeforeSave,
+    }))
+    const path = '/vault/one.md'
+    act(() => result.current.handleContentChange(path, 'one'))
+    const first = result.current.savePendingForPath(path)
+    act(() => result.current.handleContentChange('/vault/two.md', 'two'))
+    const finished = vi.fn()
+    const drain = result.current.drainForMutation(path).then(finished)
+    await Promise.resolve()
+    expect(finished).not.toHaveBeenCalled()
+    release(path)
+    await Promise.all([first, drain])
+    expect(onContentConfirmed).toHaveBeenCalledExactlyOnceWith(path, 'one')
+    expect(result.current.hasPendingForPath('/vault/two.md')).toBe(true)
+  })
+
+  it('propagates a failed predecessor when a newer same-path save is already queued', async () => {
+    const { result } = renderSaveHook()
+    const path = '/vault/card.md'
+    let reject!: (reason: Error) => void
+    mockInvokeFn.mockReturnValueOnce(new Promise<null>((_, no) => { reject = no }))
+    act(() => result.current.handleContentChange(path, 'one'))
+    const first = result.current.savePendingForPath(path).catch(() => false)
+    act(() => result.current.handleContentChange(path, 'two'))
+    const second = result.current.savePendingForPath(path)
+    const drain = result.current.drainForMutation(path)
+    reject(new Error('busy'))
+    await expect(drain).rejects.toThrow('busy')
+    await Promise.all([first, second])
+  })
+
+  it('drains an in-flight renderer save even if its target has since been renamed', async () => {
+    const before = '/vault/before.md'
+    const after = '/vault/after.md'
+    let current = before
+    let release!: (path: string) => void
+    const resolvePathBeforeSave = () => new Promise<string>(r => { release = r })
+    const { result } = renderHook(() => useEditorSave({
+      updateVaultContent, setTabs, setToastMessage, resolvePathBeforeSave,
+      resolvePath: path => path === before ? current : path,
+    }))
+    act(() => result.current.handleContentChange(before, 'draft'))
+    const save = result.current.savePendingForPath(before)
+    current = after
+    act(() => result.current.handleContentChange('/vault/other.md', 'other'))
+    const done = vi.fn()
+    const drain = result.current.drainForMutation(after).then(done)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(done).not.toHaveBeenCalled()
+    release(after)
+    await Promise.all([save, drain])
+    expect(mockInvokeFn).toHaveBeenCalledWith('save_note_content', { path: after, content: 'draft' })
+  })
+
   it('retains the original draft on stale even after the displayed document refreshes', async () => {
     vi.mocked(isTauri).mockReturnValue(true)
     vi.mocked(invoke).mockRejectedValue('stale')

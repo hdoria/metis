@@ -5,6 +5,9 @@ import filterOriginMutation from '../../tests/fixtures/saved-views/filter-origin
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ViewFile } from '../types'
 import { availableViewFields, useAppViewActions } from './useAppViewActions'
+import { createHash } from 'node:crypto'
+import type { VaultEntry } from '../types'
+import { useNoteActions } from './useNoteActions'
 import { useDialogs } from './useDialogs'
 
 const nativeInvoke = vi.fn()
@@ -25,7 +28,7 @@ const VIEW: ViewFile = {
   },
 }
 
-function renderViewActions(views: ViewFile[]) {
+function renderViewActions(views: ViewFile[], drainEditor = vi.fn().mockResolvedValue(false)) {
   const vault = {
     markVaultUnavailable: vi.fn(),
     reloadFolders: vi.fn(),
@@ -33,12 +36,16 @@ function renderViewActions(views: ViewFile[]) {
     reloadViews: vi.fn().mockResolvedValue(undefined),
     views,
   }
-  const notes = { createTypeEntrySilent: vi.fn(), handleCreateType: vi.fn(), handleUpdateFrontmatter: vi.fn() }
+
   const setToastMessage = vi.fn()
   const handleSetSelection = vi.fn()
   const hook = renderHook((props: { path: string; views: ViewFile[] }) => {
     const dialogs = useDialogs()
-    return useAppViewActions({
+    const notes = useNoteActions({
+      vaultPath: props.path, entries: [], addEntry: vi.fn(), removeEntry: vi.fn(),
+      setToastMessage, updateEntry: vi.fn(), drainEditor,
+    })
+    return { notes, cancelEdit: dialogs.closeCreateView, ...useAppViewActions({
       editingView: dialogs.editingView,
       graphDefaultWorkspacePath: '/default',
       handleSetSelection,
@@ -50,7 +57,7 @@ function renderViewActions(views: ViewFile[]) {
       setToastMessage,
       vault: { ...vault, views: props.views },
       visibleEntries: [],
-    })
+    }) }
   }, { initialProps: { path: '/original', views } })
   return { ...hook, handleSetSelection, setToastMessage, vault }
 }
@@ -220,7 +227,40 @@ describe('desktop saved view actions', () => {
     })
   })
 
+  it('cancels the open View edit before draining or writing', () => {
+    const drain = vi.fn().mockResolvedValue(false)
+    const { result } = renderViewActions([VIEW], drain)
+    act(() => result.current.handleEditView(VIEW.filename))
+    act(() => result.current.cancelEdit())
+    expect(drain).not.toHaveBeenCalled()
+    expect(nativeInvoke).not.toHaveBeenCalled()
+    expect(legacyInvoke).not.toHaveBeenCalled()
+  })
+
+  it('drains the raw alias, adopts the layout receipt and rejects intent after a YAML edit', async () => {
+    const raw = 'name: Projects\nfilters: {all: []}\n'
+    const path = '/original/linked.yml'
+    const revision = (s: string) => createHash('sha256').update(s).digest('hex')
+    const observed = { ...VIEW, revision: revision(raw) }
+    const drain = vi.fn().mockResolvedValue(false)
+    const { result } = renderViewActions([observed], drain)
+    const entry = { path, filename: 'linked.yml', title: 'View', fileKind: 'text' } as VaultEntry
+    await act(() => result.current.notes.openTabWithContent(entry, raw))
+    const content = raw + 'presentation: {type: kanban}\n'
+    nativeInvoke.mockImplementation(async command => command === 'is_saved_view_file'
+      ? true : { content, revision: revision(content) })
+    await act(() => result.current.updatePresentation(observed, { type: 'kanban' }))
+    expect(drain).toHaveBeenCalledWith(path)
+    expect(result.current.notes.tabs[0]).toMatchObject({ content, base: { content, revision: revision(content) } })
+    const base = result.current.notes.tabs[0].base!
+    drain.mockImplementationOnce(async () => { base.content += '# raw edit'; return true })
+    nativeInvoke.mockClear()
+    await expect(result.current.updatePresentation({ ...observed, revision: revision(content) }, { type: 'list' })).rejects.toThrow('stale')
+    expect(nativeInvoke.mock.calls.map(call => call[0])).toEqual(['is_saved_view_file'])
+  })
+
   it('updates the layout in the observed view root with only the requested fields', async () => {
+    nativeInvoke.mockResolvedValue({ content: 'presentation: {type: list}', revision: 'published' })
     const observed = { ...VIEW, rootPath: '/mounted' }
     const { result, vault } = renderViewActions([observed])
     await act(async () => {

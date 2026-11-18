@@ -5,7 +5,7 @@ import { splitFrontmatter } from '../utils/wikilinks'
 import { deriveLiveTypeTemplatePatch, deriveRawEditorEntryState } from './rawEditorEntryState'
 import { deriveDisplayTitleState } from '../utils/noteTitle'
 import { detectFrontmatterState } from '../utils/frontmatter'
-import { notePathFilename } from '../utils/notePathIdentity'
+import { notePathFilename, notePathsMatch } from '../utils/notePathIdentity'
 import type { VaultEntry } from '../types'
 import type { AppLocale } from '../lib/i18n'
 import type { EditorEntryContentMetadata } from './editorEntryMetadata'
@@ -182,6 +182,15 @@ function syncDeferredEntryMetadata(options: DeferredEntryMetadataSync & {
   })
 }
 
+function useReplacePendingMetadata(
+  pendingMetadataSyncRef: MutableRefObject<DeferredEntryMetadataSync | null>,
+  scheduleMetadataSync: (path: string, content: string, includeSavedMetadata: boolean) => void,
+) {
+  return useCallback((path: string, content: string) => {
+    if (notePathsMatch(pendingMetadataSyncRef.current?.path, path)) scheduleMetadataSync(path, content, true)
+  }, [pendingMetadataSyncRef, scheduleMetadataSync])
+}
+
 function useEditorMetadataSync(updateEntry: UpdateEntry) {
   const pendingMetadataSyncRef = useRef<DeferredEntryMetadataSync | null>(null)
   const cancelMetadataSyncRef = useRef<CancelDeferredWork | null>(null)
@@ -193,7 +202,6 @@ function useEditorMetadataSync(updateEntry: UpdateEntry) {
 
   const flushMetadataSync = useCallback(() => {
     const pending = pendingMetadataSyncRef.current
-    pendingMetadataSyncRef.current = null
     cancelMetadataSyncRef.current = null
     if (!pending) return
 
@@ -201,6 +209,7 @@ function useEditorMetadataSync(updateEntry: UpdateEntry) {
     cancelMetadataRequestRef.current = requestEditorEntryMetadata(
       pending,
       (metadata) => {
+        pendingMetadataSyncRef.current = null
         cancelMetadataRequestRef.current = null
         syncDeferredEntryMetadata({
           ...pending,
@@ -214,6 +223,7 @@ function useEditorMetadataSync(updateEntry: UpdateEntry) {
       },
       (error) => {
         cancelMetadataRequestRef.current = null
+        pendingMetadataSyncRef.current = null
         console.warn('[editor] Skipped derived entry metadata because its worker failed:', error)
       },
     )
@@ -235,10 +245,12 @@ function useEditorMetadataSync(updateEntry: UpdateEntry) {
     cancelMetadataRequestRef.current = null
   }, [])
 
-  return scheduleMetadataSync
+  const replacePendingMetadata = useReplacePendingMetadata(pendingMetadataSyncRef, scheduleMetadataSync)
+  return { scheduleMetadataSync, replacePendingMetadata }
 }
 
 export function useEditorSaveWithLinks(config: {
+  onContentConfirmed?: Parameters<typeof useEditorSave>[0]['onContentConfirmed']
   getDocumentBase?: Parameters<typeof useEditorSave>[0]['getDocumentBase']
   updateEntry: (path: string, patch: Partial<VaultEntry>) => void
   setTabs: Parameters<typeof useEditorSave>[0]['setTabs']
@@ -254,7 +266,7 @@ export function useEditorSaveWithLinks(config: {
   locale?: AppLocale
 }) {
   const { updateEntry } = config
-  const scheduleMetadataSync = useEditorMetadataSync(updateEntry)
+  const { scheduleMetadataSync, replacePendingMetadata } = useEditorMetadataSync(updateEntry)
 
   const saveContent = useCallback((path: string, content: string) => {
     scheduleMetadataSync(path, content, true)
@@ -270,5 +282,5 @@ export function useEditorSaveWithLinks(config: {
     scheduleMetadataSync(path, content, false)
   }, [rawOnChange, scheduleMetadataSync, updateEntry])
 
-  return { ...editor, handleContentChange }
+  return { ...editor, handleContentChange, replacePendingMetadata }
 }

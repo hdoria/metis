@@ -1,8 +1,9 @@
 import { useEffect, useCallback, useSyncExternalStore } from 'react'
+import type { KanbanDisplayModeOverrides } from '../collections/kanbanTypes'
 import type { VaultConfig } from '../types'
 import { initStatusColors } from '../utils/statusStyles'
 import { initTagColors } from '../utils/tagStyles'
-import { initDisplayModeOverrides } from '../utils/propertyTypes'
+import { DISPLAY_MODE_ICONS, initDisplayModeOverrides } from '../utils/propertyTypes'
 import {
   getVaultConfig,
   bindVaultConfigStore,
@@ -17,6 +18,29 @@ const STORAGE_PREFIX = 'metis:vault-config:'
 
 function storageKey(vaultPath: string): string {
   return `${STORAGE_PREFIX}${vaultPath}`
+}
+
+function isConfigObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isKnownMode(value: unknown) {
+  return typeof value === 'string' && Object.hasOwn(DISPLAY_MODE_ICONS, value)
+}
+
+export function readOwnerDisplayModeOverrides(vaultPath: string): KanbanDisplayModeOverrides {
+  // A failed read cannot authorize a move with empty policy.
+  try {
+    const raw = localStorage.getItem(storageKey(vaultPath))
+    if (raw === null) return {}
+    const stored: unknown = JSON.parse(raw)
+    if (!isConfigObject(stored)) throw new Error()
+    const modes = stored.property_display_modes ?? {}
+    if (!isConfigObject(modes) || !Object.values(modes).every(isKnownMode)) throw new Error()
+    return modes as KanbanDisplayModeOverrides
+  } catch {
+    throw new Error('unavailable')
+  }
 }
 
 function loadFromStorage(vaultPath: string): VaultConfig {

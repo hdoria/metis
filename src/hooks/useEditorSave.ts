@@ -18,6 +18,7 @@ interface Tab {
 }
 
 interface EditorSaveConfig {
+  onContentConfirmed?: (path: string, content: string) => void
   getDocumentBase?: (path: string) => DocumentBase | undefined
   updateVaultContent: (path: string, content: string) => void
   setTabs: (fn: SetStateAction<Tab[]>) => void
@@ -89,10 +90,7 @@ interface PersistResolvedContentParams {
   persistenceScopeRef: MutableRefObject<string | readonly string[] | undefined>
 }
 
-interface PersistUnsavedFallbackParams extends Omit<PersistResolvedContentParams, 'path' | 'content'> {
-  onNotePersisted?: EditorSaveConfig['onNotePersisted']
-  unsavedFallback?: PendingContent
-}
+
 
 interface EditorSaveCommandsParams {
   getDocumentBase?: EditorSaveConfig['getDocumentBase']
@@ -161,7 +159,7 @@ function matchesPendingPath(
 ): pending is PendingContent {
   if (!pending) return false
   if (!pathFilter) return true
-  return resolveBufferedPath(pending.path, resolvePath) === resolveBufferedPath(pathFilter, resolvePath)
+  return notePathsMatch(resolveBufferedPath(pending.path, resolvePath), resolveBufferedPath(pathFilter, resolvePath))
 }
 
 function matchesPendingContent(
@@ -237,7 +235,6 @@ async function persistPendingContent(options: PersistPendingContentParams): Prom
     persistenceScopeRef,
   })
   if (targetPath === null) {
-    if (pendingContentRef.current === pending) pendingContentRef.current = null
     return false
   }
   if (pendingContentRef.current !== pending) {
@@ -304,16 +301,20 @@ function usePendingContentFlush(options: {
   persistenceScopeRef: MutableRefObject<string | readonly string[] | undefined>
 }) {
   const { pendingContentRef, saveNote, onBeforePersist, onNotePersisted, resolvePath, resolvePathBeforeSave, canPersistRef, persistenceScopeRef } = options
-  const inFlightSaveRef = useRef<InFlightPendingSave | null>(null)
+  const inFlight = useRef(new Set<InFlightPendingSave>())
+  // Resolve aliases at lookup time: a registered save may still be waiting for a rename.
+  const savesFor = useCallback((path: string) => Array.from(inFlight.current)
+    .filter(save => matchesPendingPath(save.pending, path, resolvePath)), [resolvePath])
 
-  return useCallback(
+  const flushPending = useCallback(
     async (pathFilter?: string): Promise<boolean> => {
     const pending = pendingContentRef.current
     if (!matchesPendingPath(pending, pathFilter, resolvePath)) return false
     if (!canPersistRef.current) return false
 
+    const predecessor = savesFor(pending.path).at(-1) ?? null
     const inFlightSave = reusableInFlightSave({
-      inFlightSave: inFlightSaveRef.current,
+      inFlightSave: predecessor,
       pending,
       pathFilter,
       resolvePath,
@@ -330,18 +331,18 @@ function usePendingContentFlush(options: {
       resolvePathBeforeSave,
       persistenceScopeRef,
     })
-    const promise = persistInEditOrder(inFlightSaveRef.current, pending, resolvePath, persist)
-    inFlightSaveRef.current = { pending, promise }
+    const promise = persistInEditOrder(predecessor, pending, resolvePath, persist)
+    const running = { pending, promise }
+    inFlight.current.add(running)
 
     try {
       return await promise
     } finally {
-      if (inFlightSaveRef.current?.promise === promise) {
-        inFlightSaveRef.current = null
-      }
+      inFlight.current.delete(running)
     }
     },
     [
+      savesFor,
       canPersistRef,
       onBeforePersist,
       onNotePersisted,
@@ -352,6 +353,28 @@ function usePendingContentFlush(options: {
       saveNote,
     ],
   )
+  const drainForMutation = useMutationDrain(options, savesFor, flushPending)
+  return { flushPending, drainForMutation }
+}
+
+function useMutationDrain(
+  { pendingContentRef, resolvePath }: Pick<EditorSaveCommandsParams, 'pendingContentRef' | 'resolvePath'>,
+  savesFor: (path: string) => InFlightPendingSave[],
+  flushPending: (path: string) => Promise<boolean>,
+) {
+  // A renderer save is already in flight while it is still resolving a rename.
+  return useCallback(async (path: string) => {
+    const snapshot = pendingContentRef.current
+    const previous = savesFor(path)
+    await Promise.all(previous.map(save => save.promise))
+    if (!matchesPendingPath(snapshot, path, resolvePath)) return false
+    if (pendingContentRef.current !== snapshot) {
+      if (matchesPendingPath(pendingContentRef.current, path, resolvePath)) throw new Error('stale')
+      return previous.length > 0
+    }
+    if (!await flushPending(path)) throw new Error('stale')
+    return true
+  }, [savesFor, flushPending, pendingContentRef, resolvePath])
 }
 
 function useCancelAutoSave(autoSaveTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>) {
@@ -384,32 +407,6 @@ function usePendingContentScopeReset({
   }, [cancelAutoSave, pendingContentRef, persistenceScope])
 }
 
-async function persistUnsavedFallback(options: PersistUnsavedFallbackParams): Promise<boolean> {
-  const {
-    unsavedFallback,
-    saveNote,
-    onBeforePersist,
-    onNotePersisted,
-    resolvePath,
-    resolvePathBeforeSave,
-    persistenceScopeRef,
-  } = options
-  if (!unsavedFallback) return false
-  const targetPath = await persistResolvedContent({
-    path: unsavedFallback.path,
-    content: unsavedFallback.content,
-    base: unsavedFallback.base,
-    saveNote,
-    onBeforePersist,
-    resolvePath,
-    resolvePathBeforeSave,
-    persistenceScopeRef,
-  })
-  if (targetPath === null) return false
-  onNotePersisted?.(targetPath, unsavedFallback.content)
-  return true
-}
-
 function pausedSaveResult({
   canPersistRef,
   pendingContentRef,
@@ -432,33 +429,15 @@ function pausedSaveResult({
 }
 
 async function persistImmediateSave(options: {
-  unsavedFallback?: PendingContent
-  flushPending: (pathFilter?: string) => Promise<boolean>
-  saveNote: ReturnType<typeof useSaveNote>['saveNote']
-  onBeforePersist?: EditorSaveConfig['onBeforePersist']
-  onNotePersisted?: EditorSaveConfig['onNotePersisted']
-  resolvePath?: EditorSaveConfig['resolvePath']
-  resolvePathBeforeSave?: EditorSaveConfig['resolvePathBeforeSave']
-  persistenceScopeRef: MutableRefObject<string | readonly string[] | undefined>
+  flushPending: () => Promise<boolean>
   setToastMessage: EditorSaveConfig['setToastMessage']
   onAfterSave: () => void
   t: Translator
 }): Promise<boolean> {
-  const { unsavedFallback, flushPending, saveNote, onBeforePersist, onNotePersisted, resolvePath, resolvePathBeforeSave, persistenceScopeRef, setToastMessage, onAfterSave, t } = options
+  const { flushPending, setToastMessage, onAfterSave, t } = options
   try {
     const saved = await flushPending()
-    const savedFallback =
-      !saved &&
-      (await persistUnsavedFallback({
-      unsavedFallback,
-      saveNote,
-      onBeforePersist,
-      onNotePersisted,
-      resolvePath,
-      resolvePathBeforeSave,
-      persistenceScopeRef,
-      }))
-    setToastMessage(saved || savedFallback ? t('save.toast.saved') : t('save.toast.nothingToSave'))
+    setToastMessage(saved ? t('save.toast.saved') : t('save.toast.nothingToSave'))
     onAfterSave()
     return true
   } catch (err) {
@@ -511,17 +490,12 @@ function useImmediateSaveCommands(options: {
   flushPending: (pathFilter?: string) => Promise<boolean>
   setToastMessage: EditorSaveConfig['setToastMessage']
   onAfterSave: () => void
-  saveNote: ReturnType<typeof useSaveNote>['saveNote']
-  onBeforePersist?: EditorSaveConfig['onBeforePersist']
-  onNotePersisted?: EditorSaveConfig['onNotePersisted']
   resolvePath?: EditorSaveConfig['resolvePath']
-  resolvePathBeforeSave?: EditorSaveConfig['resolvePathBeforeSave']
-  persistenceScopeRef: MutableRefObject<string | readonly string[] | undefined>
   canPersistRef: MutableRefObject<boolean>
   disabledSaveMessage: string
   t: Translator
 }) {
-  const { pendingContentRef, cancelAutoSave, flushPending, setToastMessage, onAfterSave, saveNote, onBeforePersist, onNotePersisted, resolvePath, resolvePathBeforeSave, persistenceScopeRef, canPersistRef, disabledSaveMessage, t } = options
+  const { pendingContentRef, cancelAutoSave, flushPending, setToastMessage, onAfterSave, resolvePath, canPersistRef, disabledSaveMessage, t } = options
   const flushLatest = useFlushLatestDraft(pendingContentRef, flushPending, resolvePath)
   const handleSave = useCallback(
     async (unsavedFallback?: PendingContent): Promise<boolean> => {
@@ -535,15 +509,9 @@ function useImmediateSaveCommands(options: {
       t,
     })
     if (pausedResult !== null) return pausedResult
+    if (!pendingContentRef.current && unsavedFallback) pendingContentRef.current = unsavedFallback
     return persistImmediateSave({
-      unsavedFallback: pendingContentRef.current ? undefined : unsavedFallback,
       flushPending: flushLatest,
-      saveNote,
-      onBeforePersist,
-      onNotePersisted,
-      resolvePath,
-      resolvePathBeforeSave,
-      persistenceScopeRef,
       setToastMessage,
       onAfterSave,
       t,
@@ -555,13 +523,7 @@ function useImmediateSaveCommands(options: {
       disabledSaveMessage,
       flushLatest,
       onAfterSave,
-      onBeforePersist,
-      onNotePersisted,
       pendingContentRef,
-      persistenceScopeRef,
-      resolvePath,
-      resolvePathBeforeSave,
-      saveNote,
       setToastMessage,
       t,
     ],
@@ -625,7 +587,7 @@ function useContentChangeCommand(options: {
 
 function useEditorSaveCommands(options: EditorSaveCommandsParams) {
   const { pendingContentRef, autoSaveTimerRef, setTabs, setToastMessage, saveNote, onAfterSave, onAfterSaveRef, onBeforePersist, onNotePersisted, resolvePath, resolvePathBeforeSave, canPersistRef, persistenceScopeRef, persistenceScope, disabledSaveMessage, t } = options
-  const flushPending = usePendingContentFlush({
+  const { flushPending, drainForMutation } = usePendingContentFlush({
     pendingContentRef,
     saveNote,
     onBeforePersist,
@@ -647,12 +609,7 @@ function useEditorSaveCommands(options: EditorSaveCommandsParams) {
     flushPending,
     setToastMessage,
     onAfterSave,
-    saveNote,
-    onBeforePersist,
-    onNotePersisted,
     resolvePath,
-    resolvePathBeforeSave,
-    persistenceScopeRef,
     canPersistRef,
     disabledSaveMessage,
     t,
@@ -672,7 +629,7 @@ function useEditorSaveCommands(options: EditorSaveCommandsParams) {
     t,
   })
 
-  return { handleSave, handleContentChange, savePendingForPath, savePending }
+  return { handleSave, handleContentChange, savePendingForPath, savePending, drainForMutation }
 }
 
 export interface RecoveryTarget {
@@ -736,7 +693,7 @@ export function useEditorSave(options: EditorSaveConfig) {
     [resolvePath, updateVaultContent, setTabs],
   )
 
-  const { saveNote } = useSaveNote(updateTabAndContent)
+  const { saveNote } = useSaveNote(updateTabAndContent, options.onContentConfirmed)
   const onAfterSaveRef = useOnAfterSaveRef(onAfterSave)
 
   const commands = useEditorSaveCommands({

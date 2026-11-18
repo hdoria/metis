@@ -1,5 +1,10 @@
-import { useCallback, useEffect, useRef, type MutableRefObject } from 'react'
-import type { VaultEntry, VaultPropertyValue } from '../types'
+import { useCallback, useEffect, useMemo, useRef, type MutableRefObject } from 'react'
+import type { CardSnapshot } from '../collections/kanbanTypes'
+import { guardViewPresentation, moveGuardedCard } from './guardedEditorActions'
+import { createTranslator, type AppLocale } from '../lib/i18n'
+import { errorMessage } from '../utils/vaultErrors'
+import type { ViewWriteReceipt } from '../utils/viewPersistence'
+import type { ViewFile, VaultEntry, VaultPropertyValue } from '../types'
 import type { FrontmatterValue } from '../components/Inspector'
 import { cacheNoteContent, loadedTabContent, retargetTab, useTabManagement } from './useTabManagement'
 import {
@@ -23,6 +28,10 @@ import { canonicalFrontmatterKey } from '../utils/systemMetadata'
 import { useActionHistory, type ActionHistoryController, type ActionHistoryEntry } from './useActionHistory'
 
 export interface NoteActionsConfig {
+  locale?: AppLocale
+  replacePendingMetadata?: (path: string, content: string) => void
+  drainEditor?: (path: string) => Promise<boolean>
+  onContentConfirmed?: (path: string, content: string) => void
   addEntry: (entry: VaultEntry) => void
   removeEntry: (path: string) => void
   entries: VaultEntry[]
@@ -720,6 +729,7 @@ function useFrontmatterActionHandlers(functionOptions: {
 }
 
 function useFrontmatterRunner({
+  onContentConfirmed,
   captureRead,
   activeTabPathRef,
   closeAllTabs,
@@ -736,6 +746,7 @@ function useFrontmatterRunner({
   setToastMessage: NoteActionsConfig['setToastMessage']
   updateEntry: NoteActionsConfig['updateEntry']
   updateTabContent: (path: string, newContent: string) => void
+  onContentConfirmed?: NoteActionsConfig['onContentConfirmed']
   captureRead: (path: string) => () => boolean
 }): RunFrontmatterOp {
   return useCallback(
@@ -747,6 +758,7 @@ function useFrontmatterRunner({
       key,
       value,
       callbacks: {
+        onContentConfirmed,
         cacheContent: cacheNoteContent,
         updateTab: updateTabContent,
         updateEntry,
@@ -761,11 +773,15 @@ function useFrontmatterRunner({
           reloadVault,
           setToastMessage,
         }) : undefined,
-        shouldApply: (p) => canApply() && activePathGuardAllowsMutation(p, activeTabPathRef, options),
+        shouldApply: (p) => {
+          const current = canApply() && activePathGuardAllowsMutation(p, activeTabPathRef, options)
+          if (!current) void reloadVault?.().catch(() => {})
+          return current
+        },
       },
       options,
     }) },
-    [captureRead, activeTabPathRef, closeAllTabs, entries, reloadVault, setToastMessage, updateEntry, updateTabContent],
+    [onContentConfirmed, captureRead, activeTabPathRef, closeAllTabs, entries, reloadVault, setToastMessage, updateEntry, updateTabContent],
   )
 }
 
@@ -870,13 +886,13 @@ function useNoteSelectionState(
 }
 
 function useTabContentUpdater(setTabs: ReturnType<typeof useTabManagement>['setTabs']) {
-  return useCallback((path: string, newContent: string) => {
+  return useCallback((path: string, newContent: string, revision?: string) => {
     setTabs((previous) => {
       let changed = false
       const next = previous.map((tab) => {
-        if (!notePathsMatch(tab.entry.path, path) || tab.content === newContent) return tab
+        if (!notePathsMatch(tab.entry.path, path) || (tab.content === newContent && !revision)) return tab
         changed = true
-        return { ...tab, ...loadedTabContent(path, newContent, tab.base?.vaultPath ?? tab.entry.workspace?.path) }
+        return { ...tab, ...loadedTabContent(path, newContent, tab.base?.vaultPath ?? tab.entry.workspace?.path, revision) }
       })
       return changed ? next : previous
     })
@@ -935,6 +951,38 @@ function useWikilinkNavigation({
   )
 }
 
+function useGuardedActions(config: NoteActionsConfig, openTab: ReturnType<typeof useTabManagement>['openTab'], updateTab: ReturnType<typeof useTabContentUpdater>) {
+  const editor = useMemo(() => ({
+    config, openTab, updateTab, drainEditor: config.drainEditor ?? (async () => false),
+    publishAndCheckDraft: (path: string) => Boolean(config.hasEditorDraft?.(path) || config.isUnsaved?.(path)),
+  }), [config, openTab, updateTab])
+  const reportFailure = useCallback((err: unknown) => {
+    const t = createTranslator(config.locale)
+    const code = errorMessage(err)
+    const key = code === 'git_conflict' ? 'status.sync.resolveConflicts'
+      : code === 'busy' ? 'save.error.mutationBusy' : 'save.error.mutationRefresh'
+    config.setToastMessage(t(key))
+  }, [config])
+  const moveCard = useCallback(async (card: CardSnapshot, property: string, destination: string | null) => {
+    try {
+      return await moveGuardedCard(editor, card, property, destination)
+    } catch (err) {
+      reportFailure(err)
+      await config.reloadVault?.().catch(() => {})
+      throw err
+    }
+  }, [config, editor, reportFailure])
+  const guardPresentation = useCallback(async (view: ViewFile, fallback: string, write: () => Promise<ViewWriteReceipt>) => {
+    try {
+      await guardViewPresentation(editor, view, fallback, write)
+    } catch (err) {
+      reportFailure(err)
+      throw err
+    }
+  }, [editor, reportFailure])
+  return { moveCard, guardPresentation }
+}
+
 export function useNoteActions(config: NoteActionsConfig) {
   const { entries, setToastMessage, updateEntry } = config
   const { handlePathRenamed, resolveActionPath } = useRenamedNotePathResolver(config.onPathRenamed)
@@ -950,6 +998,7 @@ export function useNoteActions(config: NoteActionsConfig) {
   const rename = useConfiguredNoteRename({ config, handlePathRenamed, tabMgmt, updateTabContent })
   const handleNavigateWikilink = useWikilinkNavigation({ creation, entries, handleSelectNote, tabMgmt })
   const runFrontmatterOp = useFrontmatterRunner({
+    onContentConfirmed: config.onContentConfirmed,
     captureRead: tabMgmt.captureRead,
     activeTabPathRef: tabMgmt.activeTabPathRef,
     closeAllTabs: tabMgmt.closeAllTabs,
@@ -974,7 +1023,8 @@ export function useNoteActions(config: NoteActionsConfig) {
     actionHistory,
   })
 
-  return buildNoteActionsResult({
+  const guarded = useGuardedActions(config, tabMgmt.openTab, updateTabContent)
+  const actions = buildNoteActionsResult({
     actionHistory,
     creation,
     frontmatterActions,
@@ -983,4 +1033,5 @@ export function useNoteActions(config: NoteActionsConfig) {
     rename,
     tabMgmt,
   })
+  return { ...actions, ...guarded }
 }

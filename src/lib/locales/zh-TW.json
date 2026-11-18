@@ -519,6 +519,8 @@
   "save.toast.saved": "已儲存",
   "save.toast.nothingToSave": "沒有要儲存的內容",
   "save.toast.missingActiveVault": "請在儲存前選擇或還原一個保管庫。",
+  "save.error.mutationBusy": "資料庫忙碌中。請再試一次。",
+  "save.error.mutationRefresh": "請重新整理檢視後再試一次。",
   "save.error.failed": "儲存失敗：{error}",
   "save.error.autoFailed": "自動儲存失敗：{error}",
   "save.error.invalidPath": "儲存失敗：筆記路徑在此平台上無效。請重新命名筆記或將其移動至有效的資料夾，然後再試一次。",

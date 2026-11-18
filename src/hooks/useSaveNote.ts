@@ -1,18 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 import { nativeDocumentRequiresRevision, nativeFileRevision, recordRejectedBase, type DocumentBase } from "../lib/vaultBackend/contentRevision";
-import { normalizeNotePathForIdentity } from "../utils/notePathIdentity";
+import { inDocumentWriteLane } from "../utils/documentWriteLane";
 import { useCallback } from "react";
 import { isTauri, mockInvoke, updateMockContent } from "../mock-tauri";
 import { cacheNoteContent } from "./useTabManagement";
 
 const MAX_JSON_NOTE_CHARS = 256 * 1024;
 
-const writes = new Map<string, Promise<void>>();
-
 async function baseRevision(path: string, base?: DocumentBase) {
 	if (!await nativeDocumentRequiresRevision(path, base?.vaultPath, invoke)) return undefined;
 	if (!base) throw new Error("stale");
-	return nativeFileRevision(base.content);
+	return base.revision ?? nativeFileRevision(base.content);
 }
 
 function encodedPath(value: string) {
@@ -35,25 +33,20 @@ async function saveNative(path: string, content: string, base?: DocumentBase) {
 	} else {
 		await invoke("save_note_content", { path, content, expectedRevision, vaultPath });
 	}
-	if (base) base.content = content;
+	if (base) {
+		base.content = content;
+		delete base.revision;
+	}
 }
 
 export async function persistContent(path: string, content: string, base?: DocumentBase): Promise<void> {
 	if (!isTauri()) return mockInvoke<void>("save_note_content", { path, content });
-	const key = normalizeNotePathForIdentity(path);
-	const previous = writes.get(key);
-	const write = previous
-		? previous.catch(() => {}).then(() => saveNative(path, content, base))
-		: saveNative(path, content, base);
-	writes.set(key, write);
 	try {
-		await write;
+		await inDocumentWriteLane(path, () => saveNative(path, content, base));
 		if (base) base.rejected = false;
 	} catch (error) {
 		recordRejectedBase(base, error);
 		throw error;
-	} finally {
-		if (writes.get(key) === write) writes.delete(key);
 	}
 }
 
@@ -65,17 +58,19 @@ export async function persistContent(path: string, content: string, base?: Docum
  */
 export function useSaveNote(
 	updateContent: (path: string, content: string) => void,
+	onContentConfirmed?: (path: string, content: string) => void,
 ) {
 	const saveNote = useCallback(
 		async (path: string, content: string, base?: DocumentBase) => {
 			await persistContent(path, content, base);
+			onContentConfirmed?.(path, content);
 			cacheNoteContent(path, content);
 			if (!isTauri()) {
 				updateMockContent(path, content);
 			}
 			updateContent(path, content);
 		},
-		[updateContent],
+		[onContentConfirmed, updateContent],
 	);
 
 	return { saveNote };

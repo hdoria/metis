@@ -57,11 +57,25 @@ impl VaultBoundary {
         })
     }
 
-    pub(super) fn saved_view_path(&self, raw: &str) -> Result<bool, String> {
+    pub(super) fn saved_view_path(
+        &self,
+        raw: &str,
+        filename: Option<&str>,
+    ) -> Result<bool, String> {
         let scope = WriteScope::new(&self.canonical_root)?;
         let requested = self.requested_path(raw);
         let path = scope.resolve(&requested)?;
-        crate::vault::is_saved_view_path(&scope, &requested, &path)
+        let classified = crate::vault::is_saved_view_path(&scope, &requested, &path)?;
+        let Some(name) = filename else {
+            return Ok(classified);
+        };
+        validate_view_filename(name)?;
+        if !classified {
+            return Ok(false);
+        }
+        let intended = scope.resolve(&self.requested_root.join("views").join(name))?;
+        std::fs::metadata(&intended).map_err(crate::vault::guarded_write::io_code)?;
+        Ok(path == intended)
     }
 
     pub(crate) fn requested_root(&self) -> &Path {

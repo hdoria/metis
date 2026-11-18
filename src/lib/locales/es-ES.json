@@ -519,6 +519,8 @@
   "save.toast.saved": "Guardado",
   "save.toast.nothingToSave": "No hay nada que guardar",
   "save.toast.missingActiveVault": "Seleccione o restaure un almacén antes de guardar.",
+  "save.error.mutationBusy": "La bóveda está ocupada. Vuelve a intentar el cambio.",
+  "save.error.mutationRefresh": "Actualiza la vista antes de volver a intentar el cambio.",
   "save.error.failed": "Error al guardar: {error}",
   "save.error.autoFailed": "Error en el guardado automático: {error}",
   "save.error.invalidPath": "Error al guardar: la ruta de la nota no es válida en esta plataforma. Cambie el nombre de la nota o muévala a una carpeta válida y, a continuación, inténtelo de nuevo.",

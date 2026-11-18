@@ -519,6 +519,8 @@
   "save.toast.saved": "Guardado",
   "save.toast.nothingToSave": "Nada para guardar",
   "save.toast.missingActiveVault": "Selecione ou restaure um cofre antes de guardar.",
+  "save.error.mutationBusy": "O cofre está ocupado. Tente a alteração novamente.",
+  "save.error.mutationRefresh": "Atualize a vista antes de tentar a alteração novamente.",
   "save.error.failed": "Falha ao guardar: {error}",
   "save.error.autoFailed": "Falha na gravação automática: {error}",
   "save.error.invalidPath": "Falha ao guardar: o caminho da nota é inválido nesta plataforma. Mude o nome da nota ou mova-a para uma pasta válida e tente novamente.",

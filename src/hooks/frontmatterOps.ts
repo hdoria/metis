@@ -283,6 +283,7 @@ export interface FrontmatterOpOptions {
 }
 
 export interface FrontmatterApplyCallbacks {
+  onContentConfirmed?: (path: VaultPath, content: MarkdownContent) => void
   updateTab: (path: VaultPath, content: MarkdownContent) => void
   updateEntry: (path: VaultPath, patch: Partial<VaultEntry>) => void
   cacheContent?: (path: VaultPath, content: MarkdownContent) => void
@@ -405,15 +406,25 @@ async function handleFrontmatterFailure({
   return undefined
 }
 
+export function applyConfirmedContent(
+  path: VaultPath,
+  content: MarkdownContent,
+  callbacks: Pick<FrontmatterApplyCallbacks, 'onContentConfirmed' | 'cacheContent' | 'shouldApply' | 'updateTab'>,
+): boolean {
+  callbacks.onContentConfirmed?.(path, content)
+  callbacks.cacheContent?.(path, content)
+  if (callbacks.shouldApply && !callbacks.shouldApply(path)) return false
+  callbacks.updateTab(path, content)
+  return true
+}
+
 /** Run a frontmatter update/delete and apply the result to state.
  *  Returns the new file content on success, or undefined on failure. */
 export async function runFrontmatterAndApply(request: FrontmatterRunRequest): Promise<MarkdownContent | undefined> {
   const { op, path, key, value, callbacks, options } = request
   try {
     const newContent = await executeFrontmatterOp({ op, path, key, value })
-    callbacks.cacheContent?.(path, newContent)
-    if (callbacks.shouldApply && !callbacks.shouldApply(path)) return undefined
-    callbacks.updateTab(path, newContent)
+    if (!applyConfirmedContent(path, newContent, callbacks)) return undefined
     applyEntryPatch(path, callbacks, frontmatterToEntryPatch(op, key, value))
     notifyFrontmatterSuccess(op, callbacks, options)
     return newContent

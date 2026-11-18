@@ -519,6 +519,8 @@
   "save.toast.saved": "저장됨",
   "save.toast.nothingToSave": "저장할 항목이 없습니다",
   "save.toast.missingActiveVault": "저장하기 전에 Vault를 선택하거나 복원하세요.",
+  "save.error.mutationBusy": "보관함이 사용 중입니다. 변경을 다시 시도하세요.",
+  "save.error.mutationRefresh": "보기를 새로 고친 후 변경을 다시 시도하세요.",
   "save.error.failed": "저장 실패: {error}",
   "save.error.autoFailed": "자동 저장 실패: {error}",
   "save.error.invalidPath": "저장 실패: 이 플랫폼에서는 노트 경로가 유효하지 않습니다. 노트 이름을 바꾸거나 유효한 폴더로 이동한 후 다시 시도하세요.",

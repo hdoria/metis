@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import type { VaultEntry } from '../types'
-import { frontmatterToEntryPatch, applyRelationshipPatch, contentToEntryPatch } from './frontmatterOps'
+import { frontmatterToEntryPatch, applyRelationshipPatch, contentToEntryPatch, applyConfirmedContent } from './frontmatterOps'
 
 describe('frontmatterToEntryPatch', () => {
   it.each([
@@ -197,4 +197,16 @@ describe('contentToEntryPatch', () => {
     const content = '---\ntype: Type\norder: 3\n---\n'
     expect(contentToEntryPatch(content)).toEqual({ isA: 'Type', order: 3 })
   })
+})
+
+it('publishes confirmed bytes before a newer editor generation skips UI adoption', () => {
+  const confirmed = vi.fn()
+  const updateTab = vi.fn()
+  const cacheContent = vi.fn()
+  const shouldApply = () => { expect(confirmed).toHaveBeenCalledWith('/a.md', 'disk'); return false }
+  expect(applyConfirmedContent('/a.md', 'disk', {
+    onContentConfirmed: confirmed, cacheContent, shouldApply, updateTab,
+  })).toBe(false)
+  expect(cacheContent).toHaveBeenCalledWith('/a.md', 'disk')
+  expect(updateTab).not.toHaveBeenCalled()
 })

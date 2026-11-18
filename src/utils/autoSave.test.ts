@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { recordDocumentEdit } from '../lib/vaultBackend/contentRevision'
 import { flushEditorContent, type FlushDeps } from './autoSave'
 
 const mockInvokeFn = vi.fn(() => Promise.resolve(null))
@@ -73,6 +74,16 @@ describe('flushEditorContent', () => {
     await flushEditorContent('/vault/note.md', deps)
 
     expect(mockInvokeFn).not.toHaveBeenCalled()
+    expect(deps.onSaved).not.toHaveBeenCalled()
+  })
+
+  it('confirms a navigation fallback without clearing the next draft', async () => {
+    const base = { content: 'previous' }
+    const onContentConfirmed = vi.fn()
+    mockInvokeFn.mockImplementationOnce(async () => { recordDocumentEdit(base); return null })
+    await flushEditorContent('/vault/a.md', { ...deps, getDocumentBase: () => base,
+      getTabContent: () => 'saved', isUnsaved: () => true, onContentConfirmed })
+    expect(onContentConfirmed).toHaveBeenCalledExactlyOnceWith('/vault/a.md', 'saved')
     expect(deps.onSaved).not.toHaveBeenCalled()
   })
 

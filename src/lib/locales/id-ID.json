@@ -519,6 +519,8 @@
   "save.toast.saved": "Tersimpan",
   "save.toast.nothingToSave": "Tidak ada yang perlu disimpan",
   "save.toast.missingActiveVault": "Pilih atau pulihkan brankas sebelum menyimpan.",
+  "save.error.mutationBusy": "Brankas sedang sibuk. Coba lagi perubahan ini.",
+  "save.error.mutationRefresh": "Muat ulang tampilan sebelum mencoba perubahan ini lagi.",
   "save.error.failed": "Penyimpanan gagal: {error}",
   "save.error.autoFailed": "Penyimpanan otomatis gagal: {error}",
   "save.error.invalidPath": "Penyimpanan gagal: Jalur catatan tidak valid pada platform ini. Ganti nama catatan atau pindahkan ke folder yang valid, lalu coba lagi.",

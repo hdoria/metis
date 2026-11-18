@@ -318,9 +318,14 @@ fn guarded_document(
 
 /// Resolve directory aliases and use the registered owner to classify YAML.
 #[tauri::command]
-pub async fn is_saved_view_file(path: String, vault_path: Option<String>) -> Result<bool, String> {
+pub async fn is_saved_view_file(
+    path: String,
+    vault_path: Option<String>,
+    filename: Option<String>,
+) -> Result<bool, String> {
     super::off_main_thread(move || {
-        super::boundary::boundary_for_path(&path, vault_path.as_deref())?.saved_view_path(&path)
+        super::boundary::boundary_for_path(&path, vault_path.as_deref())?
+            .saved_view_path(&path, filename.as_deref())
     })
     .await
 }

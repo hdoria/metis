@@ -22,7 +22,7 @@ mod filter_edits;
 #[path = "views_persistence.rs"]
 mod persistence;
 pub(crate) use persistence::save_view;
-pub use persistence::ViewMutation;
+pub use persistence::{ViewMutation, ViewWriteReceipt};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ViewDefinition {

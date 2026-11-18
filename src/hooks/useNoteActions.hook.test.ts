@@ -1,3 +1,7 @@
+import { createHash } from 'node:crypto'
+import type { CardSnapshot, MoveKanbanCardRequest } from '../collections/kanbanTypes'
+import { useEditorSave } from './useEditorSave'
+import { recordDocumentEdit } from '../lib/vaultBackend/contentRevision'
 import { invoke } from '@tauri-apps/api/core'
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -61,6 +65,201 @@ describe('useNoteActions hook', () => {
 
   const makeConfig = (entries: VaultEntry[] = []): NoteActionsConfig => ({
     addEntry, removeEntry, entries, setToastMessage, updateEntry, vaultPath: '/test/vault',
+  })
+
+  const hash = (bytes: string) => createHash('sha256').update(bytes).digest('hex')
+  function cardFixture() {
+    const vaultPath = '/mounted-alias'
+    const path = '/real/notes/card.md'
+    const original = '---\nStatus: Active\n---\nbody'
+    const card: CardSnapshot = {
+      vaultPath, path, revision: hash(original), candidateTextKeys: ['Status'],
+      source: { kind: 'text', value: 'Active' }, sourceKey: 'Status',
+      displayModeOverride: 'text', eligible: true, reason: null,
+    }
+    localStorage.setItem('metis:vault-config:' + vaultPath, JSON.stringify({ property_display_modes: { Status: 'text' } }))
+    return { original, card, entry: makeEntry({ path }) }
+  }
+
+  it('moves against the confirmed post-flush revision and adopts native bytes', async () => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const { original, card, entry } = cardFixture()
+    const draft = original + ' typed'
+    const content = draft.replace('Active', 'Closed')
+    const onContentConfirmed = vi.fn()
+    const drainEditor = vi.fn(async () => { base.content = draft; return true })
+    const config = { ...makeConfig([entry]), onContentConfirmed, drainEditor }
+    const { result } = renderHook(() => useNoteActions(config))
+    await act(() => result.current.openTabWithContent(entry, original))
+    const base = result.current.tabs[0].base!
+    vi.mocked(invoke).mockImplementation(async command => command === 'inspect_kanban_cards'
+      ? [{ ...card, revision: hash(draft) }]
+      : { outcome: 'written', revision: hash(content), content })
+    await act(async () => expect(await result.current.moveCard(card, 'Status', 'Closed')).toBe('written'))
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('move_kanban_card', {
+      vaultPath: card.vaultPath, path: card.path, expectedRevision: hash(draft), expectedSource: card.source,
+      expectedDisplayModeOverride: 'text', displayModeOverrides: { Status: 'text' }, property: 'Status', destination: 'Closed',
+    })
+    expect(onContentConfirmed).toHaveBeenCalledExactlyOnceWith(card.path, content)
+    expect(result.current.tabs[0]).toMatchObject({ content, base: { content, revision: hash(content) } })
+    expect(getCachedNoteContentEntry(card.path)?.value).toBe(content)
+    expect(updateEntry).toHaveBeenCalledWith(card.path, expect.objectContaining({ status: 'Closed' }))
+    expect(result.current.canUndo).toBe(false)
+  })
+
+  it.each(['rich', 'raw'])('drains two ordered saves including the buffered %s edit', async mode => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const { original, card, entry } = cardFixture()
+    let disk = original
+    const commands: string[] = []
+    let enter!: () => void
+    const started = new Promise<void>(r => { enter = r })
+    let resume!: () => void
+    const hold = new Promise<void>(r => { resume = r })
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      commands.push(command)
+      const request = args as { expectedRevision: string; content: string }
+      if (command === 'inspect_kanban_cards') return [{ ...card, revision: hash(disk) }]
+      expect(request.expectedRevision).toBe(hash(disk))
+      if (command === 'save_note_content') {
+        enter()
+        await hold
+        disk = request.content
+        return
+      }
+      disk = disk.replace('Active', 'Closed')
+      return { outcome: 'written', revision: hash(disk), content: disk }
+    })
+    const confirmed = vi.fn()
+    let buffer: string | undefined
+    const flushRich = vi.fn(() => { if (mode === 'rich') publish() })
+    const flushRaw = vi.fn(() => { if (mode === 'raw') publish() })
+    function publish() {
+      if (buffer === undefined) return
+      const pending = buffer
+      buffer = undefined
+      result.current.save.handleContentChange(card.path, pending)
+    }
+    const { result } = renderHook(() => {
+      const notes = useNoteActions({
+        ...makeConfig([entry]), onContentConfirmed: confirmed,
+        hasEditorDraft: path => { flushRich(); flushRaw(); return save.hasPendingForPath(path) },
+        drainEditor: path => save.drainForMutation(path),
+      })
+      const save = useEditorSave({ getDocumentBase: () => notes.openTab()?.base, setTabs: notes.setTabs,
+        updateVaultContent: vi.fn(), setToastMessage, onContentConfirmed: confirmed })
+      return { notes, save }
+    })
+    await act(() => result.current.notes.openTabWithContent(entry, original))
+    act(() => result.current.save.handleContentChange(card.path, original + ' first'))
+    const autosave = result.current.save.savePendingForPath(card.path)
+    await started
+    buffer = original + ' second'
+    let move!: Promise<'written' | 'unchanged'>
+    act(() => { move = result.current.notes.moveCard(card, 'Status', 'Closed') })
+    expect(commands).toEqual(['save_note_content'])
+    await act(async () => {
+      resume()
+      await autosave
+      expect(await move).toBe('written')
+    })
+    expect(commands).toEqual(['save_note_content', 'save_note_content', 'inspect_kanban_cards', 'move_kanban_card'])
+    expect(flushRich).toHaveBeenCalled()
+    expect(flushRaw).toHaveBeenCalled()
+    expect(confirmed.mock.calls.map(call => call[1])).toEqual([original + ' first', original + ' second', disk])
+    expect(result.current.notes.tabs[0]).toMatchObject({ content: disk, base: { content: disk } })
+  })
+
+  it('skips the same column before flushing and propagates policy drift from the owning alias', async () => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const { card } = cardFixture()
+    const drainEditor = vi.fn().mockResolvedValue(false)
+    const onContentConfirmed = vi.fn()
+    const { result } = renderHook(() => useNoteActions({ ...makeConfig(), drainEditor, onContentConfirmed }))
+    expect(await result.current.moveCard(card, 'Status', 'Active')).toBe('unchanged')
+    expect(drainEditor).not.toHaveBeenCalled()
+    expect(invoke).not.toHaveBeenCalled()
+    localStorage.setItem('metis:vault-config:' + card.vaultPath, JSON.stringify({ property_display_modes: { Status: 'date' } }))
+    vi.mocked(invoke).mockImplementation(async (_, payload) => {
+      const request = payload as unknown as MoveKanbanCardRequest
+      expect(request.displayModeOverrides).toEqual({ Status: 'date' })
+      expect(request.expectedDisplayModeOverride).toBe('text')
+      throw 'stale'
+    })
+    await expect(result.current.moveCard(card, 'Status', 'Closed')).rejects.toBe('stale')
+    expect(onContentConfirmed).not.toHaveBeenCalled()
+  })
+
+  it('propagates a body-only disk conflict without adopting content or recording undo', async () => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const { card, entry, original } = cardFixture()
+    const disk = original + ' external body'
+    const onContentConfirmed = vi.fn()
+    const reloadVault = vi.fn().mockResolvedValue(undefined)
+    const { result } = renderHook(() => useNoteActions({ ...makeConfig([entry]), onContentConfirmed, reloadVault }))
+    await act(() => result.current.openTabWithContent(entry, original))
+    vi.mocked(invoke).mockImplementation(async (_, args) => {
+      const request = args as unknown as MoveKanbanCardRequest
+      expect(request.expectedRevision).toBe(card.revision)
+      if (request.expectedRevision !== hash(disk)) throw 'stale'
+      throw new Error('unexpected successful precondition')
+    })
+    await expect(result.current.moveCard(card, 'Status', null)).rejects.toBe('stale')
+    expect(getCachedNoteContentEntry(card.path)?.value).toBe(original)
+    expect(result.current.tabs[0].content).toBe(original)
+    expect(result.current.canUndo).toBe(false)
+    expect(onContentConfirmed).not.toHaveBeenCalled()
+    expect(reloadVault).toHaveBeenCalledOnce()
+  })
+
+  it('refuses malformed owner policy without treating it as missing', async () => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const { card } = cardFixture()
+    localStorage.setItem('metis:vault-config:' + card.vaultPath, JSON.stringify({ property_display_modes: { Status: 'unknown' } }))
+    const { result } = renderHook(() => useNoteActions(makeConfig()))
+    await expect(result.current.moveCard(card, 'Status', null)).rejects.toThrow('unavailable')
+    expect(invoke).not.toHaveBeenCalled()
+  })
+
+  it('confirms a move while retaining a draft started during native publication', async () => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const { card, entry, original } = cardFixture()
+    const onContentConfirmed = vi.fn()
+    let dirty = false
+    const { result } = renderHook(() => useNoteActions({
+      ...makeConfig([entry]), onContentConfirmed, isUnsaved: () => dirty, drainEditor: async () => false,
+    }))
+    await act(() => result.current.openTabWithContent(entry, original))
+    const base = result.current.tabs[0].base!
+    const content = original.replace('Active', 'Closed')
+    vi.mocked(invoke).mockImplementation(async () => {
+      dirty = true
+      recordDocumentEdit(base)
+      result.current.setTabs(tabs => tabs.map(tab => ({ ...tab, content: 'newer draft' })))
+      return { content, revision: hash(content), outcome: 'written' }
+    })
+    await act(async () => { await result.current.moveCard(card, 'Status', 'Closed') })
+    expect(onContentConfirmed).toHaveBeenCalledExactlyOnceWith(card.path, content)
+    expect(result.current.tabs[0]).toMatchObject({ content: 'newer draft', base: { content: original } })
+    expect(dirty).toBe(true)
+    expect(getCachedNoteContentEntry(card.path)?.value).toBe(content)
+  })
+
+  it('rejects a changed starting base, a failed drain and a changed grouping source before moving', async () => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const { card, entry, original } = cardFixture()
+    const drainEditor = vi.fn().mockRejectedValueOnce('busy').mockResolvedValue(false)
+    const { result } = renderHook(() => useNoteActions({ ...makeConfig([entry]), drainEditor }))
+    await act(() => result.current.openTabWithContent(entry, original + ' external'))
+    await expect(result.current.moveCard(card, 'Status', 'Closed')).rejects.toBe('busy')
+    await expect(result.current.moveCard(card, 'Status', 'Closed')).rejects.toThrow('stale')
+    expect(invoke).not.toHaveBeenCalled()
+    await act(() => result.current.openTabWithContent(entry, original))
+    const base = result.current.tabs[0].base!
+    drainEditor.mockImplementationOnce(async () => { base.content = original.replace('Active', 'Other'); return true })
+    vi.mocked(invoke).mockResolvedValueOnce([{ ...card, revision: hash(original.replace('Active', 'Other')), source: { kind: 'text', value: 'Other' } }])
+    await expect(result.current.moveCard(card, 'Status', 'Closed')).rejects.toThrow('stale')
+    expect(invoke).toHaveBeenCalledTimes(1)
   })
 
   beforeEach(() => {
@@ -359,7 +558,9 @@ describe('useNoteActions hook', () => {
       resolveFrontmatterWrite = (content) => { resolve(content) }
     }))
 
-    const { result } = renderHook(() => useNoteActions(makeConfig([noteA, noteB])))
+    const onContentConfirmed = vi.fn()
+    const reloadVault = vi.fn().mockResolvedValue(undefined)
+    const { result } = renderHook(() => useNoteActions({ ...makeConfig([noteA, noteB]), onContentConfirmed, reloadVault }))
     act(() => {
       result.current.handleSwitchTab(noteA.path)
     })
@@ -382,6 +583,8 @@ describe('useNoteActions hook', () => {
       await updatePromise
     })
 
+    expect(onContentConfirmed).toHaveBeenCalledExactlyOnceWith(noteA.path, updatedContent)
+    expect(reloadVault).toHaveBeenCalledOnce()
     expect(updateEntry).not.toHaveBeenCalled()
     expect(setToastMessage).not.toHaveBeenCalled()
     expect(getCachedNoteContentEntry(noteA.path)?.value).toBe(updatedContent)

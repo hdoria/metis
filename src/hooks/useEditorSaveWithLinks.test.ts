@@ -85,6 +85,16 @@ describe('useEditorSaveWithLinks', () => {
     )
   }
 
+  it('replaces pending editor index work with the confirmed move for the same path', () => {
+    const { result } = renderHookWithLinks()
+    act(() => result.current.handleContentChange('/one.md', '---\nstatus: Old\n---\nbody'))
+    result.current.replacePendingMetadata('/two.md', 'other')
+    result.current.replacePendingMetadata('/one.md', '---\nstatus: New\n---\nbody')
+    flushDeferredMetadata()
+    expect(updateEntry).toHaveBeenCalledWith('/one.md', expect.objectContaining({ status: 'New' }))
+    expect(updateEntry).not.toHaveBeenCalledWith('/one.md', expect.objectContaining({ status: 'Old' }))
+  })
+
   it('handleContentChange delegates to useEditorSave handleContentChange', () => {
     const { result } = renderHookWithLinks()
 

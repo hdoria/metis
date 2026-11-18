@@ -519,6 +519,8 @@
   "save.toast.saved": "Sparad",
   "save.toast.nothingToSave": "Inget att spara",
   "save.toast.missingActiveVault": "Välj eller återställ ett valv innan du sparar.",
+  "save.error.mutationBusy": "Valvet är upptaget. Försök att göra ändringen igen.",
+  "save.error.mutationRefresh": "Uppdatera vyn innan du försöker göra ändringen igen.",
   "save.error.failed": "Sparandet misslyckades: {error}",
   "save.error.autoFailed": "Automatiskt sparande misslyckades: {error}",
   "save.error.invalidPath": "Sparandet misslyckades: Anteckningssökvägen är ogiltig på den här plattformen. Byt namn på anteckningen eller flytta den till en giltig mapp och försök igen.",

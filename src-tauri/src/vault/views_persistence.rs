@@ -6,7 +6,9 @@ use std::path::Path;
 
 use super::filter_edits::edit_filters;
 use super::ViewDefinition;
-use crate::vault::guarded_write::{check_git_state, io_code, replace_existing_checked};
+use crate::vault::guarded_write::{
+    check_git_state, file_revision, io_code, replace_existing_checked,
+};
 use crate::vault::write_scope::WriteScope;
 
 #[derive(Debug, Deserialize)]
@@ -45,12 +47,27 @@ pub struct ViewPresentationPatch {
     column_order: Option<Vec<Option<String>>>,
 }
 
+#[derive(Debug, PartialEq, Serialize)]
+pub struct ViewWriteReceipt {
+    pub content: String,
+    pub revision: String,
+}
+
+impl ViewWriteReceipt {
+    fn new(content: String) -> Self {
+        Self {
+            revision: file_revision(content.as_bytes()),
+            content,
+        }
+    }
+}
+
 /// Save beneath the validated Views directory while the caller holds its worktree lock.
 pub(crate) fn save_view(
     scope: &WriteScope,
     target: &Path,
     mutation: ViewMutation,
-) -> Result<(), String> {
+) -> Result<ViewWriteReceipt, String> {
     match mutation {
         ViewMutation::Create { definition } => create_view(scope, target, &definition),
         ViewMutation::Edit {
@@ -72,7 +89,7 @@ fn create_view(
     scope: &WriteScope,
     target: &Path,
     definition: &ViewDefinition,
-) -> Result<(), String> {
+) -> Result<ViewWriteReceipt, String> {
     check_git_state(scope.root())?;
     let parent = target.parent().ok_or("ineligible")?;
     fs::create_dir_all(parent).map_err(io_code)?;
@@ -92,7 +109,7 @@ fn create_view(
             io_code(error.error)
         }
     })?;
-    Ok(())
+    Ok(ViewWriteReceipt::new(yaml))
 }
 
 fn patch_view(
@@ -100,20 +117,26 @@ fn patch_view(
     target: &Path,
     revision: &str,
     edit: impl FnOnce(&mut Mapping) -> Result<(), String>,
-) -> Result<(), String> {
+) -> Result<ViewWriteReceipt, String> {
+    let mut receipt = None;
     replace_existing_checked(root, target, revision, |content| {
         let original: Mapping = serde_yaml::from_slice(content).map_err(|_| "invalid_view")?;
         let mut updated = original.clone();
         edit(&mut updated)?;
-        if updated == original {
-            return Ok(content.to_vec());
-        }
-        let _: ViewDefinition =
-            serde_yaml::from_value(Value::Mapping(updated.clone())).map_err(|_| "invalid_view")?;
-        serde_yaml::to_string(&updated)
-            .map(String::into_bytes)
-            .map_err(|_| "invalid_view".into())
-    })
+        let published = if updated == original {
+            std::str::from_utf8(content)
+                .map_err(|_| "invalid_view")?
+                .to_owned()
+        } else {
+            let _: ViewDefinition = serde_yaml::from_value(Value::Mapping(updated.clone()))
+                .map_err(|_| "invalid_view")?;
+            serde_yaml::to_string(&updated).map_err(|_| "invalid_view")?
+        };
+        let replacement = published.as_bytes().to_vec();
+        receipt = Some(ViewWriteReceipt::new(published));
+        Ok(replacement)
+    })?;
+    receipt.ok_or_else(|| "invalid_view".into())
 }
 
 fn edit_definition(root: &mut Mapping, patch: Mapping) -> Result<(), String> {

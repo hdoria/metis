@@ -3,6 +3,7 @@ import { renderHook, act } from '@testing-library/react'
 import { createHash } from 'node:crypto'
 import { invoke } from '@tauri-apps/api/core'
 import { isTauri } from '../mock-tauri'
+import { inDocumentWriteLane } from '../utils/documentWriteLane'
 import { useSaveNote } from './useSaveNote'
 import { clearNoteContentCache, getCachedNoteContentEntry } from './noteContentCache'
 
@@ -62,6 +63,22 @@ describe('useSaveNote', () => {
     expect(disk).toBe('name: Shared')
     expect(detached.content).toBe('name: Personal')
     expect(acknowledged).not.toHaveBeenCalled()
+  })
+
+  it('holds an ordinary native save behind a guarded mutation on the normalized path', async () => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    vi.mocked(invoke).mockReset().mockResolvedValue(undefined)
+    const confirmed = vi.fn()
+    const { result } = renderHook(() => useSaveNote(updateContent, confirmed))
+    let release!: () => void
+    const mutation = inDocumentWriteLane('/tmp/v/a.md', () => new Promise<void>(r => { release = r }))
+    const save = result.current.saveNote('/private/tmp/v/a.md', 'new', { content: 'old' })
+    await Promise.resolve()
+    expect(invoke).not.toHaveBeenCalled()
+    expect(confirmed).not.toHaveBeenCalled()
+    release()
+    await Promise.all([mutation, save])
+    expect(confirmed).toHaveBeenCalledWith('/private/tmp/v/a.md', 'new')
   })
 
   it('updates in-memory state after saving', async () => {

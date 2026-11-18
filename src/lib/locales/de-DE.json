@@ -519,6 +519,8 @@
   "save.toast.saved": "Gespeichert",
   "save.toast.nothingToSave": "Nichts zum Speichern vorhanden",
   "save.toast.missingActiveVault": "Wählen Sie vor dem Speichern einen Vault aus oder stellen Sie einen Vault wieder her.",
+  "save.error.mutationBusy": "Der Tresor ist beschäftigt. Versuche die Änderung erneut.",
+  "save.error.mutationRefresh": "Aktualisiere die Ansicht, bevor du die Änderung erneut versuchst.",
   "save.error.failed": "Speichern fehlgeschlagen: {error}",
   "save.error.autoFailed": "Automatisches Speichern fehlgeschlagen: {error}",
   "save.error.invalidPath": "Speichern fehlgeschlagen: Der Notizpfad ist auf dieser Plattform ungültig. Benennen Sie die Notiz um oder verschieben Sie sie in einen gültigen Ordner und versuchen Sie es dann erneut.",

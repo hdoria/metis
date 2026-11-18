@@ -32,6 +32,16 @@ fn patch_observed(view: &ViewFile, kind: &str, patch: serde_json::Value) -> Resu
         view.filename.clone(),
         mutation,
     )
+    .map(|receipt| {
+        let bytes = fs::read(
+            Path::new(&view.source_vault_path)
+                .join("views")
+                .join(&view.filename),
+        )
+        .unwrap();
+        assert_eq!(receipt.content.as_bytes(), bytes);
+        assert_eq!(receipt.revision, file_revision(&bytes));
+    })
 }
 
 fn read_yaml(path: &Path) -> Value {

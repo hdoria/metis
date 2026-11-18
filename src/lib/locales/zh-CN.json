@@ -519,6 +519,8 @@
   "save.toast.saved": "已保存",
   "save.toast.nothingToSave": "没有要保存的内容",
   "save.toast.missingActiveVault": "在保存之前，请选择或恢复一个保管库。",
+  "save.error.mutationBusy": "仓库正忙。请重试此更改。",
+  "save.error.mutationRefresh": "请刷新视图后再重试此更改。",
   "save.error.failed": "保存失败：{error}",
   "save.error.autoFailed": "自动保存失败：{error}",
   "save.error.invalidPath": "保存失败：笔记路径在此平台上无效。请重命名该笔记或将其移动到有效文件夹，然后重试。",

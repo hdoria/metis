@@ -519,6 +519,8 @@
   "save.toast.saved": "Enregistré",
   "save.toast.nothingToSave": "Rien à enregistrer",
   "save.toast.missingActiveVault": "Sélectionnez ou restaurez un coffre avant d'enregistrer.",
+  "save.error.mutationBusy": "Le coffre est occupé. Réessayez la modification.",
+  "save.error.mutationRefresh": "Actualisez la vue avant de réessayer la modification.",
   "save.error.failed": "Échec de l'enregistrement : {error}",
   "save.error.autoFailed": "Échec de l'enregistrement automatique : {error}",
   "save.error.invalidPath": "Échec de l'enregistrement : le chemin d'accès de la note n'est pas valide sur cette plateforme. Renommez la note ou déplacez-la dans un dossier valide, puis réessayez.",

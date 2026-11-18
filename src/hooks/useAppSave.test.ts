@@ -898,6 +898,11 @@ describe('useAppSave', () => {
     vi.mocked(isTauri).mockReturnValue(true)
 
     const viewPath = '/vault/views/active-projects.yml'
+    vi.mocked(invoke).mockImplementationOnce(async (command, args) => {
+      expect(command).toBe('is_saved_view_file')
+      expect(args).toEqual({ path: viewPath, vaultPath: '/vault' })
+      return true
+    })
     const viewContent = 'name: Active Projects\nicon: rocket\ncolor: blue\n'
     const viewEntry = {
       ...makeEntry(viewPath, 'Active Projects', 'active-projects.yml'),

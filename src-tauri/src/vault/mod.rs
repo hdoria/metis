@@ -54,7 +54,7 @@ pub use title_sync::{sync_title_on_open, SyncAction};
 pub use trash::{batch_delete_notes, delete_note};
 pub use views::{
     evaluate_view, scan_views, FilterCondition, FilterGroup, FilterNode, FilterOp, ViewDefinition,
-    ViewFile, ViewMutation,
+    ViewFile, ViewMutation, ViewWriteReceipt,
 };
 pub(crate) use views::{is_saved_view_path, save_view};
 
