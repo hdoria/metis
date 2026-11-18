@@ -186,6 +186,7 @@ it('uses keyboard menu moves and announces only a confirmed write in the active 
   render(<NoteListKanban {...props} />)
   expect(screen.getByRole('button', { name: 'Arrastar First note' }))
     .toHaveAccessibleDescription('Use o menu Mover para coluna para mover uma nota com o teclado.')
+  expect(screen.getByRole('button', { name: 'Arrastar First note' })).not.toHaveAttribute('aria-roledescription')
   await keyboardAction(screen.getByRole('button', { name: 'Mover First note' }), 'Closed')
   expect(props.moveCard).toHaveBeenCalledExactlyOnceWith(first.snapshot, 'status', 'Closed')
   expect(boardFeedback()).toBeEmptyDOMElement()
@@ -215,6 +216,23 @@ it('keeps literal column values distinct from sentinel labels and only exposes v
   expect(within(menu).getByRole('menuitem', { name: 'Value: Incompatible' })).toBeEnabled()
   fireEvent.click(within(menu).getByRole('menuitem', { name: 'Value: No value' }))
   expect(props.moveCard).toHaveBeenCalledExactlyOnceWith(first.snapshot, 'status', 'No value')
+})
+
+it.each([
+  ['en', 'No value', 'Value: ', 'Move First note'],
+  ['pt-BR', 'Sem valor', 'Valor: ', 'Mover First note'],
+] as const)('distinguishes sibling qualification chains in %s, including in move feedback', async (locale, empty, prefix, move) => {
+  const labels = [empty, prefix + empty, prefix + prefix + empty]
+  const literals: KanbanColumn[] = labels.map(value => ({ key: { kind: 'text', value }, cards: [] }))
+  const props = boardProps({ locale, columns: [...columns, ...literals.reverse()] })
+  render(<NoteListKanban {...props} />)
+  for (const label of [empty, ...labels.map(value => prefix + value)]) {
+    expect(screen.getByRole('heading', { name: label, exact: true })).toBeVisible()
+  }
+  const destination = labels[1]
+  await keyboardAction(screen.getByRole('button', { name: move }), prefix + destination)
+  expect(props.moveCard).toHaveBeenCalledExactlyOnceWith(first.snapshot, 'status', destination)
+  await waitFor(() => expect(boardFeedback()).toHaveTextContent(prefix + destination))
 })
 
 it('orders editable columns including the empty value and omits incompatible', async () => {

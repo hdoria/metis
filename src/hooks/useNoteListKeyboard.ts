@@ -384,10 +384,11 @@ function useProcessKeyDown(options: {
 }
 
 function useFocusHandlers({
-  containerRef,
+  panelRef, containerRef,
   syncToCurrentSelection,
   syncHighlightedPath,
 }: {
+  panelRef: React.RefObject<HTMLDivElement | null>
   containerRef: React.RefObject<HTMLDivElement | null>
   syncToCurrentSelection: () => void
   syncHighlightedPath: (nextPath: string | null) => void
@@ -402,13 +403,16 @@ function useFocusHandlers({
 
   const focusList = useCallback(() => {
     const container = containerRef.current
-    if (!container) return
+    if (!container) {
+      panelRef.current?.querySelector<HTMLElement>('.note-list-kanban-heading')?.focus()
+      return
+    }
 
     container.focus()
     requestAnimationFrame(() => {
       if (isListActive(containerRef.current)) syncToCurrentSelection()
     })
-  }, [containerRef, syncToCurrentSelection])
+  }, [containerRef, panelRef, syncToCurrentSelection])
 
   return { focusList, handleBlur, handleFocus }
 }
@@ -584,7 +588,7 @@ export function useNoteListKeyboard(options: NoteListKeyboardOptions) {
   const syncToCurrentSelection = useSelectionSync(itemsRef, selectedNotePathRef, syncHighlightedPath)
   const { cancelOpen, flushOpen, scheduleOpen } = useScheduledOpen(onOpen, enabled)
   const { focusList, handleBlur, handleFocus } = useFocusHandlers({
-    containerRef,
+    panelRef, containerRef,
     syncToCurrentSelection,
     syncHighlightedPath,
   })

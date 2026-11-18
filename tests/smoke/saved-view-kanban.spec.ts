@@ -90,9 +90,10 @@ async function dragBetween(page: Page, title: string, destination: string, befor
 test('@smoke moves by pointer and refuses a completed outside edit before the second drop', async ({ page }) => {
   seedBoard()
   const commands: string[] = []
+  // Install before rendering so useRecentVaultWrites captures the controlled Date.now.
+  await page.clock.setFixedTime(new Date('2026-01-02T12:00:00Z'))
   await openBoard(page, { beforeCommand: command => { commands.push(command) } })
   const source = read(notePath())
-  const firstGestureStarted = Date.now()
   await dragBetween(page, 'Note B', 'Ready')
   await expect(card(page, 'Ready', 'Note B')).toBeVisible()
   const written = read(notePath())
@@ -114,12 +115,31 @@ test('@smoke moves by pointer and refuses a completed outside edit before the se
   const latest = outside.replace('Status: "Ready"', 'Status: "Fresh"')
   fs.writeFileSync(notePath(), latest)
   fs.utimesSync(notePath(), stamp, stamp)
-  expect(Date.now() - firstGestureStarted).toBeLessThan(4000)
+  await page.clock.setFixedTime(new Date('2026-01-02T12:00:01Z'))
   await notify(page, root, ['note/note-b.md'])
   await expect(card(page, 'Fresh', 'Note B')).toBeVisible()
   expect(read(notePath())).toBe(latest)
   expect(commands.filter(cmd => cmd === 'move_kanban_card')).toHaveLength(2)
 })
+
+for (const empty of [false, true]) {
+  test(`@smoke returns search focus to the ${empty ? 'empty' : 'populated'} board`, async ({ page }) => {
+    seedBoard('status', ['Active', null], empty ? original.replace('value: Note', 'value: AbsentType') : original)
+    await openBoard(page)
+    const heading = page.getByRole('heading', { name: 'Kanban', exact: true })
+    if (empty) await expect(page.locator('.note-list-kanban-open')).toHaveCount(0)
+    else await expect(card(page, 'Active', 'Note B')).toBeVisible()
+    const shortcut = await page.evaluate(() => /Mac/.test(navigator.platform) ? 'Meta+f' : 'Control+f')
+    for (const key of ['Escape', shortcut]) {
+      await page.getByTitle('Search notes', { exact: true }).click()
+      const search = page.getByPlaceholder('Search notes...')
+      await expect(search).toBeFocused()
+      await search.press(key)
+      await expect(search).toBeHidden()
+      await expect(heading).toBeFocused()
+    }
+  })
+}
 
 test('@smoke filter removes moved card and focus stays on the board', async ({ page }) => {
   seedBoard('status', ['Active', 'Ready', null], original.replace('value: Note }', 'value: Note }, { field: status, op: equals, value: Active }'))

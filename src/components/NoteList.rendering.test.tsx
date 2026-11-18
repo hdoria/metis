@@ -1158,11 +1158,15 @@ it('permits an empty board order only after the collection has loaded', async ()
   expect(verifyCachedEntryMembership).toHaveBeenCalledOnce()
   const enableBoard = async () => {
     const trigger = screen.getByRole('combobox', { name: 'Presentation' })
-    trigger.focus()
-    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+    await act(async () => {
+      trigger.focus()
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+    })
     const item = await screen.findByRole('option', { name: 'Kanban' })
-    item.focus()
-    await act(async () => { fireEvent.keyDown(item, { key: 'Enter' }) })
+    await act(async () => {
+      item.focus()
+      fireEvent.keyDown(item, { key: 'Enter' })
+    })
   }
   await enableBoard()
   expect(updatePresentation).not.toHaveBeenCalled()

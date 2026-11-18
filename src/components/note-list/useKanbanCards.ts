@@ -103,6 +103,7 @@ function useInspection(plan: InspectionPlan) {
     })
     pending.current.scope = plan.scope
     pending.current.owners = current
+    if (!plan.members.length) return
     void Promise.all(current.values()).then(batches => {
       if (!active) return
       const snapshots = new Map(batches.flat().map(card => [kanbanCardKey(card.vaultPath, card.path), card]))
@@ -110,6 +111,7 @@ function useInspection(plan: InspectionPlan) {
     })
     return () => { active = false }
   }, [plan])
+  if (!plan.members.length) return EMPTY_SNAPSHOTS
   return published?.plan === plan ? published.snapshots : null
 }
 

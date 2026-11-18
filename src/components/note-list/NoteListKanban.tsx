@@ -35,13 +35,24 @@ const silentDragAnnouncements = {
   onDragCancel: () => undefined,
 }
 
-function columnLabel(key: KanbanColumnKey, t: Translate) {
+function columnLabels(columns: readonly KanbanColumn[], t: Translate) {
   const empty = t('noteList.kanban.emptyValue')
   const incompatible = t('noteList.kanban.incompatible')
-  if (key.kind === 'empty') return empty
-  if (key.kind === 'incompatible') return incompatible
-  if (key.value === empty || key.value === incompatible) return t('noteList.kanban.literalValue', { value: key.value })
-  return key.value
+  const used = new Set([empty, incompatible])
+  const labels = new Map<string, string>()
+  const values = columns.flatMap(({ key }) => key.kind === 'text' ? [key.value] : [])
+  // Shorter literals claim their labels first so reordering a lane never renames it.
+  for (const value of values.sort((a, b) => a.length - b.length)) {
+    let label = value
+    while (used.has(label)) label = t('noteList.kanban.literalValue', { value: label })
+    labels.set(value, label)
+    used.add(label)
+  }
+  return (key: KanbanColumnKey) => {
+    if (key.kind === 'empty') return empty
+    if (key.kind === 'incompatible') return incompatible
+    return labels.get(key.value)!
+  }
 }
 
 function destinationValue(key: EditableColumnKey) {
@@ -80,6 +91,7 @@ function KanbanMenu({ label, menuLabel, disabled, triggerRef, children }: {
 
 interface CardProps {
   card: KanbanCard
+  labelFor: (key: KanbanColumnKey) => string
   editableKeys: readonly EditableColumnKey[]
   sourceKey: KanbanColumnKey
   busy: boolean
@@ -90,21 +102,21 @@ interface CardProps {
   onMove: (card: KanbanCard, target: EditableColumnKey, origin: HTMLElement | null) => void
 }
 
-function MoveTargets({ keys, sourceKey, busy, select, t }: {
+function MoveTargets({ keys, sourceKey, busy, select, labelFor }: {
   keys: readonly EditableColumnKey[]
   sourceKey: KanbanColumnKey
   busy: boolean
   select: (key: EditableColumnKey) => void
-  t: Translate
+  labelFor: CardProps['labelFor']
 }) {
   return keys.filter(key => key !== sourceKey).map(key => (
     <DropdownMenuItem key={kanbanColumnId(key)} disabled={busy} onSelect={() => select(key)}>
-      {columnLabel(key, t)}
+      {labelFor(key)}
     </DropdownMenuItem>
   ))
 }
 
-function KanbanNoteCard({ card, editableKeys, sourceKey, busy, dragging, selected, t, onOpenNote, onMove }: CardProps) {
+function KanbanNoteCard({ card, editableKeys, sourceKey, busy, dragging, selected, labelFor, t, onOpenNote, onMove }: CardProps) {
   const cardRef = useRef<HTMLLIElement>(null)
   const movable = editableKeys.length > 1 && canMove(card.snapshot)
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform } = useDraggable({
@@ -129,13 +141,13 @@ function KanbanNoteCard({ card, editableKeys, sourceKey, busy, dragging, selecte
         <>
           <Button type="button" variant="ghost" size="icon-xs" ref={setActivatorNodeRef} data-no-drag
             className="note-list-kanban-icon note-list-kanban-handle" {...attributes} {...listeners}
-            aria-label={dragLabel} title={dragLabel} tabIndex={-1}>
+            aria-roledescription={undefined} aria-label={dragLabel} title={dragLabel} tabIndex={-1}>
             <DotsSixVertical aria-hidden="true" />
           </Button>
           <KanbanMenu label={t('noteList.kanban.moveCard', { name })}
             menuLabel={t('noteList.kanban.moveToColumn')} disabled={busy}>
             <MoveTargets keys={editableKeys} sourceKey={sourceKey} busy={busy}
-              select={key => onMove(card, key, cardRef.current)} t={t} />
+              select={key => onMove(card, key, cardRef.current)} labelFor={labelFor} />
           </KanbanMenu>
         </>
       )}
@@ -353,12 +365,13 @@ function KanbanBoard({
   const editable = columns.filter(column => column.key.kind !== 'incompatible')
   const editableKeys = columns.map(column => column.key).filter(key => key.kind !== 'incompatible')
   const order = editableColumnOrder(columns)
+  const labelFor = columnLabels(columns, t)
 
   function move(card: KanbanCard, key: EditableColumnKey, origin: HTMLElement | null) {
     const snapshot = card.snapshot
     if (!canMove(snapshot)) return
     const name = card.entry.title
-    const column = columnLabel(key, t)
+    const column = labelFor(key)
     void action.run(async () => {
       const finish = focus.track(origin, 'card')
       try {
@@ -388,7 +401,7 @@ function KanbanBoard({
 
   function renderColumn(column: KanbanColumn) {
     const index = editable.indexOf(column)
-    const name = columnLabel(column.key, t)
+    const name = labelFor(column.key)
     const menu = canReorder && index >= 0 && editable.length > 1
       ? <KanbanColumnActions name={name} index={index} count={editable.length} busy={action.pending}
           t={t} reorder={(next, trigger) => reorder(index, next, name, trigger)} />
@@ -399,7 +412,7 @@ function KanbanBoard({
           ? <p className="note-list-kanban-empty">{t('noteList.empty.noNotes')}</p>
           : <ul className="note-list-kanban-cards">
             {column.cards.map(card => (
-              <KanbanNoteCard key={card.id} card={card} editableKeys={editableKeys} sourceKey={column.key} busy={action.pending}
+              <KanbanNoteCard key={card.id} card={card} labelFor={labelFor} editableKeys={editableKeys} sourceKey={column.key} busy={action.pending}
                 dragging={drag.activeCardId === card.id} selected={isSelectedCard(card, selectedNote)} t={t} onOpenNote={onOpenNote} onMove={move} />
             ))}
           </ul>}
