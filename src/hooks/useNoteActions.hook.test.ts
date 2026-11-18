@@ -307,8 +307,9 @@ describe('useNoteActions hook', () => {
     const index = new Map<string, string | null>()
     const projection = createDeferred<VaultEntry>()
     const started = createDeferred<void>()
-    const read = vi.fn(() => { started.resolve(); return projection.promise })
+    const read = vi.fn<() => Promise<VaultEntry>>().mockResolvedValue({ ...entry, status: 'Reviewed' })
     if (recovery) read.mockRejectedValueOnce(new Error('io'))
+    read.mockImplementationOnce(() => { started.resolve(); return projection.promise })
     vi.mocked(invoke).mockImplementation(async cmd => {
       if (cmd === 'move_kanban_card') return { outcome: 'written', revision: hash(closed), content: closed }
       if (cmd === 'reload_vault_entry') return read()
@@ -328,6 +329,114 @@ describe('useNoteActions hook', () => {
     expect(index.get(card.path)).toBe(same ? 'Reviewed' : 'Closed')
     expect(index.get(mutated)).toBe('Reviewed')
     expect(result.current.tabs[0].content).toBe(same ? reviewed : closed)
+    expect(read).toHaveBeenCalledTimes(1 + Number(recovery) + Number(same))
+  })
+
+  function colorProjectionFixture(recovery: boolean) {
+    const fixture = cardFixture()
+    const disk = { status: 'Open', color: 'blue' }
+    const bytes = () => `---\nStatus: ${disk.status}\ncolor: ${disk.color}\n---\nbody`
+    const original = bytes()
+    const card: CardSnapshot = { ...fixture.card, source: { kind: 'text', value: 'Open' }, revision: hash(original) }
+    const indexed = { ...fixture.entry, ...disk }
+    const adopted: { color: string | null; status: string | null }[] = []
+    const snapshot = () => ({ ...fixture.entry, ...disk })
+    const read = vi.fn<() => Promise<VaultEntry>>().mockImplementation(async () => snapshot())
+    if (recovery) read.mockRejectedValueOnce(new Error('io'))
+    function holdRead() {
+      const started = createDeferred<void>()
+      const released = createDeferred<void>()
+      read.mockImplementationOnce(async () => {
+        const captured = snapshot()
+        started.resolve()
+        await released.promise
+        return captured
+      })
+      return { started: started.promise, release: () => released.resolve() }
+    }
+    const onContentConfirmed = vi.fn()
+    vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+      if (cmd === 'reload_vault_entry') return read()
+      if (cmd === 'move_kanban_card') {
+        disk.status = 'Closed'
+        return { outcome: 'written', content: bytes(), revision: hash(bytes()) }
+      }
+      disk.color = (args as { value: string }).value
+      return bytes()
+    })
+    const { result } = renderHook(() => useNoteActions({ ...makeConfig([indexed]), onContentConfirmed,
+      updateEntry: (_path, patch) => {
+        Object.assign(indexed, patch)
+        if ('fileSize' in patch) adopted.push({ color: indexed.color, status: indexed.status })
+      },
+    }))
+    const color = (value: string) => act(() => result.current.handleUpdateFrontmatter(card.path, 'color', value))
+    return { card, indexed, adopted, original, disk, bytes, read, holdRead, result, color, onContentConfirmed }
+  }
+
+  it.each([false, true])('reconciles the moved grouping and independently confirmed color after a stale read (recovery %s)', async recovery => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const f = colorProjectionFixture(recovery)
+    const first = f.holdRead()
+    await act(() => f.result.current.openTabWithContent(f.indexed, f.original))
+    const move = f.result.current.moveCard(f.card, 'Status', 'Closed')
+    await act(() => first.started)
+    const receipt = f.bytes()
+    expect(f.result.current.tabs[0]).toMatchObject({ content: receipt, base: { content: receipt, revision: hash(receipt) } })
+    await f.color('red')
+    expect(f.indexed).toMatchObject({ status: 'Open', color: 'red' })
+    first.release()
+    await expect(move).resolves.toBe('written')
+    expect(f.indexed).toMatchObject(f.disk)
+    expect(f.adopted).toEqual([{ status: 'Closed', color: 'red' }])
+    expect(f.onContentConfirmed.mock.calls).toEqual([[f.card.path, receipt], [f.card.path, f.bytes()]])
+    const native = vi.mocked(invoke).mock.calls
+    expect(native.filter(([cmd]) => cmd === 'move_kanban_card')).toHaveLength(1)
+    expect(native.filter(([cmd]) => cmd === 'reload_vault_entry').map(([, args]) => args)).toEqual(
+      Array(2 + Number(recovery)).fill({ path: f.card.path, vaultPath: f.card.vaultPath }),
+    )
+    expect(f.result.current.tabs[0].content).toBe(f.bytes())
+  })
+
+  it('coalesces additional confirmations during the replacement read and publishes only the settled projection', async () => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const f = colorProjectionFixture(false)
+    const first = f.holdRead()
+    const replacement = f.holdRead()
+    await act(() => f.result.current.openTabWithContent(f.indexed, f.original))
+    const move = f.result.current.moveCard(f.card, 'Status', 'Closed')
+    await act(() => first.started)
+    await f.color('red')
+    first.release()
+    expect(await Promise.race([replacement.started.then(() => 'reading'), move])).toBe('reading')
+    await f.color('green')
+    await f.color('amber')
+    expect(f.read).toHaveBeenCalledTimes(2)
+    replacement.release()
+    await expect(move).resolves.toBe('written')
+    expect(f.read).toHaveBeenCalledTimes(3)
+    expect(f.indexed).toMatchObject({ status: 'Closed', color: 'amber' })
+    expect(f.adopted).toEqual([{ status: 'Closed', color: 'amber' }])
+    expect(f.result.current.tabs[0].content).toBe(f.bytes())
+  })
+
+  it('preserves both acknowledged documents when the replacement projection remains unavailable', async () => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const f = colorProjectionFixture(false)
+    const first = f.holdRead()
+    f.read.mockRejectedValueOnce(new Error('io')).mockRejectedValueOnce(new Error('unavailable'))
+    await act(() => f.result.current.openTabWithContent(f.indexed, f.original))
+    const move = f.result.current.moveCard(f.card, 'Status', 'Closed')
+    await act(() => first.started)
+    const moveReceipt = f.bytes()
+    await f.color('red')
+    first.release()
+    await expect(move).resolves.toBe('written')
+    expect(f.read).toHaveBeenCalledTimes(3)
+    expect(f.adopted).toEqual([])
+    expect(f.onContentConfirmed.mock.calls).toEqual([[f.card.path, moveReceipt], [f.card.path, f.bytes()]])
+    expect(f.result.current.tabs[0]).toMatchObject({ content: f.bytes(), base: { content: f.bytes() } })
+    expect(getCachedNoteContentEntry(f.card.path)?.value).toBe(f.bytes())
   })
 
   it('keeps the acknowledged receipt when both index refreshes fail', async () => {

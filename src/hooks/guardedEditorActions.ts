@@ -71,11 +71,16 @@ async function publishCardMove(card: CardSnapshot, property: string, destination
 }
 
 async function refreshCardEntry(config: NoteActionsConfig, card: CardSnapshot) {
-  const isCurrent = captureDocumentConfirmation(card.path)
   const files = createTauriVaultBackend(card.vaultPath).files
   const load = () => files.reloadEntry(card.path)
-  const entry = await load().catch(() => isCurrent() ? load().catch(() => undefined) : undefined)
-  if (!entry || !isCurrent()) return
+  let entry: VaultEntry | undefined
+  let isCurrent: () => boolean
+  // One read covers every confirmation before it starts. Repeat only if one arrived during it.
+  do {
+    isCurrent = captureDocumentConfirmation(card.path)
+    entry = await load().catch(() => isCurrent() ? load().catch(() => undefined) : undefined)
+  } while (!isCurrent())
+  if (!entry) return
   // The index retains its configured path, workspace identity, and Git creation date.
   const fields: Partial<VaultEntry> = { ...entry }
   delete fields.path
