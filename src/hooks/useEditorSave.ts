@@ -280,13 +280,13 @@ function guardAutoSaveRetry(
   }
 }
 
-async function submitAutoSave(options: AutoSaveOptions, path: string, retry?: NativeSaveRetry) {
+async function submitAutoSave(options: AutoSaveOptions, path: string, isCurrent: () => boolean, retry?: NativeSaveRetry) {
   let retryTarget: NativeSaveRetry | undefined
   try {
     const saved = await options.flushPending(path, { retry, onBusy: target => { retryTarget = target } })
     if (saved) options.onAfterSaveRef.current()
   } catch (error) {
-    if (!retryTarget) reportAutoSaveError(error, options)
+    if (!retryTarget && isCurrent()) reportAutoSaveError(error, options)
     return retryTarget
   }
 }
@@ -301,7 +301,7 @@ function scheduleAutoSave(pending: PendingContent, options: AutoSaveOptions): vo
     cycle.timer = setTimeout(async () => {
       delete cycle.timer
       if (!isCurrent()) return
-      const retryTarget = await submitAutoSave(options, pending.path, retry)
+      const retryTarget = await submitAutoSave(options, pending.path, isCurrent, retry)
       if (!retryTarget || !isCurrent()) return
       const retryDelay = AUTO_SAVE_BUSY_DELAYS_MS[retryIndex]
       if (retryDelay === undefined) return setToastMessage(t('save.error.autoBusy'))

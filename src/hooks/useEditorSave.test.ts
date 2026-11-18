@@ -863,14 +863,14 @@ describe('useEditorSave', () => {
       expect(result.current.hasPendingForPath(path)).toBe(true)
     })
 
-    it('leaves the new debounce alone when the old in-flight write returns busy', async () => {
+    it.each(['busy', 'io'])('leaves the new debounce alone when the superseded write returns %s', async failure => {
       let reject!: (reason: string) => void
       native.mockReturnValueOnce(new Promise((_, fail) => { reject = fail }))
       const { result } = renderNativeSave()
       act(() => result.current.handleContentChange(path, 'old draft'))
       await advance(AUTO_SAVE_DEBOUNCE_MS)
       act(() => result.current.handleContentChange(path, 'new draft'))
-      reject('busy')
+      reject(failure)
       await advance(AUTO_SAVE_DEBOUNCE_MS - 1)
       expect(native).toHaveBeenCalledTimes(1)
       expect(setToastMessage).not.toHaveBeenCalled()
@@ -923,14 +923,14 @@ describe('useEditorSave', () => {
       },
     )
 
-    it('does not start a retry when busy arrives after unmount', async () => {
+    it.each(['busy', 'stale'])('ignores timer feedback when %s arrives after unmount', async failure => {
       let reject!: (reason: string) => void
       native.mockReturnValueOnce(new Promise((_, fail) => { reject = fail }))
       const { result, unmount } = renderNativeSave()
       act(() => result.current.handleContentChange(path, 'draft'))
       await advance(AUTO_SAVE_DEBOUNCE_MS)
       unmount()
-      reject('busy')
+      reject(failure)
       await advance(20_000)
       expect(native).toHaveBeenCalledTimes(1)
       expect(setToastMessage).not.toHaveBeenCalled()
@@ -950,6 +950,25 @@ describe('useEditorSave', () => {
       resolveRetry(path)
       await advance(AUTO_SAVE_DEBOUNCE_MS)
       expect(native.mock.calls.map(([, args]) => args?.content)).toEqual(['draft', 'replacement'])
+    })
+
+    it('ignores a non-busy error from an in-flight retry after confirmed recovery', async () => {
+      const retry = Promise.withResolvers<void>()
+      native.mockRejectedValueOnce('busy').mockReturnValueOnce(retry.promise)
+      const { result } = renderNativeSave()
+      act(() => result.current.handleContentChange(path, 'draft'))
+      await advance(AUTO_SAVE_DEBOUNCE_MS + 250)
+      expect(native).toHaveBeenCalledTimes(2)
+      base.rejected = true
+      native.mockResolvedValueOnce('recovered')
+      const confirm = await result.current.prepareDraftRecovery({
+        path, vaultPath: '/vault', flushBuffers: vi.fn(), isActive: () => true,
+      })
+      await expect(confirm!()).resolves.toBe(true)
+      retry.reject('io')
+      await advance(0)
+      expect(setToastMessage).not.toHaveBeenCalled()
+      expect(result.current.hasPendingForPath(path)).toBe(false)
     })
 
     it('cancels the retry while confirmed recovery is reading the disk', async () => {
