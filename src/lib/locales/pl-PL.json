@@ -519,6 +519,7 @@
   "save.toast.saved": "Zapisano",
   "save.toast.nothingToSave": "Nic do zapisania",
   "save.toast.missingActiveVault": "Wybierz lub przywróć sejf przed zapisaniem.",
+  "save.error.autoBusy": "Sejf jest zajęty. Odczekaj chwilę i zapisz ponownie.",
   "save.error.mutationBusy": "Sejf jest zajęty. Spróbuj ponownie wprowadzić zmianę.",
   "save.error.mutationRefresh": "Odśwież widok przed ponowną próbą wprowadzenia zmiany.",
   "save.error.failed": "Zapisywanie nie powiodło się: {error}",

@@ -3,6 +3,7 @@ import { renderHook, act } from '@testing-library/react'
 import { invoke } from '@tauri-apps/api/core'
 import { isTauri } from '../mock-tauri'
 import { AUTO_SAVE_DEBOUNCE_MS, useEditorSave } from './useEditorSave'
+import { persistContent } from './useSaveNote'
 
 const mockInvokeFn = vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<null>>(() => Promise.resolve(null))
 
@@ -721,6 +722,274 @@ describe('useEditorSave', () => {
       await act(async () => { vi.advanceTimersByTime(AUTO_SAVE_DEBOUNCE_MS) })
       // Should not save after unmount
       expect(mockInvokeFn).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('native autosave contention', () => {
+    const path = '/vault/note.md'
+    const originalRevision = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+    let base: { content: string; revision: string; vaultPath: string; rejected?: boolean }
+    let displayed: typeof base
+    let onNotePersisted: Mock
+    let onContentConfirmed: Mock
+    let onAfterSave: Mock
+    const native = vi.mocked(invoke)
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      vi.mocked(isTauri).mockReturnValue(true)
+      native.mockReset().mockResolvedValue(undefined)
+      base = { content: 'abc', revision: originalRevision, vaultPath: '/vault' }
+      displayed = base
+      onNotePersisted = vi.fn()
+      onContentConfirmed = vi.fn()
+      onAfterSave = vi.fn()
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+      vi.mocked(console.error).mockRestore()
+    })
+
+    function renderNativeSave(config: Partial<Parameters<typeof useEditorSave>[0]> = {}) {
+      return renderHook(({ scope }) => useEditorSave({
+        updateVaultContent, setTabs, setToastMessage, onNotePersisted, onContentConfirmed,
+        onAfterSave, getDocumentBase: () => displayed, persistenceScope: scope,
+        ...config,
+      }), { initialProps: { scope: '/vault' } })
+    }
+
+    function advance(ms: number) {
+      return act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+    }
+
+    it('retries after 250ms using the unchanged confirmed revision despite a watcher refresh', async () => {
+      native.mockRejectedValueOnce('busy')
+      const { result } = renderNativeSave()
+      act(() => result.current.handleContentChange(path, 'draft'))
+      await advance(AUTO_SAVE_DEBOUNCE_MS)
+      expect(result.current.hasPendingForPath(path)).toBe(true)
+      expect(onContentConfirmed).not.toHaveBeenCalled()
+      expect(base).toMatchObject({ content: 'abc', revision: originalRevision })
+      displayed = { ...base, content: 'watcher content', revision: 'different revision' }
+      await advance(249)
+      expect(native).toHaveBeenCalledTimes(1)
+      await advance(1)
+      const request = { path, content: 'draft', expectedRevision: originalRevision, vaultPath: '/vault' }
+      expect(native.mock.calls).toEqual(Array(2).fill(['save_note_content', request]))
+      expect(onContentConfirmed).toHaveBeenCalledExactlyOnceWith(path, 'draft')
+      expect(onNotePersisted).toHaveBeenCalledExactlyOnceWith(path, 'draft')
+      expect(onAfterSave).toHaveBeenCalledTimes(1)
+      expect(result.current.hasPendingForPath(path)).toBe(false)
+      expect(setToastMessage).not.toHaveBeenCalled()
+    })
+
+    it('stops after all five delays, keeps the draft and shows one localized save-again message', async () => {
+      native.mockRejectedValue('busy')
+      const { result } = renderNativeSave({ locale: 'pt-BR' })
+      act(() => result.current.handleContentChange(path, 'draft'))
+      await advance(AUTO_SAVE_DEBOUNCE_MS)
+      expect(native).toHaveBeenCalledTimes(1)
+      for (const [index, delay] of [250, 500, 1_000, 2_000, 4_000].entries()) {
+        await advance(delay - 1)
+        expect(native).toHaveBeenCalledTimes(index + 1)
+        expect(setToastMessage).not.toHaveBeenCalled()
+        await advance(1)
+        expect(native).toHaveBeenCalledTimes(index + 2)
+      }
+      await advance(20_000)
+      expect(native).toHaveBeenCalledTimes(6)
+      expect(base).toMatchObject({ content: 'abc', revision: originalRevision })
+      expect(onNotePersisted).not.toHaveBeenCalled()
+      expect(result.current.hasPendingForPath(path)).toBe(true)
+      expect(setToastMessage).toHaveBeenCalledExactlyOnceWith('O cofre está ocupado. Aguarde um momento e salve novamente.')
+      native.mockResolvedValueOnce(undefined)
+      await act(async () => { expect(await result.current.handleSave()).toBe(true) })
+      expect(native).toHaveBeenLastCalledWith('save_note_content', {
+        path, content: 'draft', vaultPath: '/vault', expectedRevision: originalRevision,
+      })
+    })
+
+    it.each(['stale', 'missing', 'git_conflict', 'read_only', 'ineligible', 'unavailable', 'io', 'file busy', new Error('busy')])(
+      'stops on %s even after an earlier busy response',
+      async failure => {
+        native.mockRejectedValueOnce('busy').mockRejectedValueOnce(failure)
+        const { result } = renderNativeSave()
+        act(() => result.current.handleContentChange(path, 'draft'))
+        await advance(AUTO_SAVE_DEBOUNCE_MS + 250)
+        await advance(20_000)
+        expect(native).toHaveBeenCalledTimes(2)
+        expect(setToastMessage).toHaveBeenCalledTimes(1)
+        expect(result.current.hasPendingForPath(path)).toBe(true)
+        expect(onNotePersisted).not.toHaveBeenCalled()
+      },
+    )
+
+    it('does not re-arm for the mock backend', async () => {
+      vi.mocked(isTauri).mockReturnValue(false)
+      mockInvokeFn.mockRejectedValueOnce('busy')
+      const { result } = renderNativeSave()
+      act(() => result.current.handleContentChange(path, 'draft'))
+      await advance(AUTO_SAVE_DEBOUNCE_MS + 20_000)
+      expect(mockInvokeFn).toHaveBeenCalledTimes(1)
+      expect(result.current.hasPendingForPath(path)).toBe(true)
+    })
+
+    it('leaves the new debounce alone when the old in-flight write returns busy', async () => {
+      let reject!: (reason: string) => void
+      native.mockReturnValueOnce(new Promise((_, fail) => { reject = fail }))
+      const { result } = renderNativeSave()
+      act(() => result.current.handleContentChange(path, 'old draft'))
+      await advance(AUTO_SAVE_DEBOUNCE_MS)
+      act(() => result.current.handleContentChange(path, 'new draft'))
+      reject('busy')
+      await advance(AUTO_SAVE_DEBOUNCE_MS - 1)
+      expect(native).toHaveBeenCalledTimes(1)
+      expect(setToastMessage).not.toHaveBeenCalled()
+      await advance(1)
+      const request = { path, content: 'new draft', expectedRevision: originalRevision, vaultPath: '/vault' }
+      expect(native).toHaveBeenLastCalledWith('save_note_content', request)
+      expect(native).toHaveBeenCalledTimes(2)
+      expect(onNotePersisted).toHaveBeenCalledExactlyOnceWith(path, 'new draft')
+    })
+
+    it.each(['edit', 'scope change', 'rename', 'recovery', 'unmount'] as const)(
+      'cancels the queued retry on %s',
+      async change => {
+        let activePath = path
+        native.mockRejectedValueOnce('busy')
+        const { result, rerender, unmount } = renderNativeSave({ resolvePath: () => activePath })
+        act(() => result.current.handleContentChange(path, 'draft'))
+        await advance(AUTO_SAVE_DEBOUNCE_MS)
+        expect(setToastMessage).not.toHaveBeenCalled()
+        switch (change) {
+          case 'edit':
+            act(() => result.current.handleContentChange(path, 'replacement'))
+            break
+          case 'scope change':
+            rerender({ scope: '/other-vault' })
+            break
+          case 'rename':
+            activePath = '/vault/renamed.md'
+            break
+          case 'recovery': {
+            base.rejected = true
+            native.mockResolvedValueOnce('recovered from disk')
+            const confirm = await result.current.prepareDraftRecovery({
+              path, vaultPath: '/vault', flushBuffers: vi.fn(), isActive: () => true,
+            })
+            await expect(confirm!()).resolves.toBe(true)
+            expect(result.current.hasPendingForPath(path)).toBe(false)
+            break
+          }
+          case 'unmount':
+            unmount()
+            break
+        }
+        await advance(250)
+        expect(native.mock.calls.filter(([cmd]) => cmd === 'save_note_content')).toHaveLength(1)
+        if (change === 'edit') {
+          await advance(AUTO_SAVE_DEBOUNCE_MS - 250)
+          expect(native).toHaveBeenLastCalledWith('save_note_content', expect.objectContaining({ content: 'replacement' }))
+        }
+      },
+    )
+
+    it('does not start a retry when busy arrives after unmount', async () => {
+      let reject!: (reason: string) => void
+      native.mockReturnValueOnce(new Promise((_, fail) => { reject = fail }))
+      const { result, unmount } = renderNativeSave()
+      act(() => result.current.handleContentChange(path, 'draft'))
+      await advance(AUTO_SAVE_DEBOUNCE_MS)
+      unmount()
+      reject('busy')
+      await advance(20_000)
+      expect(native).toHaveBeenCalledTimes(1)
+      expect(setToastMessage).not.toHaveBeenCalled()
+    })
+
+    it('stops a retry superseded while resolving the path for persistence', async () => {
+      let resolveRetry!: (value: string) => void
+      const resolvePathBeforeSave = vi.fn().mockResolvedValueOnce(path)
+        .mockImplementationOnce(() => new Promise<string>(resolve => { resolveRetry = resolve }))
+        .mockResolvedValue(path)
+      native.mockRejectedValueOnce('busy')
+      const { result } = renderNativeSave({ resolvePathBeforeSave })
+      act(() => result.current.handleContentChange(path, 'draft'))
+      await advance(AUTO_SAVE_DEBOUNCE_MS + 250)
+      expect(resolvePathBeforeSave).toHaveBeenCalledTimes(2)
+      act(() => result.current.handleContentChange(path, 'replacement'))
+      resolveRetry(path)
+      await advance(AUTO_SAVE_DEBOUNCE_MS)
+      expect(native.mock.calls.map(([, args]) => args?.content)).toEqual(['draft', 'replacement'])
+    })
+
+    it('cancels the retry while confirmed recovery is reading the disk', async () => {
+      let finish!: (value: string) => void
+      native.mockRejectedValueOnce('busy')
+        .mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+      const { result } = renderNativeSave()
+      act(() => result.current.handleContentChange(path, 'draft'))
+      await advance(AUTO_SAVE_DEBOUNCE_MS)
+      base.rejected = true
+      const confirm = await result.current.prepareDraftRecovery({
+        path, vaultPath: '/vault', flushBuffers: vi.fn(), isActive: () => true,
+      })
+      const recovered = confirm!()
+      await advance(250)
+      expect(native.mock.calls.map(([cmd]) => cmd)).toEqual(['save_note_content', 'get_note_content'])
+      finish('recovered from disk')
+      await expect(recovered).resolves.toBe(true)
+      expect(result.current.hasPendingForPath(path)).toBe(false)
+    })
+
+    it('does not rebase a retry waiting behind a confirmation in the same document lane', async () => {
+      let finish!: () => void
+      native.mockRejectedValueOnce('busy')
+        .mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+      const onBeforePersist = vi.fn()
+      const { result } = renderNativeSave({ onBeforePersist })
+      act(() => result.current.handleContentChange(path, 'draft'))
+      await advance(AUTO_SAVE_DEBOUNCE_MS)
+      const otherSave = persistContent(path, 'confirmed elsewhere in this renderer', base)
+      await advance(250)
+      expect(onBeforePersist).toHaveBeenCalledTimes(2)
+      expect(native).toHaveBeenCalledTimes(2)
+      finish()
+      await otherSave
+      await advance(20_000)
+      expect(native.mock.calls.map(([, args]) => args?.content)).toEqual(['draft', 'confirmed elsewhere in this renderer'])
+      expect(result.current.hasPendingForPath(path)).toBe(true)
+    })
+
+    it('keeps a manual flush usable while an obsolete retry is resolving', async () => {
+      let resume!: (value: string) => void
+      const resolvePathBeforeSave = vi.fn().mockResolvedValueOnce(path)
+        .mockImplementationOnce(() => new Promise<string>(resolve => { resume = resolve }))
+        .mockResolvedValue(path)
+      native.mockRejectedValueOnce('busy')
+      const { result } = renderNativeSave({ resolvePathBeforeSave })
+      act(() => result.current.handleContentChange(path, 'draft'))
+      await advance(AUTO_SAVE_DEBOUNCE_MS + 250)
+      const save = result.current.savePendingForPath(path)
+      resume(path)
+      await expect(save).resolves.toBe(true)
+      await advance(20_000)
+      expect(native).toHaveBeenCalledTimes(2)
+      expect(result.current.hasPendingForPath(path)).toBe(false)
+      expect(onNotePersisted).toHaveBeenCalledExactlyOnceWith(path, 'draft')
+    })
+
+    it('does not re-arm after a manual save refuses a scheduled retry', async () => {
+      native.mockRejectedValue('busy')
+      const { result } = renderNativeSave()
+      act(() => result.current.handleContentChange(path, 'draft'))
+      await advance(AUTO_SAVE_DEBOUNCE_MS)
+      await act(async () => { expect(await result.current.handleSave()).toBe(false) })
+      await advance(20_000)
+      expect(native).toHaveBeenCalledTimes(2)
+      expect(result.current.hasPendingForPath(path)).toBe(true)
     })
   })
 

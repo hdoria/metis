@@ -519,6 +519,7 @@
   "save.toast.saved": "Збережено",
   "save.toast.nothingToSave": "Нічого зберігати",
   "save.toast.missingActiveVault": "Виберіть або відновіть сховище перед збереженням.",
+  "save.error.autoBusy": "Сховище зайняте. Зачекайте трохи та збережіть ще раз.",
   "save.error.mutationBusy": "Сховище зайняте. Спробуйте внести зміну ще раз.",
   "save.error.mutationRefresh": "Оновіть подання, перш ніж повторювати зміну.",
   "save.error.failed": "Помилка збереження: {error}",

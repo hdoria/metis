@@ -519,6 +519,7 @@
   "save.toast.saved": "Enregistré",
   "save.toast.nothingToSave": "Rien à enregistrer",
   "save.toast.missingActiveVault": "Sélectionnez ou restaurez un coffre avant d'enregistrer.",
+  "save.error.autoBusy": "Le coffre est occupé. Patientez un instant, puis enregistrez à nouveau.",
   "save.error.mutationBusy": "Le coffre est occupé. Réessayez la modification.",
   "save.error.mutationRefresh": "Actualisez la vue avant de réessayer la modification.",
   "save.error.failed": "Échec de l'enregistrement : {error}",

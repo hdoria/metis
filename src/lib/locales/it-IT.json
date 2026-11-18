@@ -519,6 +519,7 @@
   "save.toast.saved": "Salvato",
   "save.toast.nothingToSave": "Niente da salvare",
   "save.toast.missingActiveVault": "Seleziona o ripristina un vault prima di salvare.",
+  "save.error.autoBusy": "Il vault è occupato. Attendi un momento e salva di nuovo.",
   "save.error.mutationBusy": "Il vault è occupato. Riprova a effettuare la modifica.",
   "save.error.mutationRefresh": "Aggiorna la vista prima di riprovare la modifica.",
   "save.error.failed": "Salvataggio non riuscito: {error}",

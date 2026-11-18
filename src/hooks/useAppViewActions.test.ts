@@ -239,6 +239,19 @@ describe('desktop saved view actions', () => {
     expect(legacyInvoke).not.toHaveBeenCalled()
   })
 
+  it('leaves a refused layout change available for another explicit action', async () => {
+    const { result } = renderViewActions([VIEW])
+    nativeInvoke.mockRejectedValueOnce('busy')
+    vi.useFakeTimers()
+    try {
+      await expect(result.current.updatePresentation(VIEW, { type: 'kanban' })).rejects.toBe('busy')
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(nativeInvoke.mock.calls.map(([command]) => command)).toEqual(['save_view_cmd'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('drains the raw alias, adopts the layout receipt and rejects intent after a YAML edit', async () => {
     const raw = 'name: Projects\nfilters: {all: []}\n'
     const path = '/original/linked.md'

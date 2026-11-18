@@ -519,6 +519,7 @@
   "save.toast.saved": "保存済み",
   "save.toast.nothingToSave": "保存するものがありません",
   "save.toast.missingActiveVault": "保存する前に、ボルトを選択するか復元してください。",
+  "save.error.autoBusy": "保管庫は使用中です。少し待ってからもう一度保存してください。",
   "save.error.mutationBusy": "保管庫は使用中です。変更をもう一度お試しください。",
   "save.error.mutationRefresh": "ビューを更新してから、変更をもう一度お試しください。",
   "save.error.failed": "保存に失敗しました：{error}",

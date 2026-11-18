@@ -519,6 +519,7 @@
   "save.toast.saved": "Захавана",
   "save.toast.nothingToSave": "Няма змен",
   "save.toast.missingActiveVault": "Абярыце сховішча для захавання.",
+  "save.error.autoBusy": "Сховішча занятае. Крыху пачакайце і захавайце яшчэ раз.",
   "save.error.mutationBusy": "Сховішча занятае. Паспрабуйце ўнесці змену яшчэ раз.",
   "save.error.mutationRefresh": "Абнавіце выгляд перад паўторнай спробай.",
   "save.error.failed": "Памылка захавання: {error}",

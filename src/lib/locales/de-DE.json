@@ -519,6 +519,7 @@
   "save.toast.saved": "Gespeichert",
   "save.toast.nothingToSave": "Nichts zum Speichern vorhanden",
   "save.toast.missingActiveVault": "Wählen Sie vor dem Speichern einen Vault aus oder stellen Sie einen Vault wieder her.",
+  "save.error.autoBusy": "Der Tresor ist beschäftigt. Warte einen Moment und speichere erneut.",
   "save.error.mutationBusy": "Der Tresor ist beschäftigt. Versuche die Änderung erneut.",
   "save.error.mutationRefresh": "Aktualisiere die Ansicht, bevor du die Änderung erneut versuchst.",
   "save.error.failed": "Speichern fehlgeschlagen: {error}",

@@ -519,6 +519,7 @@
   "save.toast.saved": "저장됨",
   "save.toast.nothingToSave": "저장할 항목이 없습니다",
   "save.toast.missingActiveVault": "저장하기 전에 Vault를 선택하거나 복원하세요.",
+  "save.error.autoBusy": "보관함이 사용 중입니다. 잠시 기다린 후 다시 저장하세요.",
   "save.error.mutationBusy": "보관함이 사용 중입니다. 변경을 다시 시도하세요.",
   "save.error.mutationRefresh": "보기를 새로 고친 후 변경을 다시 시도하세요.",
   "save.error.failed": "저장 실패: {error}",

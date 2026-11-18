@@ -81,6 +81,26 @@ describe('useSaveNote', () => {
     expect(confirmed).toHaveBeenCalledWith('/private/tmp/v/a.md', 'new')
   })
 
+  it('reports native busy to an explicit caller without retrying or confirming the draft', async () => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    vi.mocked(invoke).mockReset().mockRejectedValueOnce('busy')
+    const path = '/vault/note.md'
+    const base = { content: 'original', revision: 'revision', vaultPath: '/vault' }
+    const confirmed = vi.fn()
+    const { result } = renderHook(() => useSaveNote(updateContent, confirmed))
+    vi.useFakeTimers()
+    try {
+      await expect(result.current.saveNote(path, 'draft', base)).rejects.toBe('busy')
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(invoke).toHaveBeenCalledTimes(1)
+      expect(base).toEqual({ content: 'original', revision: 'revision', vaultPath: '/vault' })
+      expect(confirmed).not.toHaveBeenCalled()
+      expect(getCachedNoteContentEntry(path)).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('updates in-memory state after saving', async () => {
     const { result } = renderHook(() => useSaveNote(updateContent))
 

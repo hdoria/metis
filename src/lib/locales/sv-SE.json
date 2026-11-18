@@ -519,6 +519,7 @@
   "save.toast.saved": "Sparad",
   "save.toast.nothingToSave": "Inget att spara",
   "save.toast.missingActiveVault": "Välj eller återställ ett valv innan du sparar.",
+  "save.error.autoBusy": "Valvet är upptaget. Vänta en stund och spara igen.",
   "save.error.mutationBusy": "Valvet är upptaget. Försök att göra ändringen igen.",
   "save.error.mutationRefresh": "Uppdatera vyn innan du försöker göra ändringen igen.",
   "save.error.failed": "Sparandet misslyckades: {error}",

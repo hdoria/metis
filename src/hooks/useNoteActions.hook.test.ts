@@ -599,6 +599,22 @@ describe('useNoteActions hook', () => {
     expect(invoke).toHaveBeenCalledTimes(1)
   })
 
+  it('leaves a card at its source after one native busy refusal', async () => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const { card, entry } = cardFixture()
+    const { result } = renderHook(() => useNoteActions(makeConfig([entry])))
+    vi.mocked(invoke).mockRejectedValueOnce('busy')
+    vi.useFakeTimers()
+    try {
+      await expect(result.current.moveCard(card, 'Status', 'Closed')).rejects.toBe('busy')
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).toEqual(['move_kanban_card'])
+      expect(updateEntry).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(invoke).mockReset()

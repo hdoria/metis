@@ -519,6 +519,7 @@
   "save.toast.saved": "已保存",
   "save.toast.nothingToSave": "没有要保存的内容",
   "save.toast.missingActiveVault": "在保存之前，请选择或恢复一个保管库。",
+  "save.error.autoBusy": "仓库正忙。请稍等片刻，再重新保存。",
   "save.error.mutationBusy": "仓库正忙。请重试此更改。",
   "save.error.mutationRefresh": "请刷新视图后再重试此更改。",
   "save.error.failed": "保存失败：{error}",

@@ -519,6 +519,7 @@
   "save.toast.saved": "Uložené",
   "save.toast.nothingToSave": "Nič na uloženie",
   "save.toast.missingActiveVault": "Pred uložením vyberte alebo obnovte trezor.",
+  "save.error.autoBusy": "Úložisko je zaneprázdnené. Chvíľu počkajte a uložte znova.",
   "save.error.mutationBusy": "Úložisko je zaneprázdnené. Skúste zmenu znova.",
   "save.error.mutationRefresh": "Pred ďalším pokusom o zmenu obnovte zobrazenie.",
   "save.error.failed": "Uloženie zlyhalo: {error}",

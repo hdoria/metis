@@ -519,6 +519,7 @@
   "save.toast.saved": "Salvo",
   "save.toast.nothingToSave": "Nada para salvar",
   "save.toast.missingActiveVault": "Selecione ou restaure um cofre antes de salvar.",
+  "save.error.autoBusy": "O cofre está ocupado. Aguarde um momento e salve novamente.",
   "save.error.mutationBusy": "O cofre está ocupado. Tente a alteração de novo.",
   "save.error.mutationRefresh": "Atualize a visualização antes de tentar a alteração de novo.",
   "save.error.failed": "Falha ao salvar: {error}",

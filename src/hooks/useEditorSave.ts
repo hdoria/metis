@@ -3,10 +3,10 @@ import type { SetStateAction } from 'react'
 import { createVaultBackend } from '../lib/vaultBackend'
 import { invoke } from '@tauri-apps/api/core'
 import { isTauri } from '../mock-tauri'
-import { documentGeneration, mayNeedDocumentBase, nativeDocumentRequiresRevision, recordDocumentEdit, type DocumentBase } from '../lib/vaultBackend/contentRevision'
+import { captureDocumentLineage, mayNeedDocumentBase, nativeDocumentRequiresRevision, recordDocumentEdit, type DocumentBase } from '../lib/vaultBackend/contentRevision'
 import { cacheNoteContent } from './noteContentCache'
 import { notePathsMatch } from '../utils/notePathIdentity'
-import { useSaveNote } from './useSaveNote'
+import { useSaveNote, type NativeSaveAttempt } from './useSaveNote'
 import { createTranslator, type AppLocale } from '../lib/i18n'
 import { canWritePathToVault } from '../utils/vaultPathContainment'
 import { errorMessage } from '../utils/vaultErrors'
@@ -47,8 +47,17 @@ interface EditorSaveConfig {
 const noop = () => {}
 
 export const AUTO_SAVE_DEBOUNCE_MS = 1_500
+const AUTO_SAVE_BUSY_DELAYS_MS = [250, 500, 1_000, 2_000, 4_000] as const
 export const MISSING_ACTIVE_VAULT_SAVE_MESSAGE = 'Select or restore a vault before saving.'
 type Translator = ReturnType<typeof createTranslator>
+type SaveNoteAttempt = ReturnType<typeof useSaveNote>['saveNoteAttempt']
+
+interface AutoSaveCycle {
+  timer?: ReturnType<typeof setTimeout>
+}
+
+type AutoSaveRef = MutableRefObject<AutoSaveCycle | null>
+type FlushPending = (pathFilter?: string, attempt?: NativeSaveAttempt) => Promise<boolean>
 
 interface PendingContent {
   base?: DocumentBase
@@ -59,12 +68,14 @@ interface PendingContent {
 interface InFlightPendingSave {
   pending: PendingContent
   promise: Promise<boolean>
+  attempt?: NativeSaveAttempt
 }
 
 interface PersistPendingContentParams {
   pending: PendingContent
   pendingContentRef: MutableRefObject<PendingContent | null>
-  saveNote: ReturnType<typeof useSaveNote>['saveNote']
+  saveNote: SaveNoteAttempt
+  attempt?: NativeSaveAttempt
   onBeforePersist?: EditorSaveConfig['onBeforePersist']
   onNotePersisted?: EditorSaveConfig['onNotePersisted']
   resolvePath?: EditorSaveConfig['resolvePath']
@@ -72,18 +83,12 @@ interface PersistPendingContentParams {
   persistenceScopeRef: MutableRefObject<string | readonly string[] | undefined>
 }
 
-interface ReusableInFlightSaveParams {
-  inFlightSave: InFlightPendingSave | null
-  pending: PendingContent
-  pathFilter?: string
-  resolvePath?: EditorSaveConfig['resolvePath']
-}
-
 interface PersistResolvedContentParams {
   base?: DocumentBase
   path: string
   content: string
-  saveNote: ReturnType<typeof useSaveNote>['saveNote']
+  saveNote: SaveNoteAttempt
+  attempt?: NativeSaveAttempt
   onBeforePersist?: EditorSaveConfig['onBeforePersist']
   resolvePath?: EditorSaveConfig['resolvePath']
   resolvePathBeforeSave?: EditorSaveConfig['resolvePathBeforeSave']
@@ -95,10 +100,10 @@ interface PersistResolvedContentParams {
 interface EditorSaveCommandsParams {
   getDocumentBase?: EditorSaveConfig['getDocumentBase']
   pendingContentRef: MutableRefObject<PendingContent | null>
-  autoSaveTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>
+  autoSaveTimerRef: AutoSaveRef
   setTabs: EditorSaveConfig['setTabs']
   setToastMessage: EditorSaveConfig['setToastMessage']
-  saveNote: ReturnType<typeof useSaveNote>['saveNote']
+  saveNote: SaveNoteAttempt
   onAfterSave: () => void
   onAfterSaveRef: MutableRefObject<() => void>
   onBeforePersist?: EditorSaveConfig['onBeforePersist']
@@ -179,16 +184,17 @@ function matchesPendingSnapshot(
   return pending.base === snapshot.base && matchesPendingContent(pending, snapshot.path, snapshot.content, resolvePath)
 }
 
-function reusableInFlightSave({
-  inFlightSave,
-  pending,
-  pathFilter,
-  resolvePath,
-}: ReusableInFlightSaveParams): Promise<boolean> | null {
+function reusableInFlightSave(
+  inFlightSave: InFlightPendingSave | null,
+  pending: PendingContent,
+  resolvePath?: EditorSaveConfig['resolvePath'],
+  attempt?: NativeSaveAttempt,
+): Promise<boolean> | null {
   if (!inFlightSave) return null
-  if (!matchesPendingPath(inFlightSave.pending, pathFilter, resolvePath)) return null
-  if (!matchesPendingSnapshot(inFlightSave.pending, pending, resolvePath)) return null
-  return inFlightSave.promise
+  const previous = inFlightSave.attempt
+  if (previous?.canWrite && !previous.submitted) return null
+  if (attempt && inFlightSave.pending !== pending) return null
+  return matchesPendingSnapshot(inFlightSave.pending, pending, resolvePath) ? inFlightSave.promise : null
 }
 
 async function persistResolvedContent(options: PersistResolvedContentParams): Promise<string | null> {
@@ -203,9 +209,9 @@ async function persistResolvedContent(options: PersistResolvedContentParams): Pr
   } = options
   const targetPath = await resolvePersistPath(path, resolvePath, resolvePathBeforeSave)
   if (!canWritePathToVault(targetPath, persistenceScopeRef.current ?? '')) return null
+  if (options.attempt?.canWrite?.(targetPath) === false) return null
   onBeforePersist?.(targetPath)
-  await saveNote(targetPath, content, options.base)
-  return targetPath
+  return await saveNote({ path: targetPath, content, base: options.base, attempt: options.attempt }) ? targetPath : null
 }
 
 function applyTabContent(setTabs: EditorSaveConfig['setTabs'], path: string, content: string): void {
@@ -229,6 +235,7 @@ async function persistPendingContent(options: PersistPendingContentParams): Prom
     content,
     base: pending.base,
     saveNote,
+    attempt: options.attempt,
     onBeforePersist,
     resolvePath,
     resolvePathBeforeSave,
@@ -245,29 +252,61 @@ async function persistPendingContent(options: PersistPendingContentParams): Prom
   return true
 }
 
-function scheduleAutoSave({
-  autoSaveTimerRef,
-  flushPending,
-  onAfterSaveRef,
-  setToastMessage,
-  t,
-}: {
-  autoSaveTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>
-  flushPending: () => Promise<boolean>
+interface AutoSaveOptions {
+  autoSaveTimerRef: AutoSaveRef
+  pendingContentRef: MutableRefObject<PendingContent | null>
+  canPersistRef: MutableRefObject<boolean>
+  resolvePath?: EditorSaveConfig['resolvePath']
+  flushPending: FlushPending
   onAfterSaveRef: MutableRefObject<() => void>
   setToastMessage: EditorSaveConfig['setToastMessage']
   t: Translator
-}): void {
-  autoSaveTimerRef.current = setTimeout(async () => {
-    autoSaveTimerRef.current = null
-    try {
-      const saved = await flushPending()
-      if (saved) onAfterSaveRef.current()
-    } catch (err) {
-      console.error('Auto-save failed:', err)
-      setToastMessage(formatSaveFailureMessage(err, t))
-    }
-  }, AUTO_SAVE_DEBOUNCE_MS)
+}
+
+function reportAutoSaveError(error: unknown, { setToastMessage, t }: AutoSaveOptions) {
+  console.error('Auto-save failed:', error)
+  setToastMessage(formatSaveFailureMessage(error, t))
+}
+
+function retryTargetCheck(
+  canRetryTarget: NonNullable<NativeSaveAttempt['canWrite']>,
+  isCurrent: () => boolean,
+  pendingPath: string,
+  resolvePath?: EditorSaveConfig['resolvePath'],
+): NonNullable<NativeSaveAttempt['canWrite']> {
+  return path => isCurrent() && canRetryTarget(path) && (!resolvePath || notePathsMatch(path, resolvePath(pendingPath)))
+}
+
+async function submitAutoSave(options: AutoSaveOptions, path: string, canWrite?: NativeSaveAttempt['canWrite']) {
+  let retryTarget: NativeSaveAttempt['canWrite']
+  try {
+    const saved = await options.flushPending(path, { canWrite, onBusy: target => { retryTarget = target } })
+    if (saved) options.onAfterSaveRef.current()
+  } catch (error) {
+    if (!retryTarget) reportAutoSaveError(error, options)
+    return retryTarget
+  }
+}
+
+function scheduleAutoSave(pending: PendingContent, options: AutoSaveOptions): void {
+  const { autoSaveTimerRef, pendingContentRef, canPersistRef, resolvePath, setToastMessage, t } = options
+  const cycle: AutoSaveCycle = {}
+  autoSaveTimerRef.current = cycle
+  const isCurrent = () => autoSaveTimerRef.current === cycle && pendingContentRef.current === pending && canPersistRef.current
+
+  const arm = (delay: number, retryIndex: number, canWrite?: NativeSaveAttempt['canWrite']) => {
+    cycle.timer = setTimeout(async () => {
+      delete cycle.timer
+      if (!isCurrent()) return
+      const retryTarget = await submitAutoSave(options, pending.path, canWrite)
+      if (!retryTarget || !isCurrent()) return
+      const retryDelay = AUTO_SAVE_BUSY_DELAYS_MS[retryIndex]
+      if (retryDelay === undefined) return setToastMessage(t('save.error.autoBusy'))
+      arm(retryDelay, retryIndex + 1, retryTargetCheck(retryTarget, isCurrent, pending.path, resolvePath))
+    }, delay)
+  }
+
+  arm(AUTO_SAVE_DEBOUNCE_MS, 0)
 }
 
 function useOnAfterSaveRef(onAfterSave: () => void) {
@@ -292,7 +331,7 @@ function persistInEditOrder(
 
 function usePendingContentFlush(options: {
   pendingContentRef: MutableRefObject<PendingContent | null>
-  saveNote: ReturnType<typeof useSaveNote>['saveNote']
+  saveNote: SaveNoteAttempt
   onBeforePersist?: EditorSaveConfig['onBeforePersist']
   onNotePersisted?: EditorSaveConfig['onNotePersisted']
   resolvePath?: EditorSaveConfig['resolvePath']
@@ -307,24 +346,20 @@ function usePendingContentFlush(options: {
     .filter(save => matchesPendingPath(save.pending, path, resolvePath)), [resolvePath])
 
   const flushPending = useCallback(
-    async (pathFilter?: string): Promise<boolean> => {
+    async (pathFilter?: string, attempt?: NativeSaveAttempt): Promise<boolean> => {
     const pending = pendingContentRef.current
     if (!matchesPendingPath(pending, pathFilter, resolvePath)) return false
     if (!canPersistRef.current) return false
 
     const predecessor = savesFor(pending.path).at(-1) ?? null
-    const inFlightSave = reusableInFlightSave({
-      inFlightSave: predecessor,
-      pending,
-      pathFilter,
-      resolvePath,
-    })
+    const inFlightSave = reusableInFlightSave(predecessor, pending, resolvePath, attempt)
     if (inFlightSave) return inFlightSave
 
     const persist = () => persistPendingContent({
       pending,
       pendingContentRef,
       saveNote,
+      attempt,
       onBeforePersist,
       onNotePersisted,
       resolvePath,
@@ -332,7 +367,7 @@ function usePendingContentFlush(options: {
       persistenceScopeRef,
     })
     const promise = persistInEditOrder(predecessor, pending, resolvePath, persist)
-    const running = { pending, promise }
+    const running = { pending, promise, attempt }
     inFlight.current.add(running)
 
     try {
@@ -377,11 +412,14 @@ function useMutationDrain(
   }, [savesFor, flushPending, pendingContentRef, resolvePath])
 }
 
-function useCancelAutoSave(autoSaveTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>) {
+function cancelAutoSaveCycle(autoSaveTimerRef: AutoSaveRef) {
+  clearTimeout(autoSaveTimerRef.current?.timer)
+  autoSaveTimerRef.current = null
+}
+
+function useCancelAutoSave(autoSaveTimerRef: AutoSaveRef) {
   const cancelAutoSave = useCallback(() => {
-    if (!autoSaveTimerRef.current) return
-    clearTimeout(autoSaveTimerRef.current)
-    autoSaveTimerRef.current = null
+    cancelAutoSaveCycle(autoSaveTimerRef)
   }, [autoSaveTimerRef])
 
   useEffect(() => () => cancelAutoSave(), [cancelAutoSave])
@@ -537,11 +575,11 @@ function useImmediateSaveCommands(options: {
 function useContentChangeCommand(options: {
   getDocumentBase?: EditorSaveConfig['getDocumentBase']
   pendingContentRef: MutableRefObject<PendingContent | null>
-  autoSaveTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>
+  autoSaveTimerRef: AutoSaveRef
   setTabs: EditorSaveConfig['setTabs']
   setToastMessage: EditorSaveConfig['setToastMessage']
   cancelAutoSave: () => void
-  flushPending: () => Promise<boolean>
+  flushPending: FlushPending
   onAfterSaveRef: MutableRefObject<() => void>
   canPersistRef: MutableRefObject<boolean>
   persistenceScopeRef: MutableRefObject<string | readonly string[] | undefined>
@@ -556,12 +594,16 @@ function useContentChangeCommand(options: {
     const previous = pendingContentRef.current
     const base = previous && matchesPendingPath(previous, currentPath, resolvePath) ? previous.base : getDocumentBase?.(currentPath)
     recordDocumentEdit(base)
-    pendingContentRef.current = { path: currentPath, content, base }
+    const pending = { path: currentPath, content, base }
+    pendingContentRef.current = pending
     applyTabContent(setTabs, currentPath, content)
     cancelAutoSave()
     if (!canPersistRef.current) return
-      scheduleAutoSave({
+      scheduleAutoSave(pending, {
         autoSaveTimerRef,
+        pendingContentRef,
+        canPersistRef,
+        resolvePath,
         flushPending,
         onAfterSaveRef,
         setToastMessage,
@@ -621,7 +663,7 @@ function useEditorSaveCommands(options: EditorSaveCommandsParams) {
     setTabs,
     setToastMessage,
     cancelAutoSave,
-    flushPending: () => flushPending(),
+    flushPending,
     onAfterSaveRef,
     canPersistRef,
     persistenceScopeRef,
@@ -639,44 +681,73 @@ export interface RecoveryTarget {
   flushBuffers: () => void
 }
 
+function draftNeedsRecovery(path: string, { base, pending, resolvePath }: {
+  base?: DocumentBase
+  pending: PendingContent | null
+  resolvePath?: EditorSaveConfig['resolvePath']
+}) {
+  return base?.rejected || (!base && matchesPendingPath(pending, path, resolvePath))
+}
+
+interface ReloadDraftOptions {
+  path: string
+  owner?: string
+  current: () => boolean
+  flushBuffers: () => void
+  pendingRef: MutableRefObject<PendingContent | null>
+  timerRef: AutoSaveRef
+  setTabs: EditorSaveConfig['setTabs']
+}
+
+async function reloadDraft({ path, owner, current, flushBuffers, pendingRef, timerRef, setTabs }: ReloadDraftOptions) {
+  flushBuffers()
+  if (!current()) return false
+  cancelAutoSaveCycle(timerRef)
+  const { content } = await createVaultBackend(owner).files.read(path)
+  flushBuffers()
+  if (!current()) return false
+  cancelAutoSaveCycle(timerRef)
+  pendingRef.current = null
+  setTabs(tabs => tabs.map(tab => notePathsMatch(tab.entry.path, path)
+    ? { ...tab, content, base: { content, vaultPath: owner } } : tab))
+  cacheNoteContent(path, content)
+  return true
+}
+
+function captureRecoveryDraft(
+  target: RecoveryTarget,
+  pendingRef: MutableRefObject<PendingContent | null>,
+  base?: DocumentBase,
+  getDocumentBase?: EditorSaveConfig['getDocumentBase'],
+) {
+  const pending = pendingRef.current
+  const sameLineage = captureDocumentLineage(base)
+  return () => target.isActive() && pendingRef.current === pending && sameLineage(getDocumentBase?.(target.path))
+}
+
 function useDraftRecovery(
   options: EditorSaveConfig,
   pendingRef: MutableRefObject<PendingContent | null>,
-  timerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>,
+  timerRef: AutoSaveRef,
 ) {
   return useCallback(async (target: RecoveryTarget) => {
-    const { path, vaultPath, flushBuffers, isActive } = target
+    const { path, vaultPath, flushBuffers } = target
     if (!isTauri() || !mayNeedDocumentBase(path)) return null
     flushBuffers()
     const pending = pendingRef.current
     const base = options.getDocumentBase?.(path)
-    if (!base?.rejected && (base || !matchesPendingPath(pending, path, options.resolvePath))) return null
-    const generation = documentGeneration(base)
-    const current = () => isActive() && pendingRef.current === pending
-      && options.getDocumentBase?.(path) === base && documentGeneration(base) === generation
+    if (!draftNeedsRecovery(path, { base, pending, resolvePath: options.resolvePath })) return null
+    const current = captureRecoveryDraft(target, pendingRef, base, options.getDocumentBase)
     const owner = base?.vaultPath ?? vaultPath
     if (!await nativeDocumentRequiresRevision(path, owner, invoke) || !current()) return null
-    return async () => {
-      flushBuffers()
-      if (!current()) return false
-      const { content } = await createVaultBackend(owner).files.read(path)
-      flushBuffers()
-      if (!current()) return false
-      if (timerRef.current) clearTimeout(timerRef.current)
-      timerRef.current = null
-      pendingRef.current = null
-      options.setTabs(tabs => tabs.map(tab => notePathsMatch(tab.entry.path, path)
-        ? { ...tab, content, base: { content, vaultPath: owner } } : tab))
-      cacheNoteContent(path, content)
-      return true
-    }
+    return () => reloadDraft({ path, owner, current, flushBuffers, pendingRef, timerRef, setTabs: options.setTabs })
   }, [options, pendingRef, timerRef])
 }
 
 export function useEditorSave(options: EditorSaveConfig) {
   const { updateVaultContent, setTabs, setToastMessage, onAfterSave = noop, onBeforePersist, onNotePersisted, resolvePath, resolvePathBeforeSave, canPersist = true, persistenceScope, disabledSaveMessage, locale = 'en' } = options
   const pendingContentRef = useRef<PendingContent | null>(null)
-  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const autoSaveTimerRef = useRef<AutoSaveCycle | null>(null)
   const canPersistRef = useLatestValueRef(canPersist)
   const persistenceScopeRef = useLatestValueRef(persistenceScope)
   const t = useMemo(() => createTranslator(locale), [locale])
@@ -693,7 +764,7 @@ export function useEditorSave(options: EditorSaveConfig) {
     [resolvePath, updateVaultContent, setTabs],
   )
 
-  const { saveNote } = useSaveNote(updateTabAndContent, options.onContentConfirmed)
+  const { saveNoteAttempt: saveNote } = useSaveNote(updateTabAndContent, options.onContentConfirmed)
   const onAfterSaveRef = useOnAfterSaveRef(onAfterSave)
 
   const commands = useEditorSaveCommands({

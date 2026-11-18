@@ -519,6 +519,7 @@
   "save.toast.saved": "Сохранено",
   "save.toast.nothingToSave": "Нет данных для сохранения",
   "save.toast.missingActiveVault": "Перед сохранением выберите или восстановите хранилище.",
+  "save.error.autoBusy": "Хранилище занято. Подождите немного и сохраните ещё раз.",
   "save.error.mutationBusy": "Хранилище занято. Попробуйте внести изменение ещё раз.",
   "save.error.mutationRefresh": "Обновите представление перед повторной попыткой.",
   "save.error.failed": "Ошибка сохранения: {error}",

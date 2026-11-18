@@ -520,6 +520,7 @@
   "save.toast.saved": "Zachavana",
   "save.toast.nothingToSave": "Niama zmien",
   "save.toast.missingActiveVault": "Abiarycie schovišča dlia zachavannia.",
+  "save.error.autoBusy": "Schovišča zaniataje. Krychu pačakajcie i zachavajcie jašče raz.",
   "save.error.mutationBusy": "Schovišča zaniataje. Pasprabujcie ŭnieści źmienu jašče raz.",
   "save.error.mutationRefresh": "Abnavicie vyhlad pierad paŭtornaj sprobaj.",
   "save.error.failed": "Pamylka zachavannia: {error}",
