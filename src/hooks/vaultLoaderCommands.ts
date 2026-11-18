@@ -10,6 +10,7 @@ import {
   workspacePathOrEmpty,
 } from '../utils/workspacePaths'
 import { workspaceIdentityFromVault } from '../utils/workspaces'
+import { mergeMountedWorkspaceEntries } from './vaultWorkspaceEntries'
 
 interface TauriCallOptions {
   command: string
@@ -147,8 +148,7 @@ export function uniqueMountedVaults({ defaultWorkspacePath, vaultPath, vaults = 
   return [...byPath.values()]
 }
 
-function loadMountedVaultEntries(options: MountedVaultEntriesOptions): Promise<VaultEntry[]> {
-  const mountedVaults = uniqueMountedVaults(options)
+function loadMountedVaultEntries(options: MountedVaultEntriesOptions, mountedVaults = uniqueMountedVaults(options)): Promise<VaultEntry[]> {
   if (mountedVaults.length <= 1) {
     const onlyVault = mountedVaults[0]
     return onlyVault
@@ -164,7 +164,7 @@ function loadMountedVaultEntries(options: MountedVaultEntriesOptions): Promise<V
       reloadIfEmpty: options.reloadIfEmpty,
     })
   )))
-    .then((groups) => groups.flat())
+    .then(groups => groups.flat())
 }
 
 function attachFolderRootPath(folders: FolderNode[], rootPath: string): FolderNode[] {
@@ -200,9 +200,12 @@ function loadVaultEntries({
       : entries)
 }
 
-export function reloadVaultEntries({ vaultPath, vaults, defaultWorkspacePath }: MountedVaultEntriesOptions): Promise<VaultEntry[]> {
-  if (vaults?.length) return loadMountedVaultEntries({ vaultPath, vaults, defaultWorkspacePath, forceReload: true })
-  return loadVaultEntriesWithCommand({ vaultPath, command: 'reload_vault' })
+export async function reloadVaultEntries(options: MountedVaultEntriesOptions): Promise<VaultEntry[]> {
+  const mounted = options.vaults?.length ? uniqueMountedVaults(options) : []
+  const entries = mounted.length
+    ? await loadMountedVaultEntries({ ...options, forceReload: true }, mounted)
+    : await loadVaultEntriesWithCommand({ vaultPath: options.vaultPath, command: 'reload_vault' })
+  return mergeMountedWorkspaceEntries(entries, mounted, options.defaultWorkspacePath)
 }
 
 export function loadVaultFolders({ vaultPath }: VaultPathOptions): Promise<FolderNode[]> {

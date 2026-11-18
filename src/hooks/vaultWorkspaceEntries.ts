@@ -53,20 +53,43 @@ export function retagNestedWorkspaceEntries({
   ))
 }
 
+function assignWorkspaceOwners(entries: VaultEntry[], vaults: VaultOption[], defaultWorkspacePath?: string | null): VaultEntry[] {
+  if (!vaults.length) return entries
+  const owners = vaults.map(vault => workspaceIdentityFromVault(vault, { defaultWorkspacePath }))
+    .sort((left, right) => normalizedBoundaryPath(right.path).length - normalizedBoundaryPath(left.path).length)
+  return entries.map(entry => {
+    const owner = owners.find(candidate => isPathInside(entry.path, candidate.path))
+    if (!owner || (entry.workspace && isPathInside(entry.workspace.path, owner.path))) return entry
+    return { ...entry, workspace: owner }
+  })
+}
+
+// Independent recursive scans may both return the same absolute note with different owner metadata.
+export function mergeMountedWorkspaceEntries(entries: VaultEntry[], vaults: VaultOption[], defaultWorkspacePath?: string | null): VaultEntry[] {
+  return assignWorkspaceOwners(preferMostSpecificWorkspace(entries), vaults, defaultWorkspacePath)
+}
+
+function workspaceEntryKey(entry: VaultEntry): string {
+  const absolute = /^(?:[/\\]|[A-Za-z]:[/\\])/u.test(entry.path)
+  return absolute ? entry.path : JSON.stringify([entry.workspace?.path, entry.path])
+}
+
 function preferMostSpecificWorkspace(entries: VaultEntry[]): VaultEntry[] {
   const preferred = new Map<string, VaultEntry>()
   for (const entry of entries) {
-    const current = preferred.get(entry.path)
-    const currentSpecificity = current ? workspaceSpecificity(current) : -1
-    const nextSpecificity = workspaceSpecificity(entry)
-    if (!current || nextSpecificity > currentSpecificity) preferred.set(entry.path, entry)
+    const key = workspaceEntryKey(entry)
+    const current = preferred.get(key)
+    if (!current || workspaceSpecificity(entry, current) > workspaceSpecificity(current, entry)) preferred.set(key, entry)
   }
   return [...preferred.values()]
 }
 
-function workspaceSpecificity(entry: VaultEntry): number {
-  const workspacePath = entry.workspace?.path ?? ''
-  return isPathInside(entry.path, workspacePath) ? workspacePath.length : -1
+function workspaceSpecificity(entry: VaultEntry, other: VaultEntry): number {
+  const root = entry.workspace?.path
+  if (!root) return -1
+  // Two scans can report the same physical path through differently configured roots.
+  const nestedContributor = other.workspace && isPathInside(root, other.workspace.path)
+  return nestedContributor || isPathInside(entry.path, root) ? normalizedBoundaryPath(root).length : -1
 }
 
 export function initialVaultsForPath(path: string, vaults?: VaultOption[]): VaultOption[] | undefined {
@@ -182,6 +205,7 @@ export function pruneEntriesOutsideWorkspaceSet({
 
 export function replaceWorkspaceEntries({
   defaultWorkspacePath,
+  scanScope,
   entries,
   fallbackVaultPath,
   loadedEntries,
@@ -189,42 +213,21 @@ export function replaceWorkspaceEntries({
   vaults,
 }: {
   defaultWorkspacePath?: string | null
+  scanScope: { knownOwners: ReadonlySet<string>; derivedOwners: ReadonlySet<string> }
   entries: VaultEntry[]
   fallbackVaultPath: string
   loadedEntries: VaultEntry[]
-  loadedWorkspacePath: string
+  loadedWorkspacePath?: string
   vaults?: VaultOption[]
 }): VaultEntry[] {
+  const loadedPaths = loadedWorkspacePath ? [loadedWorkspacePath] : loadedWorkspacePathsFromEntries(loadedEntries, fallbackVaultPath)
+  const replacedOwners = new Set([...loadedPaths, ...scanScope.derivedOwners])
+  const observedVaults = vaults?.filter(vault => scanScope.knownOwners.has(vault.path)) ?? []
   return retagEntriesForWorkspaceMetadata({
     defaultWorkspacePath,
     entries: preferMostSpecificWorkspace([
-      ...entries.filter((entry) => entryWorkspacePath(entry, fallbackVaultPath) !== loadedWorkspacePath),
-      ...loadedEntries,
-    ]),
-    fallbackVaultPath,
-    vaults,
-  })
-}
-
-export function replaceLoadedWorkspaceEntries({
-  defaultWorkspacePath,
-  entries,
-  fallbackVaultPath,
-  loadedEntries,
-  vaults,
-}: {
-  defaultWorkspacePath?: string | null
-  entries: VaultEntry[]
-  fallbackVaultPath: string
-  loadedEntries: VaultEntry[]
-  vaults?: VaultOption[]
-}): VaultEntry[] {
-  const loadedPathSet = new Set(loadedWorkspacePathsFromEntries(loadedEntries, fallbackVaultPath))
-  return retagEntriesForWorkspaceMetadata({
-    defaultWorkspacePath,
-    entries: preferMostSpecificWorkspace([
-      ...entries.filter((entry) => !loadedPathSet.has(entryWorkspacePath(entry, fallbackVaultPath))),
-      ...loadedEntries,
+      ...entries.filter(entry => !replacedOwners.has(entryWorkspacePath(entry, fallbackVaultPath))),
+      ...assignWorkspaceOwners(loadedEntries, observedVaults, defaultWorkspacePath),
     ]),
     fallbackVaultPath,
     vaults,

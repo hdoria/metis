@@ -1,10 +1,18 @@
 import { useLayoutEffect, useMemo, useState } from 'react'
 import { uniqueMountedVaults } from './vaultLoaderCommands'
 
-function hasCurrentScan(root: string, sources: Map<string, string>): boolean {
-  const source = sources.get(root)
-  // Nested owners inherit a strict ancestor's scan once their entries have been retagged.
-  return source === root || (source !== undefined && hasCurrentScan(source, sources))
+function scanProvenance(root: string, sources: ReadonlyMap<string, string>) {
+  const ancestors = new Set<string>()
+  let owner = root
+  let source = sources.get(owner)
+  while (source !== undefined) {
+    if (source === owner) return { ancestors, confirmed: true }
+    if (ancestors.has(source)) break
+    ancestors.add(source)
+    owner = source
+    source = sources.get(owner)
+  }
+  return { ancestors, confirmed: false }
 }
 
 interface MembershipObservers {
@@ -39,6 +47,12 @@ class VaultEntryMembership {
     return () => this.isCurrent(path) && publication === this.fullPublication
   }
 
+  ownerScanScope(path: string) {
+    const knownOwners = new Set(this.sources.keys())
+    const derivedOwners = new Set([...knownOwners].filter(root => scanProvenance(root, this.sources).ancestors.has(path)))
+    return { knownOwners, derivedOwners }
+  }
+
   noteRetainedRoots(paths: Set<string>) {
     if (this.roots.some(root => paths.has(root))) this.observers?.retain()
   }
@@ -61,7 +75,7 @@ class VaultEntryMembership {
   confirmOwner(path: string, source = path) {
     this.observers?.publish()
     this.sources.set(path, source)
-    if (!this.fullScanRequested && this.roots.every(root => hasCurrentScan(root, this.sources))) {
+    if (!this.fullScanRequested && this.roots.every(root => scanProvenance(root, this.sources).confirmed)) {
       this.observers?.setReady(true)
     }
   }

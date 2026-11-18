@@ -14,7 +14,7 @@ import type { VaultEntryMembership } from './useVaultEntryMembership'
 interface ProgressiveWorkspaceLoadOptions {
   defaultWorkspacePath?: string | null
   desiredWorkspacePaths: readonly string[]
-  membership: Pick<VaultEntryMembership, 'captureOwnerScan' | 'confirmOwner'>
+  membership: Pick<VaultEntryMembership, 'captureOwnerScan' | 'confirmOwner' | 'ownerScanScope'>
   loadedPaths: Set<string>
   loadingPaths: Set<string>
   setEntries: Dispatch<SetStateAction<VaultEntry[]>>
@@ -63,7 +63,9 @@ async function loadWorkspace(options: ProgressiveWorkspaceLoadOptions, vault: Va
     })
     if (!canPublish()) return
     options.loadedPaths.add(vault.path)
+    const scanScope = options.membership.ownerScanScope(vault.path)
     options.setEntries((entries) => replaceWorkspaceEntries({
+      scanScope,
       defaultWorkspacePath: options.defaultWorkspacePath,
       entries,
       fallbackVaultPath: options.vaultPath,

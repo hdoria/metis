@@ -36,7 +36,7 @@ import {
   initialVaultsForPath,
   loadedWorkspacePathsFromEntries,
   pruneEntriesOutsideWorkspaceSet,
-  replaceLoadedWorkspaceEntries,
+  replaceWorkspaceEntries,
   retagEntriesForWorkspaceMetadata,
   uniqueWorkspacePathsFromVaults,
   workspacePathSetKey,
@@ -108,7 +108,9 @@ type InitialEntriesOptions = Pick<
 >
 
 function publishInitialEntries(options: InitialEntriesOptions, entries: VaultEntry[]) {
-  options.setEntries((currentEntries) => replaceLoadedWorkspaceEntries({
+  const scanScope = options.membership.ownerScanScope(options.path)
+  options.setEntries((currentEntries) => replaceWorkspaceEntries({
+    scanScope,
     defaultWorkspacePath: options.defaultWorkspacePath,
     entries: currentEntries,
     fallbackVaultPath: options.path,

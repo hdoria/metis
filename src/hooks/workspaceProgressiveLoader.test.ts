@@ -14,7 +14,7 @@ async function runProgressiveLoads(): Promise<string[]> {
   const loadingPaths = new Set<string>()
   startProgressiveWorkspaceLoads({
     desiredWorkspacePaths: [ACTIVE.path, OTHER.path],
-    membership: { captureOwnerScan: () => () => true, confirmOwner: vi.fn() },
+    membership: { captureOwnerScan: () => () => true, ownerScanScope: () => ({ derivedOwners: new Set(), knownOwners: new Set() }), confirmOwner: vi.fn() },
     loadedPaths: new Set(),
     loadingPaths,
     setEntries: vi.fn(),
