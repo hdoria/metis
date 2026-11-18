@@ -1,4 +1,11 @@
+#[cfg(target_os = "macos")]
+const LIGHT_ICON_BYTES: &[u8] = include_bytes!("../icons/macos-512x512.png");
+#[cfg(target_os = "macos")]
+const DARK_ICON_BYTES: &[u8] = include_bytes!("../icons/macos-512x512-dark.png");
+
+#[cfg(not(target_os = "macos"))]
 const LIGHT_ICON_BYTES: &[u8] = include_bytes!("../icons/512x512.png");
+#[cfg(not(target_os = "macos"))]
 const DARK_ICON_BYTES: &[u8] = include_bytes!("../icons/512x512-dark.png");
 
 #[cfg(target_os = "macos")]
@@ -196,6 +203,90 @@ mod tests {
     use super::{active_vault_color, is_droplet_pixel, recolor_icon, AppIconMode, Rgb};
     use crate::vault_list::{VaultEntry, VaultList};
 
+    #[cfg(target_os = "macos")]
+    fn assert_macos_icon_shape(size: usize, alpha: impl Fn(usize, usize) -> u8) {
+        let last = size - 1;
+        let center = size / 2;
+        let inset = size * 100 / 1024;
+        for (x, y) in [(0, 0), (last, 0), (0, last), (last, last)] {
+            assert_eq!(alpha(x, y), 0, "canvas corner at ({x}, {y})");
+        }
+        for (x, y) in [
+            (inset, inset),
+            (last - inset, inset),
+            (inset, last - inset),
+            (last - inset, last - inset),
+        ] {
+            assert_eq!(alpha(x, y), 0, "tile corner at ({x}, {y})");
+        }
+        assert_eq!(alpha(center, center), 255, "tile center");
+        for line in [
+            (0..size).map(|x| alpha(x, center)).collect::<Vec<_>>(),
+            (0..size).map(|y| alpha(center, y)).collect(),
+        ] {
+            let start = line.iter().position(|&value| value > 127).unwrap();
+            let end = line.iter().rposition(|&value| value > 127).unwrap();
+            assert!(start.abs_diff(inset) <= 1, "tile starts at {start}");
+            assert!(end.abs_diff(last - inset) <= 1, "tile ends at {end}");
+            assert_eq!(line[0], 0, "leading gutter");
+            assert_eq!(line[last], 0, "trailing gutter");
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn assert_macos_png_shape(bytes: &[u8], size: usize) {
+        let image = tauri::image::Image::from_bytes(bytes).unwrap();
+        assert_eq!(
+            (image.width() as usize, image.height() as usize),
+            (size, size)
+        );
+        assert_macos_icon_shape(size, |x, y| image.rgba()[(y * size + x) * 4 + 3]);
+    }
+
+    #[cfg(target_os = "macos")]
+    fn icns_entry(kind: &[u8; 4]) -> &'static [u8] {
+        let bytes = include_bytes!("../icons/icon.icns");
+        assert_eq!(&bytes[..4], b"icns");
+        let mut entries = &bytes[8..];
+        while !entries.is_empty() {
+            let length = u32::from_be_bytes(entries[4..8].try_into().unwrap()) as usize;
+            assert!((8..=entries.len()).contains(&length));
+            if &entries[..4] == kind {
+                return &entries[8..length];
+            }
+            entries = &entries[length..];
+        }
+        panic!("missing ICNS entry {:?}", std::str::from_utf8(kind));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_light_runtime_icon_has_a_centered_rounded_tile() {
+        assert_macos_png_shape(AppIconMode::Light.png_bytes(), 512);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_dark_runtime_icon_has_a_centered_rounded_tile() {
+        assert_macos_png_shape(AppIconMode::Dark.png_bytes(), 512);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_bundle_icon_has_a_centered_rounded_tile() {
+        assert_macos_png_shape(icns_entry(b"ic10"), 1024);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_legacy_bundle_masks_have_a_centered_rounded_tile() {
+        for (kind, size) in [(b"l8mk", 32), (b"s8mk", 16)] {
+            let mask = icns_entry(kind);
+            assert_eq!(mask.len(), size * size);
+            assert_macos_icon_shape(size, |x, y| mask[y * size + x]);
+        }
+    }
+
     #[test]
     fn parses_supported_icon_modes() {
         assert_eq!(AppIconMode::parse("light"), Ok(AppIconMode::Light));
@@ -252,5 +343,13 @@ mod tests {
         assert_eq!(&recolored.rgba()[4..], &[21, 25, 35, 255]);
         assert!(is_droplet_pixel(&[21, 93, 255, 255]));
         assert!(!is_droplet_pixel(&[21, 25, 35, 255]));
+    }
+
+    #[test]
+    fn recoloring_preserves_transparent_and_translucent_pixels_alpha() {
+        let source = tauri::image::Image::new(&[21, 93, 255, 0, 21, 93, 255, 128], 2, 1);
+        let recolored = recolor_icon(source, Rgb::new(229, 62, 62));
+
+        assert_eq!(recolored.rgba(), &[21, 93, 255, 0, 229, 62, 62, 128]);
     }
 }
