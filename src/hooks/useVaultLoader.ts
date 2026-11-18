@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import type { VaultEntry, FolderNode, GitCommit, ModifiedFile, NoteStatus, GitPushResult, ViewFile } from '../types'
 import type { VaultOption } from '../components/status-bar/types'
 import {
@@ -11,7 +11,7 @@ import {
   checkVaultPathAvailability,
   commitWithPush,
   hasVaultPath,
-  loadVaultChrome,
+  uniqueMountedVaults,
   loadStartupVaultData,
   loadMountedVaultFolders,
   loadMountedVaultViews,
@@ -43,7 +43,10 @@ import {
 } from './vaultWorkspaceEntries'
 import { startProgressiveWorkspaceLoads } from './workspaceProgressiveLoader'
 
+type ReloadViews = (mayApply?: () => boolean) => Promise<ViewFile[]>
+
 interface InitialVaultLoadStateOptions {
+  reloadViews: ReloadViews
   membership: VaultEntryMembership
   defaultWorkspacePath?: string | null
   folderVaults?: VaultOption[]
@@ -62,7 +65,7 @@ interface InitialVaultLoadStateOptions {
 
 interface InitialVaultChromeOptions extends Pick<
   InitialVaultLoadStateOptions,
-  'defaultWorkspacePath' | 'folderVaults' | 'handleVaultUnavailable' | 'isCurrentVaultPath' | 'path' | 'setFolders' | 'setViews'
+  'handleVaultUnavailable' | 'isCurrentVaultPath' | 'path' | 'setFolders' | 'reloadViews'
 > {
   shouldApplyChrome: () => boolean
 }
@@ -74,26 +77,13 @@ interface InitialVaultEntriesResult {
 }
 
 async function loadInitialVaultChromeState(options: InitialVaultChromeOptions): Promise<boolean> {
-  const {
-    defaultWorkspacePath,
-    folderVaults,
-    handleVaultUnavailable,
-    isCurrentVaultPath,
-    path,
-    setFolders,
-    setViews,
-    shouldApplyChrome,
-  } = options
+  const { handleVaultUnavailable, isCurrentVaultPath, path, setFolders, reloadViews, shouldApplyChrome } = options
   try {
-    const { folders, views } = await loadVaultChrome({
-      defaultWorkspacePath,
-      vaultPath: path,
-      vaults: folderVaults,
-    })
-    if (shouldApplyChrome()) {
-      setFolders(folders)
-      setViews(views)
-    }
+    const [folders] = await Promise.all([
+      loadVaultFolders({ vaultPath: path }).catch(() => []),
+      reloadViews(shouldApplyChrome),
+    ])
+    if (shouldApplyChrome()) setFolders(folders ?? [])
   } catch (err) {
     const unavailable = await handleUnavailableVaultPath({ handleVaultUnavailable, isCurrentVaultPath, path })
     if (unavailable) return true
@@ -319,6 +309,7 @@ export function resolveNoteStatus({
 }
 
 interface InitialVaultLoadOptions {
+  reloadViews: ReloadViews
   membership: VaultEntryMembership
   defaultWorkspacePath?: string | null
   folderVaults?: VaultOption[]
@@ -398,10 +389,8 @@ function startReusableWorkspaceChromeLoad(
     handleVaultUnavailable: options.handleVaultUnavailable,
     isCurrentVaultPath: isActivePath,
     path,
-    defaultWorkspacePath: options.defaultWorkspacePath,
-    folderVaults: options.folderVaults,
+    reloadViews: options.reloadViews,
     setFolders: options.setFolders,
-    setViews: options.setViews,
     shouldApplyChrome: () => isActivePath(path),
   })
 }
@@ -413,6 +402,7 @@ function startFreshInitialVaultLoad(
   isActivePath: (candidate: string) => boolean,
 ) {
   void loadInitialVaultState({
+    reloadViews: options.reloadViews,
     membership: options.membership,
     handleVaultAvailable: options.handleVaultAvailable,
     path,
@@ -431,7 +421,7 @@ function startFreshInitialVaultLoad(
 
 function useInitialVaultLoad(options: InitialVaultLoadOptions) {
   const {
-    membership, handleVaultAvailable, handleVaultUnavailable,
+    membership, reloadViews, handleVaultAvailable, handleVaultUnavailable,
     isWorkspacePathLoaded,
     vaultPath,
     tracker,
@@ -462,7 +452,7 @@ function useInitialVaultLoad(options: InitialVaultLoadOptions) {
     const path = vaultPath
     const loadOptions = loadOptionsRef.current
     const effectOptions = {
-      membership,
+      membership, reloadViews,
       defaultWorkspacePath: loadOptions.defaultWorkspacePath, handleVaultAvailable, handleVaultUnavailable, isCurrentVaultPath,
       resetReloading,
       clearNewPaths: tracker.clear,
@@ -496,6 +486,7 @@ function useInitialVaultLoad(options: InitialVaultLoadOptions) {
     resetReloading,
     setEntries, setFolders, setHasCompletedInitialLoad, setIsLoading, setModifiedFiles, setModifiedFilesError, setViews,
     loadOptionsRef,
+    reloadViews,
     loadOptionsKey,
     membership,
     folderVaults,
@@ -753,29 +744,30 @@ function useEntryReload(options: EntryReloadOptions) {
   return useCoalescedAsyncTask(runEntryReload, membership)
 }
 
-function useViewReload({
-  defaultWorkspacePath,
-  folderVaults,
-  handleVaultUnavailable,
-  isCurrentVaultPath,
-  setViews,
-  vaultPath,
-}: Pick<VaultReloadOptions, 'defaultWorkspacePath' | 'folderVaults' | 'handleVaultUnavailable' | 'isCurrentVaultPath' | 'setViews' | 'vaultPath'>) {
+function useViewReload({ membership, defaultWorkspacePath, folderVaults, handleVaultUnavailable, setViews, vaultPath }: VaultReloadOptions): ReloadViews {
+  const roots = JSON.stringify(uniqueMountedVaults({ vaultPath, vaults: folderVaults, defaultWorkspacePath }).map(vault => vault.path))
   const defaultWorkspacePathRef = useRef(defaultWorkspacePath)
-
-  useEffect(() => {
-    defaultWorkspacePathRef.current = defaultWorkspacePath
-  }, [defaultWorkspacePath])
-
-  return useCallback(() => reloadVaultCollection({
-    handleVaultUnavailable,
-    isCurrentVaultPath,
-    loadCollection: folderVaults?.length
-      ? (options) => loadMountedVaultViews({ ...options, defaultWorkspacePath: defaultWorkspacePathRef.current, vaults: folderVaults })
-      : loadVaultViews,
-    path: vaultPath,
-    setCollection: setViews,
-  }), [folderVaults, handleVaultUnavailable, vaultPath, isCurrentVaultPath, setViews])
+  useLayoutEffect(() => { defaultWorkspacePathRef.current = defaultWorkspacePath }, [defaultWorkspacePath])
+  const visit = useMemo(() => ({ membership, roots }), [membership, roots])
+  const active = useRef<typeof visit | null>(null)
+  const sequence = useRef(0)
+  useLayoutEffect(() => {
+    active.current = visit
+    return () => { active.current = null }
+  }, [visit])
+  return useCallback((mayApply = () => true) => {
+    if (active.current !== visit) return Promise.resolve([])
+    const request = ++sequence.current
+    return reloadVaultCollection({
+      handleVaultUnavailable,
+      isCurrentVaultPath: path => active.current === visit && visit.membership.isCurrent(path) && sequence.current === request && mayApply(),
+      loadCollection: folderVaults?.length
+        ? options => loadMountedVaultViews({ ...options, defaultWorkspacePath: defaultWorkspacePathRef.current, vaults: folderVaults })
+        : loadVaultViews,
+      path: vaultPath,
+      setCollection: setViews,
+    })
+  }, [visit, folderVaults, vaultPath, handleVaultUnavailable, setViews])
 }
 
 function useVaultReloads(options: VaultReloadOptions) {
@@ -913,6 +905,7 @@ function useVaultUnavailable(vaultPath: string, state: ReturnType<typeof useVaul
   })
 
   useInitialVaultLoad({
+    reloadViews: vaultReloads.reloadViews,
     membership,
     handleVaultAvailable: unavailableVault.markVaultAvailable,
     handleVaultUnavailable: unavailableVault.markVaultUnavailable,
