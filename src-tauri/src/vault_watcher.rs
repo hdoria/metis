@@ -179,7 +179,7 @@ impl ContentFingerprints {
             return true;
         };
         if metadata.is_dir() {
-            return false;
+            return self.seen.remove(path).is_some();
         }
         let fingerprint = self.fingerprint(path, &metadata, document_candidate);
         let previous = self.seen.remove(path);

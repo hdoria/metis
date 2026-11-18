@@ -280,19 +280,52 @@ fn content_modifications_and_removals_still_reach_the_frontend() {
     assert_eq!(removed.len(), 1);
 }
 
+fn expect_refresh_after_file_becomes_directory(relative: &str, kind: EventKind) {
+    let vault = tempfile::tempdir().unwrap();
+    let path = vault.path().join(relative);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, "original").unwrap();
+    let mut fingerprints = ContentFingerprints::new(vault.path());
+    changed_paths(modify_any(&path), None, &mut fingerprints);
+    assert!(matches!(
+        fingerprints.seen.get(&path),
+        Some(super::super::ContentFingerprint::Bytes(_))
+    ));
+
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    let name = path.to_str().unwrap();
+    assert_eq!(
+        changed_paths(event(kind, &[name]), None, &mut fingerprints),
+        [name]
+    );
+    assert!(!fingerprints.seen.contains_key(&path));
+    assert!(changed_paths(modify_any(&path), None, &mut fingerprints).is_empty());
+}
+
 #[test]
-fn directory_modifications_are_left_to_their_children() {
+fn ambiguous_modify_refreshes_when_a_card_becomes_a_directory() {
+    expect_refresh_after_file_becomes_directory("card.md", EventKind::Modify(ModifyKind::Any));
+}
+
+#[test]
+fn unknown_event_refreshes_when_a_view_becomes_a_directory() {
+    expect_refresh_after_file_becomes_directory("views/tasks.yml", EventKind::Any);
+}
+
+#[test]
+fn unobserved_directory_ignores_ambiguous_modifies_but_forwards_unknown_events() {
     let dir = tempfile::TempDir::new().unwrap();
     let folder = dir.path().join("projects");
     std::fs::create_dir(&folder).unwrap();
+    let mut fingerprints = ContentFingerprints::new(dir.path());
 
-    let paths = changed_paths(
-        modify_any(&folder),
-        None,
-        &mut ContentFingerprints::new(dir.path()),
+    assert!(changed_paths(modify_any(&folder), None, &mut fingerprints).is_empty());
+    let name = folder.to_str().unwrap();
+    assert_eq!(
+        changed_paths(event(EventKind::Any, &[name]), None, &mut fingerprints),
+        [name]
     );
-
-    assert!(paths.is_empty());
 }
 
 #[test]
