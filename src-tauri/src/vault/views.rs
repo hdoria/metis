@@ -198,8 +198,21 @@ fn is_view_definition_file(path: &Path) -> bool {
     path.extension().and_then(|ext| ext.to_str()) == Some("yml")
 }
 
-fn owned_views_directory(scope: &WriteScope) -> Result<PathBuf, String> {
-    scope.resolve(&scope.root().join("views"))
+// Compare this directory with scope-validated document parents. The scanner
+// must also validate ownership before listing it, since it may be a nested vault.
+fn resolved_views_directory(scope: &WriteScope) -> Result<Option<PathBuf>, String> {
+    let views = scope.root().join("views");
+    match views.symlink_metadata() {
+        // Reserve the default location for checked saves even before it exists.
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Some(views)),
+        Err(_) => return Err("unavailable".into()),
+        Ok(_) => (),
+    }
+    match views.canonicalize() {
+        Ok(directory) => Ok(directory.starts_with(scope.root()).then_some(directory)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(_) => Err("unavailable".into()),
+    }
 }
 
 pub(crate) fn is_saved_view_path(
@@ -210,17 +223,16 @@ pub(crate) fn is_saved_view_path(
     if !is_view_definition_file(requested) && !is_view_definition_file(canonical) {
         return Ok(false);
     }
-    let directory = owned_views_directory(scope)?;
-    if is_view_definition_file(canonical) && canonical.parent() == Some(&directory) {
-        return Ok(true);
-    }
-    if !is_view_definition_file(requested) {
+    // Validate the logical parent independently: a leaf link can point back
+    // into the vault from an excluded directory, or name an ordinary file.
+    let parent = scope.resolve(requested.parent().ok_or("ineligible")?)?;
+    let Some(directory) = resolved_views_directory(scope)? else {
         return Ok(false);
-    }
-    // A logical View leaf may be a link to an ordinary file. Resolve its
-    // parent separately so the guarded writer still inspects the leaf itself.
-    let parent = requested.parent().ok_or("ineligible")?;
-    Ok(scope.resolve(parent)? == directory)
+    };
+    Ok(
+        (is_view_definition_file(canonical) && canonical.parent() == Some(&directory))
+            || (is_view_definition_file(requested) && parent == directory),
+    )
 }
 
 pub fn scan_views(vault_path: &Path) -> Vec<ViewFile> {
@@ -228,11 +240,11 @@ pub fn scan_views(vault_path: &Path) -> Vec<ViewFile> {
         log::warn!("Could not determine the owning vault for saved Views");
         return Vec::new();
     };
-    let Ok(views_dir) = owned_views_directory(&scope) else {
+    let Ok(Some(views_dir)) = resolved_views_directory(&scope) else {
         log::warn!("Could not resolve the saved Views directory within the vault");
         return Vec::new();
     };
-    if !views_dir.is_dir() {
+    if scope.validate(&views_dir).is_err() || !views_dir.is_dir() {
         return Vec::new();
     }
 

@@ -508,9 +508,6 @@ async fn saved_view_scan_ignores_foreign_and_dangling_links() {
     let views = dir.path().join("views");
     let view = outside.path().join("outside.yml");
     fs::write(&view, VIEW_DOCUMENT).unwrap();
-    symlink(outside.path(), &views).unwrap();
-    assert!(crate::vault::scan_views(dir.path()).is_empty());
-    fs::remove_file(&views).unwrap();
     fs::create_dir(&views).unwrap();
     symlink(&view, views.join("foreign.yml")).unwrap();
     symlink(dir.path().join("absent"), views.join("absent.yml")).unwrap();
@@ -531,3 +528,6 @@ async fn saved_view_scan_ignores_foreign_and_dangling_links() {
     }
     assert_eq!(fs::read_to_string(view).unwrap(), VIEW_DOCUMENT);
 }
+
+#[path = "saved_view_directory_tests.rs"]
+mod saved_view_directory_tests;
