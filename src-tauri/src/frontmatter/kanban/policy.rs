@@ -1,7 +1,7 @@
 //! Native counterpart of propertyTypes.ts and ScalarValueCell's text fallback.
 //! Override keys use the physical field spelling. YAML and relationship checks precede policy.
 use super::DisplayMode;
-use crate::frontmatter::keys::FrontmatterKey;
+use crate::frontmatter::keys::{canonical_known_frontmatter_key, FrontmatterKey};
 use chrono::NaiveDate;
 use regex::Regex;
 use std::sync::OnceLock;
@@ -40,7 +40,10 @@ fn functional_color(text: &str) -> bool {
     let Some((name, args)) = text.strip_suffix(')').and_then(|s| s.split_once('(')) else {
         return false;
     };
-    let args: Vec<_> = args.split(',').map(str::trim).collect();
+    let args: Vec<_> = args
+        .split(',')
+        .map(|component| component.trim_matches(inspector_space))
+        .collect();
     if !(3..=4).contains(&args.len()) {
         return false;
     }
@@ -84,7 +87,24 @@ sienna silver skyblue slateblue slategray slategrey snow springgreen
 steelblue tan teal thistle tomato turquoise violet wheat white
 whitesmoke yellow yellowgreen";
 
+// ECMAScript WhiteSpace + LineTerminator includes BOM and excludes NEXT LINE.
+fn inspector_space(ch: char) -> bool {
+    ch == '\u{feff}' || (ch.is_whitespace() && ch != '\u{85}')
+}
+
 impl FrontmatterKey<'_> {
+    pub(super) fn inspector_identity(self) -> String {
+        let lower = self.as_str().to_lowercase();
+        let normalized = lower
+            .split(inspector_space)
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join("_");
+        canonical_known_frontmatter_key(FrontmatterKey::new(&normalized))
+            .map(str::to_owned)
+            .unwrap_or(normalized)
+    }
+
     pub(super) fn kanban_allowed(self) -> bool {
         let key = self.as_str();
         if matches!(key, "status" | "Status") {
@@ -176,7 +196,7 @@ impl FrontmatterKey<'_> {
         if value.is_some() && TAG_WORDS.iter().any(|tag| lower.contains(tag)) {
             return false;
         }
-        let Some(text) = value.filter(|s| !s.0.trim().is_empty()) else {
+        let Some(text) = value.filter(|s| !s.blank()) else {
             return !self.semantic_date_key();
         };
         if lower.contains("status") {
@@ -190,20 +210,36 @@ impl FrontmatterKey<'_> {
 pub(super) struct ScalarText<'a>(pub &'a str);
 
 impl ScalarText<'_> {
-    pub(super) fn physical(self, plain: bool) -> bool {
-        let value = self.0;
+    pub(super) fn blank(self) -> bool {
+        self.0.chars().all(inspector_space)
+    }
+
+    fn plain_typed(self) -> bool {
+        static NUMBER: OnceLock<Regex> = OnceLock::new();
+        let number = pattern(&NUMBER, r"^-?[0-9]+(?:\.[0-9]+)?$");
         static TIMESTAMP: OnceLock<Regex> = OnceLock::new();
         let timestamp = pattern(
             &TIMESTAMP,
             r"^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:$|[Tt \t]+[0-9]{1,2}:)",
         );
+        let value = self.0.trim_matches(inspector_space);
+        timestamp.is_match(value) || number.is_match(value)
+    }
+
+    pub(super) fn physical(self, plain: bool) -> bool {
+        let value = self.0;
+        let atom = if plain {
+            value.trim_matches(inspector_space)
+        } else {
+            value
+        };
         !value
             .chars()
             .any(|c| c.is_control() && c != '\t' || matches!(c, '\u{85}' | '\u{2028}' | '\u{2029}'))
-            && !(plain && timestamp.is_match(value))
+            && !(plain && self.plain_typed())
             && !crate::vault::contains_wikilink(value)
             && !matches!(
-                value.to_ascii_lowercase().as_str(),
+                atom.to_ascii_lowercase().as_str(),
                 "true" | "false" | "yes" | "no"
             )
     }
@@ -225,8 +261,8 @@ impl ScalarText<'_> {
     }
     fn url(self) -> bool {
         let value = self.0;
-        let text = value.trim();
-        if text.is_empty() || text.chars().any(char::is_whitespace) {
+        let text = value.trim_matches(inspector_space);
+        if text.is_empty() || text.chars().any(inspector_space) {
             return false;
         }
         if tauri::Url::parse(text).is_ok_and(|u| matches!(u.scheme(), "http" | "https")) {
@@ -240,17 +276,18 @@ impl ScalarText<'_> {
             })
     }
     fn hex(self) -> bool {
-        let value = self.0.trim();
+        let value = self.0.trim_matches(inspector_space);
         value.strip_prefix('#').is_some_and(|digits| {
             matches!(digits.len(), 3 | 6 | 8) && digits.bytes().all(|d| d.is_ascii_hexdigit())
         })
     }
     fn css_color(self) -> bool {
         let value = self.0;
-        let lower = value.trim().to_ascii_lowercase();
-        NAMED_COLORS
-            .split_ascii_whitespace()
-            .any(|name| name == lower)
+        let lower = value.trim_matches(inspector_space).to_ascii_lowercase();
+        self.hex()
+            || NAMED_COLORS
+                .split_ascii_whitespace()
+                .any(|name| name == lower)
             || functional_color(&lower)
     }
     fn text_fallback(self) -> bool {

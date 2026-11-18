@@ -133,6 +133,7 @@ fn source_entries(
     let mut end = offset + yaml.len();
     let mut entries = HashMap::new();
     let mut identities = HashSet::new();
+    let mut inspector_identities = HashSet::new();
     for key in keys.into_iter().rev() {
         let row = ranges.get(key.line).ok_or(INELIGIBLE)?;
         let (colon, ':') = yaml[row.clone()]
@@ -146,7 +147,9 @@ fn source_entries(
         let normalized = canonical_known_frontmatter_key(identity)
             .map(str::to_owned)
             .unwrap_or_else(|| identity.normalized());
-        if !identities.insert(normalized) {
+        if !identities.insert(normalized)
+            || !inspector_identities.insert(identity.inspector_identity())
+        {
             return Err(INELIGIBLE.into());
         }
         let line = offset + row.start..offset + row.end;
@@ -166,10 +169,11 @@ fn source_entries(
 }
 
 fn parse_mapping(yaml: &str, entries: &HashMap<String, Entry>) -> Result<Mapping, String> {
-    if yaml.lines().all(trivia) {
-        return Ok(Mapping::new());
-    }
-    let mapping: Mapping = serde_yaml::from_str(yaml).map_err(|_| INELIGIBLE)?;
+    let mapping = match serde_yaml::from_str(yaml).map_err(|_| INELIGIBLE)? {
+        Value::Mapping(mapping) => mapping,
+        Value::Null if yaml.lines().all(trivia) => return Ok(Mapping::new()),
+        _ => return Err(INELIGIBLE.into()),
+    };
     if mapping.len() != entries.len() || !entries.keys().all(|k| mapping.contains_key(k)) {
         return Err(INELIGIBLE.into());
     }

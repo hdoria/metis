@@ -92,11 +92,11 @@ struct Field<'a> {
 
 fn field<'a>(doc: &'a Document, property: &'a str, modes: &Overrides) -> Field<'a> {
     let name = FrontmatterKey::new(property);
-    let physical = doc
-        .mapping
-        .keys()
-        .filter_map(Value::as_str)
-        .find(|k| frontmatter_keys_match(FrontmatterKey::new(k), name));
+    let renderer_key = name.inspector_identity();
+    let physical = doc.mapping.keys().filter_map(Value::as_str).find(|k| {
+        let key = FrontmatterKey::new(k);
+        frontmatter_keys_match(key, name) || key.inspector_identity() == renderer_key
+    });
     let key = physical.unwrap_or(property);
     let mode = modes.get(key).copied();
     let source = if name.kanban_allowed() && FrontmatterKey::new(key).kanban_allowed() {
@@ -132,7 +132,7 @@ fn classify(doc: &Document, name: FrontmatterKey, mode: Option<DisplayMode>) -> 
 }
 
 fn source_text(text: &str) -> Source {
-    if text.trim().is_empty() {
+    if ScalarText(text).blank() {
         Source::Blank(text.into())
     } else {
         Source::Text(text.into())
@@ -190,7 +190,7 @@ pub(crate) fn edit_content(content: &str, intent: &MoveIntent) -> Result<String,
         return Err("stale".into());
     }
     let destination = intent.destination.as_deref();
-    if destination.is_some_and(|s| s.trim().is_empty()) {
+    if destination.map(ScalarText).is_some_and(ScalarText::blank) {
         return Err(INELIGIBLE.into());
     }
     if same_column(&observed.source, destination) {

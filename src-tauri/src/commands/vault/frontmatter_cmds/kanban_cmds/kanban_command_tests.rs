@@ -164,3 +164,122 @@ fn kanban_rejections_preserve_bytes_and_file_identity() {
         assert_eq!(same_file::Handle::from_path(&path).unwrap(), initial);
     }
 }
+
+fn inspector_fixtures() -> Value {
+    serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../tests/fixtures/kanban/inspector-parity.json"
+    )))
+    .unwrap()
+}
+
+struct TestCard {
+    vault: tempfile::TempDir,
+    original: String,
+    identity: same_file::Handle,
+    observed: Value,
+    key: String,
+    modes: Value,
+}
+
+impl TestCard {
+    fn from_yaml(yaml: &str, key: &str, modes: Value) -> Self {
+        let vault = tempfile::tempdir().unwrap();
+        let original = format!("---\n{yaml}\n---\n# untouched");
+        let path = vault.path().join("card.md");
+        std::fs::write(&path, &original).unwrap();
+        let identity = same_file::Handle::from_path(path).unwrap();
+        let observed = inspect(json!({
+            "vaultPath":vault.path(), "paths":["card.md"], "property":key, "displayModeOverrides":modes
+        })).unwrap()[0].clone();
+        Self {
+            vault,
+            original,
+            identity,
+            observed,
+            key: key.into(),
+            modes,
+        }
+    }
+
+    fn move_to(&self, destination: Value) -> Result<Value, String> {
+        publish(json!({
+            "vaultPath":self.vault.path(), "path":"card.md", "property":self.key,
+            "expectedRevision":self.observed["revision"], "expectedSource":self.observed["source"],
+            "expectedDisplayModeOverride":self.observed["displayModeOverride"],
+            "displayModeOverrides":self.modes, "destination":destination
+        }))
+    }
+
+    fn assert_untouched(&self) {
+        let path = self.vault.path().join("card.md");
+        assert_eq!(std::fs::read(&path).unwrap(), self.original.as_bytes());
+        assert_eq!(same_file::Handle::from_path(path).unwrap(), self.identity);
+    }
+}
+
+#[test]
+fn kanban_matches_inspector_parity_fixtures_and_rejects_unsafe_publication() {
+    for row in inspector_fixtures()["scalars"].as_array().unwrap() {
+        let key = row["key"].as_str().unwrap();
+        let modes = row["override"]
+            .as_str()
+            .map_or_else(|| json!({}), |mode| json!({key:mode}));
+        let file = TestCard::from_yaml(row["yaml"].as_str().unwrap(), key, modes);
+        let eligible = row["source"]["kind"] != "incompatible";
+        assert_eq!(file.observed["source"], row["source"], "{}", row["name"]);
+        assert_eq!(file.observed["eligible"], eligible);
+        assert_eq!(
+            file.observed["candidateTextKeys"]
+                .as_array()
+                .unwrap()
+                .contains(&row["key"]),
+            eligible
+        );
+        let moved = file.move_to(json!("reviewed"));
+        if eligible {
+            assert_eq!(moved.unwrap()["outcome"], "written");
+        } else {
+            assert_eq!(moved, Err("ineligible".into()));
+            file.assert_untouched();
+        }
+    }
+}
+
+#[test]
+fn kanban_rejects_existing_and_would_be_inspector_key_collisions() {
+    for row in inspector_fixtures()["collisions"].as_array().unwrap() {
+        let key = row["key"].as_str().unwrap();
+        let file = TestCard::from_yaml(row["yaml"].as_str().unwrap(), key, json!({}));
+        assert_eq!(file.observed["eligible"], false, "{}", row["name"]);
+        assert_eq!(file.move_to(json!("Closed")), Err("ineligible".into()));
+        file.assert_untouched();
+    }
+}
+
+#[test]
+fn kanban_ecmascript_blank_moves_keep_original_bytes_and_identity() {
+    let file = TestCard::from_yaml("stage: '\u{feff}'", "stage", json!({}));
+    let receipt = file.move_to(Value::Null).unwrap();
+    assert_eq!(receipt["outcome"], "unchanged");
+    assert_eq!(receipt["content"], file.original);
+    file.assert_untouched();
+    assert_eq!(file.move_to(json!("\u{feff}")), Err("ineligible".into()));
+    file.assert_untouched();
+}
+
+#[test]
+fn kanban_semantically_validates_comment_only_yaml_before_unassigned_noop() {
+    for control in ['\x00', '\x01'] {
+        let file = TestCard::from_yaml(&format!("# bad{control}comment"), "stage", json!({}));
+        assert_eq!(file.observed["reason"], "ineligible");
+        assert_eq!(file.move_to(Value::Null), Err("ineligible".into()));
+        file.assert_untouched();
+    }
+    for yaml in ["", "# good comment\n\n# another"] {
+        let file = TestCard::from_yaml(yaml, "stage", json!({}));
+        assert_eq!(file.observed["source"], json!({"kind":"missing"}));
+        assert_eq!(file.move_to(Value::Null).unwrap()["outcome"], "unchanged");
+        file.assert_untouched();
+    }
+}
