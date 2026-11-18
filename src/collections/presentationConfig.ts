@@ -30,6 +30,10 @@ function listPresentation(source: UnknownRecord, fallback: ListCollectionPresent
   }
 }
 
+export function kanbanPropertyIdentity(property: string): string {
+  return property === 'Status' ? 'status' : property
+}
+
 export function defaultKanbanSettings(): KanbanSettings {
   return { property: 'status', columnOrder: [] }
 }
@@ -44,7 +48,7 @@ function kanbanSettings(value: unknown): KanbanSettings | null {
   const { property = 'status', columnOrder = [] } = value
   if (typeof property !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(property)) return null
   if (!Array.isArray(columnOrder) || !columnOrder.every(validColumn)) return null
-  return { property, columnOrder }
+  return { property: kanbanPropertyIdentity(property), columnOrder }
 }
 
 export function defaultListPresentation(): ListCollectionPresentationConfig {

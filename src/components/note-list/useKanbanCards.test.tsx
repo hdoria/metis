@@ -196,3 +196,47 @@ it('uses the List model for View identity, filter membership, displayed order an
   expect(result.current.board.columns.flatMap(c => c.cards)).toEqual([])
   expect(requests.at(-1)?.paths).toEqual(['Zulu.md'])
 })
+
+it('retains the saved Status order for both spellings and resets it for another property', async () => {
+  const saved = view()
+  const presentation = { type: 'kanban', kanban: { property: 'Status', columnOrder: ['Retained'] } }
+  saved.definition.presentation = presentation
+  const initial = { ...options([]), view: saved }
+  const { result, rerender } = renderHook(useKanbanCards, { initialProps: initial })
+  await act(async () => {})
+  const reported = () => [result.current.property, result.current.editableOrder, result.current.inspectionComplete]
+  const loaded = reported()
+  rerender({ ...initial, property: 'status' })
+  const sameProperty = reported()
+  rerender({ ...initial, property: 'Status' })
+  const sameAlias = reported()
+  await act(async () => rerender({ ...initial, property: 'Stage' }))
+
+  expect([loaded, sameProperty, sameAlias, reported()]).toEqual([
+    ['status', ['Retained', null], true],
+    ['status', ['Retained', null], true],
+    ['status', ['Retained', null], true],
+    ['Stage', [null], true],
+  ])
+  expect(result.current.candidateKeys).toEqual(['status'])
+  expect(saved.definition.presentation).toEqual({ type: 'kanban', kanban: { property: 'Status', columnOrder: ['Retained'] } })
+  expect(invoke).not.toHaveBeenCalled()
+})
+
+it('preserves the physical status key and its exact owner override in native evidence', async () => {
+  updateOwnerDisplayModeOverride(ownerA, { property: 'Status', mode: 'status' })
+  const requests = observeRequests(request => snapshots(request).map(card => ({
+    ...card, sourceKey: 'Status', displayModeOverride: 'status', candidateTextKeys: ['Status', 'Stage', 'stage'],
+  })))
+  const initial = options([entry('note.md')])
+  const { result, rerender } = renderHook(useKanbanCards, { initialProps: initial })
+  await waitFor(() => expect(result.current.inspectionComplete).toBe(true))
+  rerender({ ...initial, property: 'Status' })
+
+  expect(requests).toHaveLength(1)
+  expect(requests[0]).toMatchObject({ property: 'status', displayModeOverrides: { Status: 'status' } })
+  expect(result.current.columns.flatMap(c => c.cards)[0].snapshot).toMatchObject({
+    sourceKey: 'Status', displayModeOverride: 'status',
+  })
+  expect(result.current.candidateKeys).toEqual(['status', 'Stage', 'stage'])
+})

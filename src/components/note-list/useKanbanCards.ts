@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core'
 import type { VaultEntry, ViewFile } from '../../types'
 import { buildKanbanColumns, editableColumnOrder, kanbanCardKey, kanbanOwner } from '../../collections/kanbanGrouping'
 import type { CardSnapshot, InspectKanbanCardsRequest, KanbanDisplayModeOverrides } from '../../collections/kanbanTypes'
-import { defaultKanbanSettings, presentationFromViewDefinition } from '../../collections/presentationConfig'
+import { defaultKanbanSettings, kanbanPropertyIdentity, presentationFromViewDefinition } from '../../collections/presentationConfig'
 import { readOwnerDisplayModeOverrides, subscribeOwnerDisplayModeChanges } from '../../hooks/useVaultConfig'
 import { isMarkdownEntry } from '../../utils/typeDefinitions'
 import { viewIdentityKey } from '../../utils/viewIdentity'
@@ -127,7 +127,7 @@ function useInspectionPlan(options: KanbanCardsOptions, property: string, active
 function candidateProperties(snapshots: ReadonlyMap<string, CardSnapshot>) {
   const keys = new Set<string>(['status'])
   for (const card of snapshots.values()) {
-    for (const key of card.candidateTextKeys) keys.add(key === 'Status' ? 'status' : key)
+    for (const key of card.candidateTextKeys) keys.add(kanbanPropertyIdentity(key))
   }
   return [...keys]
 }
@@ -143,7 +143,7 @@ function savedSettings(view: KanbanCardsOptions['view']) {
 export function useKanbanCards(options: KanbanCardsOptions) {
   const { view, enabled, filtered, searched, vaultPath } = options
   const settings = useMemo(() => savedSettings(view), [view])
-  const property = options.property ?? settings.property
+  const property = kanbanPropertyIdentity(options.property ?? settings.property)
   const active = enabled && !!view
   const plan = useInspectionPlan(options, property, active)
   const snapshots = useInspection(plan)
