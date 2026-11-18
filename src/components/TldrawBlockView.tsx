@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useNearViewportOnce } from "../hooks/useNearViewportOnce";
 import { registerNotePdfPreparation } from "../utils/notePdfPreparation";
 import {
 	type TldrawBlockMutationEditor,
@@ -45,22 +46,6 @@ function useWhiteboardPdfPreparation(elementRef: RefObject<HTMLDivElement | null
 	return { onReady, onReadyError: fail };
 }
 
-function useWhiteboardProximity(elementRef: RefObject<HTMLDivElement | null>, active: boolean, activate: () => void) {
-	useEffect(() => {
-		if (active) return;
-		if (typeof IntersectionObserver === "undefined") return;
-		const element = elementRef.current;
-		if (!element) return;
-		const observer = new IntersectionObserver((entries) => {
-			if (!entries.some((entry) => entry.isIntersecting)) return;
-			activate();
-			observer.disconnect();
-		}, { rootMargin: "600px 0px" });
-		observer.observe(element);
-		return () => observer.disconnect();
-	}, [active, activate, elementRef]);
-}
-
 function useWhiteboardModule(active: boolean, onLoadError: (error: Error) => void) {
 	const [Whiteboard, setWhiteboard] = useState<WhiteboardComponent | null>(null);
 	useEffect(() => {
@@ -78,10 +63,11 @@ function useWhiteboardModule(active: boolean, onLoadError: (error: Error) => voi
 
 function useDeferredWhiteboard() {
 	const elementRef = useRef<HTMLDivElement>(null);
-	const [active, setActive] = useState(() => typeof IntersectionObserver === "undefined");
-	const activate = useCallback(() => { setActive(true); }, []);
+	const nearViewport = useNearViewportOnce(elementRef);
+	const [requested, setRequested] = useState(false);
+	const activate = useCallback(() => { setRequested(true); }, []);
+	const active = nearViewport || requested;
 	const { onReady, onReadyError } = useWhiteboardPdfPreparation(elementRef, activate);
-	useWhiteboardProximity(elementRef, active, activate);
 	const Whiteboard = useWhiteboardModule(active, onReadyError);
 	return { elementRef, Whiteboard, onReady, onReadyError };
 }
