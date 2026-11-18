@@ -6,21 +6,23 @@ The configured tldraw key is an evaluation license expiring on 2026-11-27. Keep 
 
 ## Source and version policy
 
-The first version is `v0.1.0`. The tag's SemVer must match `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`. A checkout must be clean. If the tag exists, it must point to the checkout's exact commit. Draft creation additionally requires the `hdoria/metis` repository, source on main history and a successful `ci.yml` run for that same commit.
+The initial draft is `v0.1.0`; the current private correction is `v0.1.1`. Preserve the initial draft and its source. The tag's SemVer must match `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, with the root package version aligned in `Cargo.lock`. A checkout must be clean. If the tag exists, it must point to the checkout's exact commit. Draft creation additionally requires the `hdoria/metis` repository, source on main history and a successful `ci.yml` run for that same commit.
 
 Historical calendar-version scripts are retained for their existing callers. This workflow uses the separate `scripts/macos-release.mjs` commands. An existing published release is immutable to this automation. Replacement of attachments is allowed only on a draft with the same tag and exact source SHA.
 
 ## Commands
 
 ```sh
-pnpm release:macos plan v0.1.0
-pnpm release:macos build v0.1.0
-pnpm release:macos draft v0.1.0
+pnpm release:macos plan v0.1.1
+pnpm release:macos build v0.1.1
+pnpm release:macos draft v0.1.1
 ```
 
 `plan` validates source/version and prints non-secret metadata. `build` requires an Apple Silicon Mac, Node 26, Rust and Sentry CLI 0.49.0. It creates outputs under `src-tauri/target/metis-release/<tag>-<source-sha-prefix>/`. Existing output directories are preserved rather than silently overwritten. Keep the source checkout at the build's SHA when running `draft`.
 
 Local builds read only the Métis files `~/.config/metis/observability/sentry.env`, `~/.config/metis/licensing/tldraw.env` and `~/.config/metis/signing/updater.env` (`TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). Signing uses the existing Popcode identity in Keychain and the `metis-popcode` notarization profile. Add `~/.cargo/bin` to the command's PATH if needed. Existing signed packages and installed applications are not replaced.
+
+If the updater key is configured only in GitHub, use the existing CI workflow rather than exporting or recreating it for a local build. Select `v0.1.1` explicitly when dispatching this correction; the workflow form's historical default is `v0.1.0`.
 
 ## CI setup
 

@@ -44,9 +44,9 @@
 
 **Interfaces:** All four release versions become exactly `0.1.1`; the existing `v0.1.0` draft remains untouched. No dependency, key, workflow, feature or asset changes.
 
-- [ ] Update the four version fields, preserving every dependency/lock entry and Task 1 generator command. Do not replace all `0.1.0` lock entries.
-- [ ] Run the existing release guard tests, version-related tests, focused native icon tests and `cargo check --locked`. Confirm metadata consistency and unchanged dependency graph. No new tests that merely mirror the metadata edits.
-- [ ] Commit assigned files with `chore(release): prepare private macos v0.1.1`; verify `pnpm release:macos plan v0.1.1` from a clean checkout and report actual results for scoped independent review. No pushes, workflow dispatch or credentials access.
+- [x] Update the four version fields, preserving every dependency/lock entry and Task 1 generator command. Do not replace all `0.1.0` lock entries.
+- [x] Run the existing release guard tests, version-related tests, focused native icon tests and `cargo check --locked`. Confirm metadata consistency and unchanged dependency graph. No new tests that merely mirror the metadata edits.
+- [x] Commit assigned files with `chore(release): prepare private macos v0.1.1`; verify `pnpm release:macos plan v0.1.1` from a clean checkout and report actual results for scoped independent review. No pushes, workflow dispatch or credentials access.
 
 ### Integration and delivery
 
@@ -63,3 +63,5 @@
 An isolated Cocoa preview loaded the shipping ICNS and applied both runtime PNGs through NSApplication. The images read back from the native API retained transparent corners and an opaque center. Automated window/Dock screenshot capture timed out; an actual Dock screenshot is not claimed. The helper terminated without opening Métis or a vault. Full integration and private-package results follow in the final handoff for the delivered source SHA.
 
 The Kanban proposal received a separate builder check. It now specifies local optimistic concurrency while retaining offline Git conflict resolution, and preservation between updated clients rather than impossible retroactive compatibility. The first-delivery scope remains a product decision: saved Views (recommended) or also folders/types.
+
+Release metadata follow-up: `45915fa` changes only four version lines to 0.1.1. Independent review approved 71 release guards, six frontend version tests, 15 native tests and locked compilation. The source plan accepted clean HEAD. Exact hosted CI, new private draft contents and preservation of the initial draft remain explicit delivery gates, not claims established by the source diff.
