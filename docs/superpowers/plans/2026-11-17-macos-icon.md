@@ -1,0 +1,47 @@
+# macOS icon correction implementation plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Give the packaged and running Métis macOS icon transparent gutters and rounded corners while preserving its artwork.
+
+**Architecture:** Generate dedicated macOS assets using deterministic SVG composition and the existing Tauri renderer; select them only in the macOS runtime. Preserve the existing ICNS bundle path and all other platforms.
+
+**Tech Stack:** Existing Tauri/Rust, Node built-ins and pinned Tauri CLI; no dependency changes.
+
+**Spec:** `docs/superpowers/specs/2026-11-17-macos-icon-design.md`
+
+## Global Constraints
+
+- Preserve Métis artwork, colors, theme selection, vault-color mapping and alpha during recoloring.
+- Use a 1024px transparent canvas, centered 824px tile at (100,100), radius 185px, with consistent scaling. These dimensions are our implementation choice, not a claim that the user supplied them.
+- Keep non-macOS assets and behavior, updater/Sentry/credential/license configuration and version unchanged. No dependencies, Icon Composer migration or public distribution.
+- Test only disposable profiles/preview apps; do not read real vaults, close the running app or overwrite an installed app.
+
+## Review Focus
+
+- Runtime theme changes must not restore opaque corner pixels: test actual bytes selected for both modes.
+- The ICNS must contain the corrected largest PNG representation and transparent legacy masks; inspect all representations.
+- Recoloring partially transparent edges must leave alpha unchanged: add a focused regression.
+- Non-macOS runtime constants must retain their original source paths: check conditional selection and cross-platform compilation boundaries.
+- Regeneration must preserve the original artwork/platform assets and produce the same macOS outputs: verify source hashes and a second generation without drift.
+
+---
+
+### Task 1: Correct static and runtime macOS assets
+
+**Files:** Create `scripts/generate-macos-icons.mjs`, `src-tauri/icons/macos-512x512.png` and `src-tauri/icons/macos-512x512-dark.png`; modify only `src-tauri/icons/icon.icns`, `src-tauri/src/app_icon.rs` and a generator command in `package.json`.
+
+**Interfaces:** Existing `AppIconMode::png_bytes` and `update_app_icon_for_theme` remain unchanged. On macOS the two source constants select the dedicated PNGs; other platforms retain the existing paths. Add `pnpm icons:macos` for deterministic generation. Use Node built-ins and the pinned Tauri CLI, temporary SVG wrappers containing unchanged source artwork, and temporary output directories. Copy only the three approved outputs after rendering succeeds; always clean temporary files. Prefer the highest-quality existing artwork for the ICNS; retain the existing mode artwork for the two runtime variants.
+
+- [ ] Add meaningful failing Rust asset checks: both selected mode PNGs and the largest ICNS PNG must have transparent gutters/corners, centered bounds at approximately 80.5% of the canvas, and opaque interior. Inspect legacy ICNS masks too. Add alpha-preserving recolor coverage. Run the focused icon tests and record RED against current opaque assets.
+- [ ] Implement deterministic SVG framing and the generator, generate only the macOS assets, and conditionally select the PNGs in the runtime. Preserve source artwork, tint rules and main-thread/native behavior. No unrelated refactor.
+- [ ] Run focused Rust tests and `cargo check --locked`; verify all ICNS representations, original/non-Mac asset hashes, regeneration determinism, and visual previews at normal Dock sizes. Record exact commands/results and limitations.
+- [ ] Commit only assigned files with `fix(macos): normalize dock icon shape and padding`, write the implementation report and await independent spec/quality review. Never push, install or spawn agents.
+
+### Integration and delivery
+
+- [ ] Obtain a fresh combined review, including the separately prepared Kanban proposal's builder check. Resolve material findings with focused checks.
+- [ ] Run lint, locale validation, frontend build, relevant native/release tests, full application tests and targeted CodeScene analysis. Preserve the actual pre-push hook.
+- [ ] Integrate on main and confirm hosted CI. Preserve the identical untracked research note in the original checkout through comparison and an external backup before removing only that owned duplicate.
+- [ ] Use the existing private macOS release pipeline to prepare and verify the exact packaged ICNS/runtime source provenance if preflight permits. No draft replacement, public release or installed-app overwrite. Record native preview/package evidence and actual limitations.
+- [ ] Present the completed icon correction and concrete Kanban scope; request only genuinely remaining installation/product decisions after the artifacts are reviewable.
