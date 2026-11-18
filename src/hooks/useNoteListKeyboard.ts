@@ -448,14 +448,14 @@ function useGlobalKeyboardHandling({
 }) {
   const shouldSkipGlobalKeyDown = useCallback(
     (activeElement: Element | null) => {
-    if (isEditableElement(activeElement)) return true
+    if (panelRef.current?.dataset.presentation === 'kanban' || isEditableElement(activeElement)) return true
     return Boolean(
         activeElement !== containerRef.current &&
           containerRef.current?.contains(activeElement) &&
           isInteractiveElement(activeElement),
       )
     },
-    [containerRef],
+    [containerRef, panelRef],
     )
 
   useEffect(() => {

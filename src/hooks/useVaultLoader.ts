@@ -656,6 +656,7 @@ interface VaultReloadOptions {
   isCurrentVaultPath: (path: string) => boolean
   loadModifiedFiles: () => Promise<void>
   setEntries: (entries: VaultEntry[]) => void
+  onReloadConfirmed?: () => void
   setFolders: (folders: FolderNode[]) => void
   setViews: (views: ViewFile[]) => void
   vaults?: VaultOption[]
@@ -710,6 +711,7 @@ function useFolderReload({
 function useEntryReload(options: EntryReloadOptions) {
   const {
     beginReload,
+    onReloadConfirmed,
     finishReload,
     handleVaultAvailable,
     handleVaultUnavailable,
@@ -730,6 +732,7 @@ function useEntryReload(options: EntryReloadOptions) {
       if (!isCurrentVaultPath(path)) return [] as VaultEntry[]
       handleVaultAvailable(path)
       setEntries(entries)
+      onReloadConfirmed?.()
       void loadModifiedFiles()
       return entries
     } catch (err) {
@@ -739,7 +742,7 @@ function useEntryReload(options: EntryReloadOptions) {
     } finally {
       finishReload()
     }
-  }, [handleVaultAvailable, handleVaultUnavailable, vaultPath, vaults, defaultWorkspacePath, beginReload, finishReload, loadModifiedFiles, isCurrentVaultPath, setEntries])
+  }, [handleVaultAvailable, handleVaultUnavailable, vaultPath, vaults, defaultWorkspacePath, beginReload, onReloadConfirmed, finishReload, loadModifiedFiles, isCurrentVaultPath, setEntries])
 
   return useCoalescedAsyncTask(runEntryReload)
 }
@@ -1228,7 +1231,7 @@ export function useVaultLoader(
   vaults?: VaultOption[],
   defaultWorkspacePath?: string | null,
   folderVaults?: VaultOption[],
-  options: { loadModifiedFiles?: boolean } = {},
+  options: { loadModifiedFiles?: boolean; onReloadConfirmed?: () => void } = {},
 ) {
   const state = useVaultState(vaultPath, options.loadModifiedFiles !== false)
   const setInitialFolders = useInitialFolderSetter(folderVaults, state.setFolders)
@@ -1244,6 +1247,7 @@ export function useVaultLoader(
     vaults,
     isCurrentVaultPath: state.isCurrentVaultPath,
     loadModifiedFiles: state.modified.loadModifiedFiles,
+    onReloadConfirmed: options.onReloadConfirmed,
     setEntries: state.setEntries,
     setFolders: state.setFolders,
     setViews: state.setViews,

@@ -6,6 +6,7 @@ interface UseMultiSelectKeyboardOptions {
   isEntityView: boolean
   onBulkOrganize?: () => void
   onBulkDelete?: () => void
+  enabled?: boolean
   enableActionShortcuts?: boolean
 }
 
@@ -74,6 +75,7 @@ function runBulkShortcut(
 
 export function useMultiSelectKeyboard(options: UseMultiSelectKeyboardOptions) {
   useEffect(() => {
+    if (options.enabled === false) return
     const handleKeyDown = (event: KeyboardEvent) => {
       clearSelectionOnEscape(event, options.multiSelect)
       selectVisibleNotes(event, options.multiSelect, options.isEntityView)

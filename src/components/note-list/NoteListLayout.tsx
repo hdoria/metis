@@ -5,6 +5,8 @@ import { EntityView, ListView } from './NoteListViews'
 import type { useNoteListModel } from './useNoteListModel'
 
 type NoteListLayoutProps = ReturnType<typeof useNoteListModel> & {
+  toolbar?: React.ReactNode
+  board?: React.ReactNode
   handleBulkOrganize?: () => void
 }
 
@@ -266,6 +268,7 @@ function NoteListBody(
 function NoteListLayoutHeader(
   options: Pick<
   NoteListLayoutProps,
+  | 'toolbar'
   | 'title'
   | 'typeDocument'
   | 'isEntityView'
@@ -318,6 +321,7 @@ function NoteListLayoutHeader(
   } = options
   return (
     <NoteListHeader
+      toolbar={options.toolbar}
       title={title}
       typeDocument={typeDocument}
       isEntityView={isEntityView}
@@ -388,18 +392,20 @@ export function NoteListLayout({
   noteListPanelRef,
   handleNoteListPanelBlurCapture,
   handleNoteListPanelFocusCapture,
+  board,
   ...contentProps
 }: NoteListLayoutProps) {
   return (
     <div
       ref={noteListPanelRef}
+      data-presentation={board ? 'kanban' : 'list'}
       className="flex flex-col select-none overflow-hidden border-r border-border bg-card text-foreground"
       style={{ height: '100%' }}
       onBlurCapture={handleNoteListPanelBlurCapture}
       onFocusCapture={handleNoteListPanelFocusCapture}
     >
       <NoteListLayoutHeader {...contentProps} />
-      <NoteListBody {...contentProps} />
+      {board || <NoteListBody {...contentProps} />}
       <NoteListFooter {...contentProps} />
     </div>
   )

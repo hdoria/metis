@@ -15,7 +15,7 @@
   gap: 0.25rem;
   flex: 1 1 0;
   min-width: 0;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   font-size: 0.75rem;
   line-height: 1.25;
 }
@@ -94,7 +94,7 @@
 
 .note-list-kanban-count,
 .note-list-kanban-empty {
-  color: var(--text-secondary);
+  color: var(--text-primary);
   font-size: 0.75rem;
 }
 
@@ -175,7 +175,7 @@
 }
 
 .note-list-kanban-pending {
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 
 .note-list-kanban-menu {

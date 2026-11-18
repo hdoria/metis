@@ -47,8 +47,10 @@ it('inspects the selected list View before enabling, roots homonyms, caps batche
   const filtered = [...options().filtered, ...Array.from({ length: 65 }, (_, i) => entry(i + '.md')),
     { ...entry('image.png'), fileKind: 'binary' as const }]
   const { result } = renderHook(() => useKanbanCards(options(filtered)))
+  expect(result.current.inspectionSettled).toBe(false)
   expect(result.current.inspectionComplete).toBe(false)
   await waitFor(() => expect(result.current.inspectionComplete).toBe(true))
+  expect(result.current.inspectionSettled).toBe(true)
   expect(requests.map(r => r.paths.length).sort((a,b) => a-b)).toEqual([1, 2, 64])
   for (const request of requests) {
     expect(request.displayModeOverrides).toEqual(request.vaultPath === ownerA ? { Status: 'status' } : {})
@@ -114,6 +116,7 @@ it('discards late answers after property and homonymous View changes, and stages
   expect(answer).toHaveLength(3)
   await act(async () => { answer[1](); answer[0]() })
   expect(result.current.inspectionComplete).toBe(false)
+  expect(result.current.inspectionSettled).toBe(false)
   expect(result.current.columns.flatMap(c => c.cards)[0].snapshot).toBeNull()
   await act(async () => answer[2]())
   expect(result.current.inspectionComplete).toBe(true)
@@ -129,6 +132,7 @@ it('keeps uninspected cards reachable on IPC or owner policy failure and blocks 
   await act(async () => {})
   expect(invoke).toHaveBeenCalledTimes(1)
   expect(result.current.inspectionComplete).toBe(false)
+  expect(result.current.inspectionSettled).toBe(true)
   expect(result.current.columns.at(-1)?.cards.map(c => c.snapshot)).toEqual([null, null])
 })
 
@@ -163,6 +167,7 @@ it('rejects a missing or misdirected snapshot as incomplete even after the batch
   const { result } = renderHook(useKanbanCards, { initialProps: initial })
   await act(async () => {})
   expect(result.current.inspectionComplete).toBe(false)
+  expect(result.current.inspectionSettled).toBe(true)
   expect(result.current.columns.at(-1)?.cards.map(c => c.snapshot)).toEqual([null, null])
 })
 

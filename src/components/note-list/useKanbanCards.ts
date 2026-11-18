@@ -110,7 +110,7 @@ function useInspection(plan: InspectionPlan) {
     })
     return () => { active = false }
   }, [plan])
-  return published?.plan === plan ? published.snapshots : EMPTY_SNAPSHOTS
+  return published?.plan === plan ? published.snapshots : null
 }
 
 function useInspectionPlan(options: KanbanCardsOptions, property: string, active: boolean) {
@@ -146,11 +146,12 @@ export function useKanbanCards(options: KanbanCardsOptions) {
   const property = kanbanPropertyIdentity(options.property ?? settings.property)
   const active = enabled && !!view
   const plan = useInspectionPlan(options, property, active)
-  const snapshots = useInspection(plan)
+  const published = useInspection(plan)
+  const snapshots = published ?? EMPTY_SNAPSHOTS
   const columns = useMemo(() => active ? buildKanbanColumns({
     vaultPath, filtered, searched, snapshots, columnOrder: settings.property === property ? settings.columnOrder : [],
   }) : [], [active, vaultPath, filtered, searched, snapshots, settings, property])
   const candidateKeys = useMemo(() => candidateProperties(snapshots), [snapshots])
   const inspectionComplete = active && completeMembership(plan.members, snapshots)
-  return { columns, property, candidateKeys, inspectionComplete, editableOrder: editableColumnOrder(columns) }
+  return { columns, property, candidateKeys, inspectionComplete, inspectionSettled: active && published !== null, editableOrder: editableColumnOrder(columns) }
 }

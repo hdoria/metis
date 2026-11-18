@@ -158,7 +158,10 @@ test.describe('raw .yml view save regression', () => {
     const marker = `# raw-yml-save-${Date.now()}-${os.userInfo().username}`
 
     await injectViewEntryIntoVaultList(page, tempVaultDir)
-    await openFixtureVaultDesktopHarness(page, tempVaultDir)
+    let guardedSaves = 0
+    await openFixtureVaultDesktopHarness(page, tempVaultDir, {
+      beforeCommand: command => { if (command === 'save_observed_fixture_content') guardedSaves++ },
+    })
     await openQuickOpenEntry(page, VIEW_TITLE)
 
     await expect(page.getByTestId('raw-editor-codemirror')).toBeVisible({ timeout: 5_000 })
@@ -180,5 +183,6 @@ test.describe('raw .yml view save regression', () => {
     await openQuickOpenEntry(page, VIEW_TITLE)
     await expect(page.getByTestId('raw-editor-codemirror')).toBeVisible({ timeout: 5_000 })
     await expect.poll(async () => readRawEditorContent(page)).toContain(marker)
+    expect(guardedSaves).toBe(1)
   })
 })

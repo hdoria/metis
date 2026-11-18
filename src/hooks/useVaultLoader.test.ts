@@ -1039,7 +1039,9 @@ describe('useVaultLoader', () => {
         return Promise.resolve(null)
       }) as typeof defaultMockInvoke)
 
-      const { result } = await renderVaultLoader()
+      const onReloadConfirmed = vi.fn()
+      const { result } = renderHook(() => useVaultLoader('/vault', undefined, undefined, undefined, { onReloadConfirmed }))
+      await waitForEntries(result)
 
       let pendingReload: Promise<VaultEntry[]> | null = null
       act(() => {
@@ -1047,6 +1049,7 @@ describe('useVaultLoader', () => {
       })
 
       expect(result.current.isReloading).toBe(true)
+      expect(onReloadConfirmed).not.toHaveBeenCalled()
 
       await act(async () => {
         reload.resolve(mockEntries)
@@ -1054,6 +1057,23 @@ describe('useVaultLoader', () => {
       })
 
       expect(result.current.isReloading).toBe(false)
+      expect(onReloadConfirmed).toHaveBeenCalledOnce()
+    })
+
+    it('ignores a previous owner’s in-flight explicit reload when confirming content', async () => {
+      const reload = createDeferred<VaultEntry[]>()
+      backendInvokeFn.mockImplementation((cmd, args) => cmd === 'reload_vault'
+        ? reload.promise : defaultMockInvoke(cmd, args))
+      const onReloadConfirmed = vi.fn()
+      const { result, rerender } = renderHook(({ path }) => useVaultLoader(
+        path, undefined, undefined, undefined, { onReloadConfirmed },
+      ), { initialProps: { path: '/vault-a' } })
+      await waitFor(() => expect(result.current.entries).toHaveLength(1))
+      let pending!: Promise<VaultEntry[]>
+      act(() => { pending = result.current.reloadVault() })
+      rerender({ path: '/vault-b' })
+      await act(async () => { reload.resolve([]); await pending })
+      expect(onReloadConfirmed).not.toHaveBeenCalled()
     })
 
     it('serializes overlapping vault reloads and runs one trailing reload', async () => {
@@ -1142,7 +1162,9 @@ describe('useVaultLoader', () => {
         return Promise.resolve(null)
       }) as typeof defaultMockInvoke)
 
-      const { result } = await renderVaultLoader()
+      const onReloadConfirmed = vi.fn()
+      const { result } = renderHook(() => useVaultLoader('/vault', undefined, undefined, undefined, { onReloadConfirmed }))
+      await waitForEntries(result)
 
       let entries: VaultEntry[] = []
       await act(async () => {
@@ -1150,6 +1172,7 @@ describe('useVaultLoader', () => {
       })
 
       expect(entries).toEqual([])
+      expect(onReloadConfirmed).not.toHaveBeenCalled()
       expect(result.current.entries).toEqual(mockEntries)
       warnSpy.mockRestore()
     })
