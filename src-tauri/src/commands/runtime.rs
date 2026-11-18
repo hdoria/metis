@@ -114,6 +114,11 @@ fn linux_appimage_running() -> bool {
 }
 
 #[tauri::command]
+pub fn supports_guarded_saved_view_kanban() -> bool {
+    cfg!(desktop)
+}
+
+#[tauri::command]
 pub fn should_use_external_media_preview() -> bool {
     should_use_external_media_preview_for_appimage(linux_appimage_running())
 }

@@ -429,6 +429,7 @@ export function useNoteListSort(options: UseNoteListSortParams) {
     handleSortChange,
     sortPrefs,
     typeDocument,
+    selectedView,
   }
 }
 

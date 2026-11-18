@@ -274,6 +274,7 @@ macro_rules! app_invoke_handler {
             commands::list_vault,
             commands::read_vault_snapshot,
             commands::get_startup_elapsed_ms,
+            commands::supports_guarded_saved_view_kanban,
             commands::record_startup_milestone,
             commands::get_startup_trace,
             commands::list_vault_folders,
