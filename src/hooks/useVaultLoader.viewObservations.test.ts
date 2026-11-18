@@ -8,14 +8,17 @@ vi.mock('../mock-tauri', () => ({
   mockInvoke: (cmd: string, args?: { vaultPath?: string }) => cmd === 'list_views' ? listViews(args?.vaultPath) : Promise.resolve([]),
 }))
 
-function work(name: string) {
-  return [{ filename: 'work.yml', definition: { name, filters: { all: [] }, color: null, icon: null, sort: null } }]
+function work(name: string, property = 'status') {
+  const presentation = { type: 'kanban', kanban: { property, columnOrder: ['Done', null] } }
+  return [{ filename: 'work.yml', revision: 'revision-' + property,
+    definition: { name, filters: { all: [] }, color: null, icon: null, sort: null, presentation } }]
 }
 
 beforeEach(() => { listViews.mockReset().mockResolvedValue(work('initial')) })
 
 it.each([
   { revisit: true, old: work('obsolete'), fresh: work('fresh') },
+  { revisit: false, old: work('Work'), fresh: work('Work', 'priority') },
   { revisit: false, old: [], fresh: work('fresh') },
   { revisit: false, old: work('obsolete'), fresh: [] },
 ])('keeps a confirmed View result when an older scan finishes (revisit $revisit)', async ({ revisit, old, fresh }) => {
