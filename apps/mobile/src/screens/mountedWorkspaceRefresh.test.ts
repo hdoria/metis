@@ -5,6 +5,10 @@ import { dirname, join } from "node:path";
 import { act, createElement, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as gitVault from "../workspace/git/gitVault";
+import { checkpointAndAcknowledgeMobileGitVault } from "../workspace/git/mobileGitCheckpoint";
+import { runSavedVaultOperation } from "../workspace/git/savedVaultOperation";
+import { withWorkspaceOperation } from "../workspace/git/workspaceOperationQueue";
 import { createFileSystemWorkspaceRepository } from "../workspace/fileSystemWorkspaceRepository";
 import { buildLocalVaultWorkspaceSnapshot } from "../workspace/localVaultSnapshot";
 import { MobileVaultProvider } from "../workspace/MobileVaultProvider";
@@ -575,6 +579,123 @@ it("leaves a later local YAML refusal visible when an earlier write acknowledges
 
 		expect(vault.read(projectsPath)).toContain("Projects");
 		expect(h.current().pipeline.workspaceSnapshot.sync.kind).toBe("writeFailed");
+	} finally {
+		vault.close();
+	}
+});
+
+it.each(["before the barrier", "while draining"] as const)("checkpoints the latest accepted View chain submitted %s", async (timing) => {
+	const vault = disposableWorkspace();
+	try {
+		const rootUri = vault.request.vaultRootUri;
+		const h = harness(vault.repository, vault.request);
+		await h.render(vault.repository.readSnapshot(vault.request));
+		const checkpoint = mountedViewCheckpoint(h, vault);
+		try {
+			const gate = deferredWrite();
+			const blocker = withWorkspaceOperation(rootUri, () => gate.pending);
+			await act(async () => { await h.current().pipeline.applyWorkspaceEdit(createProjects); });
+			await renameMountedView(h, "Middle");
+			if (timing === "before the barrier") await renameMountedView(h, "Latest");
+
+			const operation = checkpoint.run();
+			await new Promise<void>((resolve) => setTimeout(resolve, 0));
+			if (timing === "while draining") await renameMountedView(h, "Latest");
+			await act(async () => {
+				gate.release();
+				await blocker;
+				await operation;
+			});
+			expect(vault.read(projectsPath)).toContain("Latest");
+			expect(checkpoint.result()).toEqual({ atBarrier: "Latest", atCheckpoint: "Latest", acknowledged: 3 });
+		} finally {
+			checkpoint.close();
+		}
+	} finally {
+		vault.close();
+	}
+});
+
+function mountedViewCheckpoint(h: ReturnType<typeof harness>, vault: ReturnType<typeof disposableWorkspace>) {
+	const rootUri = vault.request.vaultRootUri;
+	let dirty = 0;
+	let acknowledged = 0;
+	let atBarrier: string | undefined;
+	let atCheckpoint: string | undefined;
+	const nameOnDisk = () => vault.read(projectsPath)?.match(/^name: "?([^"\n]+)"?/u)?.[1];
+	const unsubscribe = h.editors.subscribeDirty(() => { dirty++; });
+	const checkpoint = vi.spyOn(gitVault, "createGitVault").mockReturnValue({
+		checkpoint: async () => {
+			atCheckpoint = nameOnDisk();
+			return { changedFiles: 1 };
+		},
+	} as never);
+	const run = () => runSavedVaultOperation({
+		editors: h.editors,
+		rootUri,
+		refresh: () => {},
+		run: async () => {
+			atBarrier = nameOnDisk();
+			await checkpointAndAcknowledgeMobileGitVault({
+				connection: { operationKey: rootUri, dir: rootUri } as never,
+				author: { name: "Probe", email: "probe@example.invalid" },
+				message: "disposable test",
+				setPhase: () => {},
+				captureCommit: () => {},
+				pendingCheckpoint: () => dirty,
+				acknowledgePending: (value) => { acknowledged = value; },
+			});
+			return "unchanged";
+		},
+	});
+	return {
+		run,
+		result: () => ({ atBarrier, atCheckpoint, acknowledged }),
+		close: () => { unsubscribe(); checkpoint.mockRestore(); },
+	};
+}
+
+it.each(["failed sibling", "refreshed frame"] as const)("settles an acknowledged View Redo in its invocation frame after a %s", async (intervention) => {
+	const vault = disposableWorkspace();
+	try {
+		const otherPath = "views/other.yml";
+		const original = "name: Other\norder: 0\n";
+		const external = "name: Desktop\norder: 0\n";
+		vault.write(otherPath, original);
+		const h = harness(vault.repository, vault.request);
+		await h.render(vault.repository.readSnapshot(vault.request));
+		vault.write(otherPath, external);
+		await renameMountedView(h, "Optimistic");
+		expect(h.current().pipeline.workspaceSnapshot.sync.unresolvedViewWrite).toBe(true);
+		await act(async () => { await h.current().pipeline.applyWorkspaceEdit(createProjects); });
+		await act(async () => h.current().pipeline.undoWorkspaceEdit());
+		expect(h.current().pipeline.canRedoWorkspaceEdit).toBe(true);
+
+		const gate = deferredWrite();
+		const blocker = withWorkspaceOperation(vault.request.vaultRootUri, () => gate.pending);
+		const pending = await startViewHistory(h, "redo");
+		if (intervention === "failed sibling") {
+			const sibling = h.current().pipeline.workspaceSnapshot.views?.find((view) => view.filename === "other.yml");
+			if (!sibling) throw new Error("Missing conflicting View");
+			await act(async () => {
+				await h.current().pipeline.applyWorkspaceEdit({ type: "deleteView", viewId: sibling.id });
+			});
+		} else {
+			await h.refresh(vault.repository.readSnapshot(vault.request));
+			await favoriteMountedNote(h);
+			await act(async () => h.current().pipeline.undoWorkspaceEdit());
+			expect(workspaceNote(h, "notes/first.md")?.favorite).toBe(false);
+		}
+		await act(async () => {
+			gate.release();
+			await blocker;
+			await pending.done;
+		});
+
+		expect(vault.read(projectsPath)).toContain("Projects");
+		expect(vault.read(otherPath)).toBe(external);
+		expect(h.current().pipeline.canUndoWorkspaceEdit).toBe(intervention === "failed sibling");
+		expect(h.current().pipeline.canRedoWorkspaceEdit).toBe(intervention === "refreshed frame");
 	} finally {
 		vault.close();
 	}

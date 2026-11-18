@@ -241,7 +241,7 @@ function useWorkspaceEditApplier({
 	const apply = useCallback(
 		(edit: MobileWorkspaceEdit, options: WorkspaceEditOptions = {}) => {
 			const frame = snapshotState.workspaceSnapshotRef;
-			const viewWriteOrder = viewWritesByFrame.current.get(frame) ?? new WorkspaceViewWriteOrder();
+			const viewWriteOrder = viewWritesByFrame.current.get(frame) ?? new WorkspaceViewWriteOrder(repositoryRequest?.vaultRootUri);
 			viewWritesByFrame.current.set(frame, viewWriteOrder);
 			return applyWorkspaceEditNow({
 				analytics,
@@ -397,6 +397,7 @@ function publishAndPersistOptimisticEdit(
 		snapshotState,
 		syncEditors,
 	});
+	syncEditors?.markDirty(workspacePendingWritePaths(result.writes));
 	if (hasSavedViewWrites(result.writes)) options.onViewPersistence?.(persisted);
 	if (historyEntry?.pendingViewWrite) {
 		void persisted.then((saved) => settleWorkspaceViewHistory(historyEntry, saved, setWorkspaceHistory));
@@ -461,8 +462,6 @@ function publishOptimisticWorkspaceEdit(services: {
 		syncEditors,
 	} = services;
 	requestCreatedNoteFocus(syncEditors, edit, result);
-	if (result.writes.length > 0)
-		syncEditors?.markDirty(workspacePendingWritePaths(result.writes));
 	snapshotState.replaceWorkspaceSnapshot(optimisticSnapshot);
 	return recordWorkspaceEditHistory({
 		edit,

@@ -1,3 +1,4 @@
+import { registerWorkspaceViewWrite } from "../workspace/git/workspaceWriteQueue";
 import type { MobileWorkspaceWrite } from "../workspace/mobileWorkspaceEditing";
 
 type Acknowledgement = Promise<boolean>;
@@ -7,14 +8,21 @@ type Save = (prerequisites?: Acknowledgement) => Acknowledgement;
 export class WorkspaceViewWriteOrder {
 	private writes = new Map<string, Acknowledgement>();
 
+	constructor(private readonly rootUri?: string | null) {}
+
 	submit(writes: MobileWorkspaceWrite[], save: Save): Acknowledgement {
 		const paths = savedViewPaths(writes);
 		const acknowledged = save(this.prerequisites(paths));
 		for (const path of paths) this.writes.set(path, acknowledged);
-		if (paths.length) void acknowledged.then((saved) => {
+		if (paths.length) this.observe(paths, acknowledged);
+		return acknowledged;
+	}
+
+	private observe(paths: string[], acknowledged: Acknowledgement) {
+		if (this.rootUri) registerWorkspaceViewWrite(this.rootUri, acknowledged);
+		void acknowledged.then((saved) => {
 			if (saved) this.release(paths, acknowledged);
 		});
-		return acknowledged;
 	}
 
 	private prerequisites(paths: string[]): Acknowledgement | undefined {

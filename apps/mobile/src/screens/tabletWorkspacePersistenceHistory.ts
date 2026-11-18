@@ -14,6 +14,7 @@ type WorkspaceHistory = {
 	past: MobileWorkspaceHistoryEntry[];
 };
 type WorkspaceHistorySetter = Dispatch<SetStateAction<WorkspaceHistory>>;
+type HistoryFrame = { setWorkspaceHistory: WorkspaceHistorySetter; workspaceHistory: WorkspaceHistory };
 
 export function useWorkspaceHistoryControls({
 	applyWorkspaceEdit,
@@ -27,7 +28,7 @@ export function useWorkspaceHistoryControls({
 	setWorkspaceHistory: WorkspaceHistorySetter;
 	workspaceHistory: WorkspaceHistory;
 }) {
-	const historyPending = useRef(false);
+	const historyPending = useRef(new WeakSet<WorkspaceHistorySetter>());
 	const applyEntry = useCallback(
 		async (entry: MobileWorkspaceHistoryEntry, direction: "redo" | "undo") => {
 			const edits = direction === "undo" ? entry.undoEdits : entry.redoEdits;
@@ -44,19 +45,18 @@ export function useWorkspaceHistoryControls({
 		},
 		[applyWorkspaceEdit],
 	);
+	const frame = { setWorkspaceHistory, workspaceHistory };
 	const undoWorkspaceEdit = useHistoryDirection(
 		"undo",
 		applyEntry,
 		historyPending,
-		setWorkspaceHistory,
-		workspaceHistory,
+		frame,
 	);
 	const redoWorkspaceEdit = useHistoryDirection(
 		"redo",
 		applyEntry,
 		historyPending,
-		setWorkspaceHistory,
-		workspaceHistory,
+		frame,
 	);
 	return {
 		canRedoWorkspaceEdit: isHistoryEntryReady(workspaceHistory.future[0]),
@@ -70,45 +70,36 @@ function isHistoryEntryReady(entry: MobileWorkspaceHistoryEntry | undefined): en
 	return entry !== undefined && !entry.pendingViewWrite;
 }
 
+type HistoryDirection = "redo" | "undo";
+type ApplyHistoryEntry = (entry: MobileWorkspaceHistoryEntry, direction: HistoryDirection) => Promise<unknown>;
+type HistoryReplay = {
+	entry: MobileWorkspaceHistoryEntry;
+	applyEntry: ApplyHistoryEntry;
+	setWorkspaceHistory: WorkspaceHistorySetter;
+};
+
 function useHistoryDirection(
-	direction: "redo" | "undo",
-	applyEntry: (
-		entry: MobileWorkspaceHistoryEntry,
-		direction: "redo" | "undo",
-	) => Promise<unknown>,
-	historyPending: { current: boolean },
-	setWorkspaceHistory: WorkspaceHistorySetter,
-	workspaceHistory: WorkspaceHistory,
+	direction: HistoryDirection,
+	applyEntry: ApplyHistoryEntry,
+	historyPending: { current: WeakSet<WorkspaceHistorySetter> },
+	{ setWorkspaceHistory, workspaceHistory }: HistoryFrame,
 ) {
 	return useCallback(async () => {
-		const entry =
-			direction === "undo"
-				? workspaceHistory.past.at(-1)
-				: workspaceHistory.future[0];
-		if (!isHistoryEntryReady(entry) || historyPending.current) return;
-		historyPending.current = true;
+		const entry = direction === "undo" ? workspaceHistory.past.at(-1) : workspaceHistory.future[0];
+		if (!isHistoryEntryReady(entry) || historyPending.current.has(setWorkspaceHistory)) return;
+		historyPending.current.add(setWorkspaceHistory);
 		try {
-			if (!(await applyEntry(entry, direction))) return;
-			setWorkspaceHistory((current) => settleHistoryReplay({ direction, entry, current, invoked: workspaceHistory }));
+			await replayHistoryEntry(direction, { entry, applyEntry, setWorkspaceHistory });
 		} finally {
-			historyPending.current = false;
+			historyPending.current.delete(setWorkspaceHistory);
 		}
-	}, [
-		applyEntry,
-		direction,
-		historyPending,
-		setWorkspaceHistory,
-		workspaceHistory,
-	]);
+	}, [applyEntry, direction, historyPending, setWorkspaceHistory, workspaceHistory]);
 }
 
-function settleHistoryReplay({ direction, entry, current, invoked }: {
-	direction: "redo" | "undo";
-	entry: MobileWorkspaceHistoryEntry;
-	current: WorkspaceHistory;
-	invoked: WorkspaceHistory;
-}) {
-	return direction === "undo" ? settleUndo(current, entry) : settleRedo(current, entry, invoked.past);
+async function replayHistoryEntry(direction: HistoryDirection, replay: HistoryReplay) {
+	if (direction === "redo") return replayReservedRedo(replay);
+	const { entry, applyEntry, setWorkspaceHistory } = replay;
+	if (await applyEntry(entry, "undo")) setWorkspaceHistory((history) => settleUndo(history, entry));
 }
 
 function settleUndo(history: WorkspaceHistory, entry: MobileWorkspaceHistoryEntry): WorkspaceHistory {
@@ -119,12 +110,46 @@ function settleUndo(history: WorkspaceHistory, entry: MobileWorkspaceHistoryEntr
 	return { past, future };
 }
 
-function settleRedo(history: WorkspaceHistory, entry: MobileWorkspaceHistoryEntry, previousPast: MobileWorkspaceHistoryEntry[]): WorkspaceHistory {
-	const future = history.future.filter((candidate) => candidate !== entry);
-	if (history.future.includes(entry)) return { past: [...history.past, entry], future };
-	if (!history.past.length) return history;
-	const index = history.past.reduce((after, candidate, i) => previousPast.includes(candidate) ? i + 1 : after, 0);
-	return { past: [...history.past.slice(0, index), entry, ...history.past.slice(index)], future };
+async function replayReservedRedo({ entry, applyEntry, setWorkspaceHistory }: HistoryReplay) {
+	const reservation = { ...entry, pendingViewWrite: true as const };
+	setWorkspaceHistory((history) => reserveRedo(history, entry, reservation));
+	let saved = false;
+	try {
+		saved = Boolean(await applyEntry(entry, "redo"));
+	} finally {
+		setWorkspaceHistory((history) => settleReservedRedo({ history, entry, reservation, saved }));
+	}
+}
+
+function reserveRedo(history: WorkspaceHistory, entry: MobileWorkspaceHistoryEntry, reservation: MobileWorkspaceHistoryEntry) {
+	if (history.future[0] !== entry) return history;
+	return { past: [...history.past, reservation], future: [reservation, ...history.future.slice(1)] };
+}
+
+function settleReservedRedo({ history, entry, reservation, saved }: {
+	history: WorkspaceHistory;
+	entry: MobileWorkspaceHistoryEntry;
+	reservation: MobileWorkspaceHistoryEntry;
+	saved: boolean;
+}) {
+	if (!hasRedoReservation(history, reservation)) return history;
+	return {
+		past: settleHistoryReservation(history.past, reservation, saved ? entry : null),
+		future: settleHistoryReservation(history.future, reservation, saved ? null : entry),
+	};
+}
+
+function hasRedoReservation(history: WorkspaceHistory, reservation: MobileWorkspaceHistoryEntry) {
+	return history.past.includes(reservation) || history.future.includes(reservation);
+}
+
+function settleHistoryReservation(
+	entries: MobileWorkspaceHistoryEntry[],
+	reservation: MobileWorkspaceHistoryEntry,
+	replacement: MobileWorkspaceHistoryEntry | null,
+) {
+	if (!replacement) return entries.filter((entry) => entry !== reservation);
+	return entries.map((entry) => entry === reservation ? replacement : entry);
 }
 
 export function recordWorkspaceEditHistory({

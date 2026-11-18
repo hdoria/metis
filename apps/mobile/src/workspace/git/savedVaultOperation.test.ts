@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { createWorkspaceSyncEditors } from '../workspaceSyncEditors'
 import { runSavedVaultOperation } from './savedVaultOperation'
-import { persistWorkspaceOperations } from './workspaceWriteQueue'
+import { persistWorkspaceOperations, registerWorkspaceViewWrite } from './workspaceWriteQueue'
 
 it('flushes editor and disk before replacing the workspace, including on transport failure', async () => {
   const editors = createWorkspaceSyncEditors()
@@ -41,5 +41,32 @@ it('keeps the draft mounted and resumes editing if its disk save fails', async (
   expect(editors.generation()).toBe(0)
   fail = false
   await runSavedVaultOperation({ editors, rootUri: 'failed-operation', run, refresh })
+  expect(run).toHaveBeenCalledOnce()
+})
+
+
+it('refuses a late rejected View while the saved barrier waits and lets independent notes save', async () => {
+  const rootUri = 'saved-barrier-with-view-prerequisites'
+  const editors = createWorkspaceSyncEditors()
+  let release = () => {}
+  const acknowledged = new Promise<boolean>((resolve) => { release = () => resolve(true) })
+  const run = vi.fn(async () => 'unchanged' as const)
+  const refresh = vi.fn()
+  registerWorkspaceViewWrite(rootUri, acknowledged)
+  const saved = runSavedVaultOperation({ editors, rootUri, run, refresh })
+  const refused = expect(saved).rejects.toThrow('workspaceViewWriteNotAcknowledged')
+  await Promise.resolve()
+
+  let savedNote = false
+  registerWorkspaceViewWrite(rootUri, Promise.resolve(false))
+  await persistWorkspaceOperations(rootUri, [() => { savedNote = true }])
+  expect(savedNote).toBe(true)
+  expect(run).not.toHaveBeenCalled()
+  release()
+  await refused
+  expect(run).not.toHaveBeenCalled()
+  expect(refresh).not.toHaveBeenCalled()
+
+  await runSavedVaultOperation({ editors, rootUri, run, refresh })
   expect(run).toHaveBeenCalledOnce()
 })
