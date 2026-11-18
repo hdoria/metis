@@ -33,6 +33,10 @@ describe("App.integrations", () => {
         fireEvent.click(within(list).getByText("Test Project"));
         await screen.findByTestId("mock-editor", {}, { timeout: SLOW_APP_READY_TIMEOUT_MS });
         const menu = (id: string) => act(() => window.__metisTest?.dispatchBrowserMenuCommand?.(id));
+        const openReloadConfirmation = async () => {
+            await act(async () => window.__metisTest?.dispatchBrowserMenuCommand?.("vault-reload"));
+            return within(await screen.findByTestId("discard-confirm-dialog"));
+        };
         menu("edit-toggle-raw-editor");
         const raw = await screen.findByTestId("raw-editor-codemirror") as HTMLElement & { __cmView: EditorView };
         const type = (content: string) => act(() => raw.__cmView.dispatch({ changes: { from: 0, to: raw.__cmView.state.doc.length, insert: content } }));
@@ -40,13 +44,12 @@ describe("App.integrations", () => {
         type("draft");
         menu("file-save");
         await screen.findByText(/Conflict.*Reload Vault/i);
-        menu("vault-reload");
-        const cancel = await screen.findByRole("button", { name: "Cancel" });
-        fireEvent.click(cancel);
+        const cancelDialog = await openReloadConfirmation();
+        fireEvent.click(cancelDialog.getByRole("button", { name: "Cancel" }));
         expect(raw.__cmView.state.doc.toString()).toBe("draft");
         expect(disk).toBe("external");
-        menu("vault-reload");
-        fireEvent.click(await screen.findByTestId("discard-confirm-button"));
+        const confirmDialog = await openReloadConfirmation();
+        await act(async () => { fireEvent.click(confirmDialog.getByTestId("discard-confirm-button")); });
         await waitFor(() => expect(raw.__cmView.state.doc.toString()).toBe("external"));
         type("after recovery");
         menu("file-save");
