@@ -214,6 +214,23 @@ describe('RawEditorView behavior coverage', () => {
     expect(onContentChange).toHaveBeenLastCalledWith('/vault/b.md', 'flush on unmount')
   })
 
+  it.each(['debounce', 'save', 'unmount'] as const)('publishes a raw edit exactly once through %s and cleanup', mode => {
+    const onContentChange = vi.fn()
+    const onSave = vi.fn()
+    const { unmount } = render(<RawEditorView path="/vault/views/board.yml" content="before"
+      entries={[]} onContentChange={onContentChange} onSave={onSave} />)
+    const mirror = latestCodeMirrorCallbacks<{ onDocChange: (doc: string) => void; onSave: () => void }>()
+    act(() => {
+      mirror.onDocChange('after')
+      if (mode === 'debounce') vi.advanceTimersByTime(500)
+      if (mode === 'save') mirror.onSave()
+    })
+    unmount()
+    act(() => { vi.runOnlyPendingTimers() })
+    expect(onContentChange.mock.calls).toEqual([['/vault/views/board.yml', 'after']])
+    expect(onSave).toHaveBeenCalledTimes(mode === 'save' ? 1 : 0)
+  })
+
   it('opens the autocomplete dropdown, updates selection, inserts wikilinks, and tracks the insert event', () => {
     extractWikilinkQueryMock.mockReturnValue('alp')
     buildRawEditorAutocompleteStateMock.mockImplementation(({ onInsertTarget }: { onInsertTarget: (target: string) => void }) => ({

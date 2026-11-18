@@ -136,6 +136,7 @@ function useRawEditorPendingChanges({
     setYamlError(detectYamlError(doc))
     if (debounceRef.current) clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(() => {
+      debounceRef.current = null
       onContentChangeRef.current(pathRef.current, doc)
     }, DEBOUNCE_MS)
     },
