@@ -1,8 +1,9 @@
 //! Native counterpart of propertyTypes.ts and ScalarValueCell's text fallback.
 //! Override keys use the physical field spelling. YAML and relationship checks precede policy.
-use super::DisplayMode;
+use super::{inspector, DisplayMode};
 use crate::frontmatter::keys::{canonical_known_frontmatter_key, FrontmatterKey};
 use chrono::NaiveDate;
+use inspector::space as inspector_space;
 use regex::Regex;
 use std::sync::OnceLock;
 
@@ -36,6 +37,16 @@ fn bounded(text: &str, max: u32) -> bool {
     text.bytes().all(|b| b.is_ascii_digit()) && text.parse::<u32>().is_ok_and(|n| n <= max)
 }
 
+fn valid_alpha(value: &str) -> bool {
+    if value.is_empty() || value.parse::<f64>().is_ok_and(|n| (0.0..=1.0).contains(&n)) {
+        return true;
+    }
+    // cssFunctionalColor uses Number(value). The only non-decimal integers
+    // within its alpha range are zero and one, including leading zeroes.
+    static INTEGER_ALPHA: OnceLock<Regex> = OnceLock::new();
+    pattern(&INTEGER_ALPHA, r"(?i)^0[box]0*[01]$").is_match(value)
+}
+
 fn functional_color(text: &str) -> bool {
     let Some((name, args)) = text.strip_suffix(')').and_then(|s| s.split_once('(')) else {
         return false;
@@ -47,10 +58,8 @@ fn functional_color(text: &str) -> bool {
     if !(3..=4).contains(&args.len()) {
         return false;
     }
-    if let Some(alpha) = args.get(3) {
-        if !alpha.is_empty() && !alpha.parse::<f64>().is_ok_and(|a| (0.0..=1.0).contains(&a)) {
-            return false;
-        }
+    if args.get(3).is_some_and(|alpha| !valid_alpha(alpha)) {
+        return false;
     }
     match name {
         "rgb" | "rgba" => args[..3].iter().all(|c| bounded(c, 255)),
@@ -86,11 +95,6 @@ red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell
 sienna silver skyblue slateblue slategray slategrey snow springgreen
 steelblue tan teal thistle tomato turquoise violet wheat white
 whitesmoke yellow yellowgreen";
-
-// ECMAScript WhiteSpace + LineTerminator includes BOM and excludes NEXT LINE.
-fn inspector_space(ch: char) -> bool {
-    ch == '\u{feff}' || (ch.is_whitespace() && ch != '\u{85}')
-}
 
 impl FrontmatterKey<'_> {
     pub(super) fn inspector_identity(self) -> String {
@@ -214,6 +218,14 @@ impl ScalarText<'_> {
         self.0.chars().all(inspector_space)
     }
 
+    pub(super) fn for_yaml_style(self, plain: bool) -> Self {
+        if plain {
+            Self(self.0.trim_matches(inspector_space))
+        } else {
+            self
+        }
+    }
+
     fn plain_typed(self) -> bool {
         static NUMBER: OnceLock<Regex> = OnceLock::new();
         let number = pattern(&NUMBER, r"^-?[0-9]+(?:\.[0-9]+)?$");
@@ -222,24 +234,18 @@ impl ScalarText<'_> {
             &TIMESTAMP,
             r"^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:$|[Tt \t]+[0-9]{1,2}:)",
         );
-        let value = self.0.trim_matches(inspector_space);
-        timestamp.is_match(value) || number.is_match(value)
+        timestamp.is_match(self.0) || number.is_match(self.0)
     }
 
     pub(super) fn physical(self, plain: bool) -> bool {
         let value = self.0;
-        let atom = if plain {
-            value.trim_matches(inspector_space)
-        } else {
-            value
-        };
         !value
             .chars()
             .any(|c| c.is_control() && c != '\t' || matches!(c, '\u{85}' | '\u{2028}' | '\u{2029}'))
             && !(plain && self.plain_typed())
             && !crate::vault::contains_wikilink(value)
             && !matches!(
-                atom.to_ascii_lowercase().as_str(),
+                value.to_ascii_lowercase().as_str(),
                 "true" | "false" | "yes" | "no"
             )
     }
@@ -283,7 +289,7 @@ impl ScalarText<'_> {
     }
     fn css_color(self) -> bool {
         let value = self.0;
-        let lower = value.trim_matches(inspector_space).to_ascii_lowercase();
+        let lower = value.trim_matches(inspector_space).to_lowercase();
         self.hex()
             || NAMED_COLORS
                 .split_ascii_whitespace()

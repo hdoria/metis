@@ -21,6 +21,9 @@ it.each(fixtures.scalars)('$name matches the inspector scalar and display cell',
 
 it.each(fixtures.collisions)('$name matches the inspector collision identity', row => {
   const collisions = (yaml: string) => detectFrontmatterWarnings(`---\n${yaml}\n---\n`).collidingProperties.map(group => group.key)
+  if (row.projectedKeys) {
+    expect(Object.keys(parseFrontmatter(`---\n${row.yaml}\n---\n`))).toEqual(row.projectedKeys)
+  }
   expect(collisions(row.yaml)).toEqual(row.warnings)
   expect(collisions(`${row.yaml}\n"${row.key}": "Closed"`)).toEqual(row.afterInsert)
 })

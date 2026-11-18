@@ -1,6 +1,6 @@
 //! The semantic parser validates the mapping. Scanner tokens identify real root keys;
 //! all edits use byte ranges in the original UTF-8, never serializer output.
-use super::INELIGIBLE;
+use super::{inspector, INELIGIBLE};
 use crate::frontmatter::keys::{canonical_known_frontmatter_key, FrontmatterKey};
 use serde_yaml::{Mapping, Value};
 use std::collections::{HashMap, HashSet};
@@ -119,6 +119,27 @@ fn root_keys(yaml: &str) -> Result<Vec<RootKey>, String> {
     Ok(keys)
 }
 
+fn validate_key_projection(yaml: &str, keys: &[RootKey]) -> Result<(), String> {
+    let mut native = keys.iter().peekable();
+    for (index, line) in yaml.lines().enumerate() {
+        let visible = inspector::line_key(line);
+        if let Some(root) = native.next_if(|root| root.line == index) {
+            if visible.map(FrontmatterKey::as_str) != Some(root.name.as_str()) {
+                return Err(INELIGIBLE.into());
+            }
+        } else if visible.is_some_and(visible_lane) {
+            // A renderer-only field cannot be associated with a physical entry.
+            return Err(INELIGIBLE.into());
+        }
+    }
+    Ok(())
+}
+
+fn visible_lane(key: FrontmatterKey) -> bool {
+    let identity = key.inspector_identity();
+    FrontmatterKey::new(&identity).kanban_allowed()
+}
+
 fn source_entries(
     yaml: &str,
     offset: usize,
@@ -203,7 +224,9 @@ impl<'a> Document<'a> {
         {
             return Err(INELIGIBLE.into());
         }
-        let entries = source_entries(yaml, block.yaml.start, root_keys(yaml)?)?;
+        let keys = root_keys(yaml)?;
+        validate_key_projection(yaml, &keys)?;
+        let entries = source_entries(yaml, block.yaml.start, keys)?;
         let mapping = parse_mapping(yaml, &entries)?;
         Ok(Self {
             mapping,
@@ -213,7 +236,7 @@ impl<'a> Document<'a> {
         })
     }
 
-    pub fn span(&self, key: &str) -> Option<ScalarSpan> {
+    pub fn span(&self, key: &str) -> Option<ScalarSpan<'a>> {
         let entry = self.entries.get(key)?;
         if !self.content[entry.line.end..entry.following]
             .lines()
@@ -267,19 +290,24 @@ fn quote(value: &str) -> String {
     serde_json::to_string(value).expect("a Rust string serializes to JSON")
 }
 
-pub(super) struct ScalarSpan {
+pub(super) struct ScalarSpan<'a> {
+    pub raw_line_value: &'a str,
     value: Range<usize>,
     keep_comment_from: Option<usize>,
     pub plain: bool,
 }
 
-impl ScalarSpan {
-    fn from_entry(doc: &Document, entry: &Entry) -> Option<Self> {
+impl<'a> ScalarSpan<'a> {
+    fn from_entry(doc: &Document<'a>, entry: &Entry) -> Option<Self> {
         let tail = doc.content[entry.after_colon..entry.line.end].trim_end_matches(['\r', '\n']);
         let trimmed = tail.trim_start_matches([' ', '\t']);
         let start = tail.len() - trimmed.len();
         if trimmed.is_empty() || trimmed.starts_with('#') {
-            return Some(Self::empty(entry, trimmed.is_empty().then_some(start)));
+            return Some(Self::empty(
+                entry,
+                trimmed.is_empty().then_some(start),
+                tail,
+            ));
         }
         let plain = !trimmed.starts_with(['"', '\'']);
         if trimmed.starts_with(['|', '>', '[', '{', '!', '&', '*']) {
@@ -295,15 +323,17 @@ impl ScalarSpan {
         let begin = entry.after_colon + start;
         let end = begin + len;
         Some(Self {
+            raw_line_value: tail,
             value: begin..end,
             keep_comment_from: has_comment.then_some(end),
             plain,
         })
     }
 
-    fn empty(entry: &Entry, spaces: Option<usize>) -> Self {
+    fn empty(entry: &Entry, spaces: Option<usize>, raw_line_value: &'a str) -> Self {
         let point = entry.after_colon + spaces.unwrap_or(0);
         Self {
+            raw_line_value,
             value: point..point,
             keep_comment_from: None,
             plain: true,

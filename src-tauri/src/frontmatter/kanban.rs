@@ -1,3 +1,4 @@
+mod inspector;
 mod policy;
 mod syntax;
 #[cfg(test)]
@@ -112,30 +113,53 @@ fn field<'a>(doc: &'a Document, property: &'a str, modes: &Overrides) -> Field<'
     }
 }
 
+impl inspector::Scalar<'_> {
+    fn compatible(self, name: FrontmatterKey, mode: Option<DisplayMode>) -> bool {
+        let projected = ScalarText(self.text);
+        projected.physical(self.plain) && name.compatible(Some(projected), mode)
+    }
+}
+
 fn classify(doc: &Document, name: FrontmatterKey, mode: Option<DisplayMode>) -> Source {
     let key = name.as_str();
-    let value = doc.mapping.get(key);
-    if !name.compatible(value.and_then(Value::as_str).map(ScalarText), mode) {
-        return Source::Incompatible;
-    }
-    let Some(value) = value else {
-        return Source::Missing;
+    let Some(value) = doc.mapping.get(key) else {
+        return unassigned(Source::Missing, name, mode);
     };
     let Some(span) = doc.span(key) else {
         return Source::Incompatible;
     };
+    if !inspector::Scalar::parse(span.raw_line_value).is_some_and(|v| v.compatible(name, mode)) {
+        return Source::Incompatible;
+    }
     match value {
-        Value::Null => Source::Null,
-        Value::String(s) if ScalarText(s).physical(span.plain) => source_text(s),
+        Value::Null => unassigned(Source::Null, name, mode),
+        Value::String(s) => classify_yaml_text(ScalarText(s), span.plain, name, mode),
         _ => Source::Incompatible,
     }
 }
 
-fn source_text(text: &str) -> Source {
-    if ScalarText(text).blank() {
-        Source::Blank(text.into())
+fn unassigned(source: Source, name: FrontmatterKey, mode: Option<DisplayMode>) -> Source {
+    if name.compatible(None, mode) {
+        source
     } else {
-        Source::Text(text.into())
+        Source::Incompatible
+    }
+}
+
+fn classify_yaml_text(
+    text: ScalarText,
+    plain: bool,
+    name: FrontmatterKey,
+    mode: Option<DisplayMode>,
+) -> Source {
+    let projected = text.for_yaml_style(plain);
+    if !projected.physical(plain) || !name.compatible(Some(projected), mode) {
+        return Source::Incompatible;
+    }
+    if text.blank() {
+        Source::Blank(text.0.into())
+    } else {
+        Source::Text(text.0.into())
     }
 }
 

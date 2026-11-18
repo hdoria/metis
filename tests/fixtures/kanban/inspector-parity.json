@@ -173,6 +173,153 @@
       "source": {
         "kind": "incompatible"
       }
+    },
+    {
+      "name": "plain FEFF hex",
+      "key": "stage",
+      "yaml": "stage: \ufeff#0f9",
+      "parsed": "#0f9",
+      "override": null,
+      "display": "color",
+      "swatch": true,
+      "source": {
+        "kind": "incompatible"
+      }
+    },
+    {
+      "name": "plain FEFF hex under text override",
+      "key": "stage",
+      "yaml": "stage: \ufeff#0f9",
+      "parsed": "#0f9",
+      "override": "text",
+      "display": "text",
+      "swatch": true,
+      "source": {
+        "kind": "incompatible"
+      }
+    },
+    {
+      "name": "plain FEFF date",
+      "key": "stage",
+      "yaml": "stage: \ufeff3/8/26",
+      "parsed": "3/8/26",
+      "override": null,
+      "display": "date",
+      "swatch": false,
+      "source": {
+        "kind": "incompatible"
+      }
+    },
+    {
+      "name": "physical trailing quote parsed as date",
+      "key": "stage",
+      "yaml": "stage: 3/8/26'",
+      "parsed": "3/8/26",
+      "override": null,
+      "display": "date",
+      "swatch": false,
+      "source": {
+        "kind": "incompatible"
+      }
+    },
+    {
+      "name": "physical null rendered as hex",
+      "key": "stage",
+      "yaml": "stage: #0f9",
+      "parsed": "#0f9",
+      "override": null,
+      "display": "color",
+      "swatch": true,
+      "source": {
+        "kind": "incompatible"
+      }
+    },
+    {
+      "name": "plain FEFF URL",
+      "key": "stage",
+      "yaml": "stage: \ufeffexample.org",
+      "parsed": "example.org",
+      "override": null,
+      "display": "text",
+      "swatch": false,
+      "source": {
+        "kind": "incompatible"
+      }
+    },
+    {
+      "name": "quoted FEFF hex",
+      "key": "stage",
+      "yaml": "stage: '\ufeff#0f9'",
+      "parsed": "\ufeff#0f9",
+      "override": null,
+      "display": "text",
+      "swatch": false,
+      "source": {
+        "kind": "text",
+        "value": "\ufeff#0f9"
+      }
+    },
+    {
+      "name": "quoted FEFF date",
+      "key": "stage",
+      "yaml": "stage: '\ufeff3/8/26'",
+      "parsed": "\ufeff3/8/26",
+      "override": null,
+      "display": "text",
+      "swatch": false,
+      "source": {
+        "kind": "text",
+        "value": "\ufeff3/8/26"
+      }
+    },
+    {
+      "name": "plain source preserves FEFF",
+      "key": "stage",
+      "yaml": "stage: \ufeffReview\ufeff",
+      "parsed": "Review",
+      "override": null,
+      "display": "text",
+      "swatch": false,
+      "source": {
+        "kind": "text",
+        "value": "\ufeffReview\ufeff"
+      }
+    },
+    {
+      "name": "semantic plain hex with trailing comment",
+      "key": "stage",
+      "yaml": "stage: \ufeff#0f9 # retained",
+      "parsed": "#0f9 # retained",
+      "override": null,
+      "display": "text",
+      "swatch": false,
+      "source": {
+        "kind": "incompatible"
+      }
+    },
+    {
+      "name": "color name after Unicode lowercasing",
+      "key": "accentTint",
+      "yaml": "accentTint: blac\u212a",
+      "parsed": "blac\u212a",
+      "override": null,
+      "display": "color",
+      "swatch": true,
+      "source": {
+        "kind": "incompatible"
+      }
+    },
+    {
+      "name": "color with inspector numeric alpha",
+      "key": "accentTint",
+      "yaml": "accentTint: rgba(1,2,3,0x1)",
+      "parsed": "rgba(1,2,3,0x1)",
+      "override": null,
+      "display": "color",
+      "swatch": true,
+      "source": {
+        "kind": "incompatible"
+      }
     }
   ],
   "collisions": [
@@ -212,6 +359,58 @@
       "warnings": [],
       "afterInsert": [
         "key"
+      ]
+    },
+    {
+      "name": "prospective inspector delimiter 'stage: detail': Old",
+      "key": "stage",
+      "yaml": "'stage: detail': Old",
+      "warnings": [],
+      "afterInsert": [
+        "stage"
+      ],
+      "projectedKeys": [
+        "stage"
+      ]
+    },
+    {
+      "name": "existing inspector delimiter 'stage: detail': Old",
+      "key": "stage",
+      "yaml": "'stage: detail': Old\nstage: Open",
+      "warnings": [
+        "stage"
+      ],
+      "afterInsert": [
+        "stage"
+      ],
+      "projectedKeys": [
+        "stage"
+      ]
+    },
+    {
+      "name": "prospective inspector delimiter stage:detail: Old",
+      "key": "stage",
+      "yaml": "stage:detail: Old",
+      "warnings": [],
+      "afterInsert": [
+        "stage"
+      ],
+      "projectedKeys": [
+        "stage"
+      ]
+    },
+    {
+      "name": "existing inspector delimiter stage:detail: Old",
+      "key": "stage",
+      "yaml": "stage:detail: Old\nstage: Open",
+      "warnings": [
+        "stage"
+      ],
+      "afterInsert": [
+        "stage"
+      ],
+      "projectedKeys": [
+        "stage"
       ]
     }
   ]

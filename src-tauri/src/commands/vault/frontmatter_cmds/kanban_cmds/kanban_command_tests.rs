@@ -236,6 +236,11 @@ fn kanban_matches_inspector_parity_fixtures_and_rejects_unsafe_publication() {
                 .contains(&row["key"]),
             eligible
         );
+        if row["source"]["kind"] == "text" {
+            let unchanged = file.move_to(row["source"]["value"].clone()).unwrap();
+            assert_eq!(unchanged["outcome"], "unchanged");
+            file.assert_untouched();
+        }
         let moved = file.move_to(json!("reviewed"));
         if eligible {
             assert_eq!(moved.unwrap()["outcome"], "written");
