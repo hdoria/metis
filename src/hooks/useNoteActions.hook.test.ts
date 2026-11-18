@@ -1,3 +1,4 @@
+import { createDeferred } from './useTabManagement.test-utils'
 import { useRegisterEditorContentFlushes } from '../components/editorContentFlushRegistration'
 import { flushEditorContent } from '../utils/autoSave'
 import { persistContent } from './useSaveNote'
@@ -296,6 +297,39 @@ describe('useNoteActions hook', () => {
     expect(getCachedNoteContentEntry(card.path)?.value).toBe(content)
   })
 
+  it.each([[true, false], [true, true], [false, false], [false, true]])('checks confirmations before applying a delayed projection (same path %s, recovery %s)', async (same, recovery) => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const { card, entry, original } = cardFixture()
+    const other = '/real/notes/other.md'
+    const mutated = same ? card.path : other
+    const closed = original.replace('Active', 'Closed')
+    const reviewed = original.replace('Active', 'Reviewed')
+    const index = new Map<string, string | null>()
+    const projection = createDeferred<VaultEntry>()
+    const started = createDeferred<void>()
+    const read = vi.fn(() => { started.resolve(); return projection.promise })
+    if (recovery) read.mockRejectedValueOnce(new Error('io'))
+    vi.mocked(invoke).mockImplementation(async cmd => {
+      if (cmd === 'move_kanban_card') return { outcome: 'written', revision: hash(closed), content: closed }
+      if (cmd === 'reload_vault_entry') return read()
+      return reviewed
+    })
+    const { result } = renderHook(() => useNoteActions({ ...makeConfig([entry, makeEntry({ path: other })]),
+      updateEntry: (path, patch) => { if (patch.status !== undefined) index.set(path, patch.status) },
+    }))
+    await act(() => result.current.openTabWithContent(entry, original))
+    const move = result.current.moveCard(card, 'Status', 'Closed')
+    await act(() => started.promise)
+    expect(result.current.tabs[0]).toMatchObject({ content: closed, base: { content: closed, revision: hash(closed) } })
+    await act(() => result.current.handleUpdateFrontmatter(mutated, 'status', 'Reviewed'))
+    expect(index.get(mutated)).toBe('Reviewed')
+    projection.resolve({ ...entry, status: 'Closed' })
+    await expect(move).resolves.toBe('written')
+    expect(index.get(card.path)).toBe(same ? 'Reviewed' : 'Closed')
+    expect(index.get(mutated)).toBe('Reviewed')
+    expect(result.current.tabs[0].content).toBe(same ? reviewed : closed)
+  })
+
   it('keeps the acknowledged receipt when both index refreshes fail', async () => {
     vi.mocked(isTauri).mockReturnValue(true)
     const { card, entry, original } = cardFixture()
@@ -305,10 +339,10 @@ describe('useNoteActions hook', () => {
     const { result } = renderHook(() => useNoteActions({ ...makeConfig([entry]), onContentConfirmed, reloadVault }))
     await act(() => result.current.openTabWithContent(entry, original))
     vi.mocked(invoke).mockResolvedValueOnce({ outcome: 'written', revision: hash(content), content })
-      .mockRejectedValueOnce(new Error('missing'))
+      .mockRejectedValueOnce(new Error('io')).mockRejectedValueOnce(new Error('unavailable'))
     await act(async () => expect(await result.current.moveCard(card, 'Status', 'Closed')).toBe('written'))
-    expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).toEqual(['move_kanban_card', 'reload_vault_entry'])
-    expect(reloadVault).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(invoke).mock.calls.map(([cmd]) => cmd)).toEqual(['move_kanban_card', 'reload_vault_entry', 'reload_vault_entry'])
+    expect(reloadVault).not.toHaveBeenCalled()
     expect(onContentConfirmed).toHaveBeenCalledExactlyOnceWith(card.path, content)
     expect(result.current.tabs[0]).toMatchObject({ content, base: { content, revision: hash(content) } })
     expect(getCachedNoteContentEntry(card.path)?.value).toBe(content)

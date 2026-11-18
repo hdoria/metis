@@ -23,9 +23,13 @@ async fn excluded_saved_view_directory_preserves_owned_yaml_edits() {
             .is_err());
         for name in ["status.yml", "local.yml"] {
             let excluded = views.join(name);
-            let result =
-                is_saved_view_file(excluded.to_string_lossy().into_owned(), vault.clone(), None)
-                    .await;
+            let result = is_saved_view_file(
+                excluded.to_string_lossy().into_owned(),
+                vault.clone(),
+                None,
+                None,
+            )
+            .await;
             assert_eq!(result, Err("ineligible".into()));
             let write = save_note_content(excluded, "invalid".into(), root.clone(), None).await;
             assert_eq!(write, Err("ineligible".into()));
@@ -34,7 +38,13 @@ async fn excluded_saved_view_directory_preserves_owned_yaml_edits() {
         assert!(!dir.path().join("absent").exists());
 
         assert_eq!(
-            is_saved_view_file(settings.to_string_lossy().into_owned(), vault.clone(), None).await,
+            is_saved_view_file(
+                settings.to_string_lossy().into_owned(),
+                vault.clone(),
+                None,
+                None
+            )
+            .await,
             Ok(false)
         );
         assert_eq!(
@@ -62,6 +72,7 @@ async fn unresolved_saved_view_directory_propagates_lookup_errors() {
     let classified = is_saved_view_file(
         settings.to_string_lossy().into_owned(),
         Some(dir.path().to_string_lossy().into_owned()),
+        None,
         None,
     )
     .await;
@@ -105,6 +116,7 @@ async fn named_view_classifier_matches_only_the_intended_owned_file() {
             path.to_string_lossy().into_owned(),
             Some(dir.path().to_string_lossy().into_owned()),
             Some("board.yml".into()),
+            None,
         )
     };
     assert_eq!(matches(&alias).await, Ok(true));
@@ -125,4 +137,20 @@ async fn named_view_classifier_matches_only_the_intended_owned_file() {
     assert!(matches(&foreign).await.is_err());
     fs::remove_file(&intended).unwrap();
     assert!(matches(&alias).await.is_err());
+}
+
+#[tokio::test]
+async fn unnamed_view_classifier_rejects_a_candidate_owner() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("ordinary.txt");
+    fs::write(&path, "note").unwrap();
+    let root = dir.path().to_string_lossy().to_string();
+    assert!(is_saved_view_file(
+        path.to_string_lossy().into_owned(),
+        Some(root.clone()),
+        None,
+        Some(root)
+    )
+    .await
+    .is_err());
 }

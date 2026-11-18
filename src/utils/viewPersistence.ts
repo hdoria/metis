@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { isTauri, mockInvoke } from '../mock-tauri'
 import type { ViewDefinition, ViewFile } from '../types'
 import { joinVaultPath, notePathsMatch } from './notePathIdentity'
-import type { DocumentBase } from '../lib/vaultBackend/contentRevision'
+import type { MutationTab } from './editorMutationFlush'
 import { viewVaultPath } from './viewIdentity'
 import { buildFilterGroupEdit, plainFilterDraft } from './viewFilterDraft'
 import type { ViewDefinitionPatch, ViewPresentationPatch } from './viewSchema'
@@ -69,27 +69,26 @@ export async function deleteSavedView(view: ViewFile, fallbackVaultPath: string)
   }
 }
 
-interface EditorTab { entry: { path: string }; base?: DocumentBase }
-
-function mightBeRawView(tab: EditorTab, roots: string[]) {
-  const owner = tab.base?.vaultPath
-  return !owner || roots.some(root => notePathsMatch(root, owner))
-}
-
-function viewPaths(view: ViewFile, fallback: string) {
-  const owner = view.rootPath ?? fallback
+export function viewPaths(view: ViewFile, fallback: string) {
   const nativeOwner = viewVaultPath(view, fallback)
+  const owner = view.rootPath ?? nativeOwner
   const relativePath = 'views/' + view.filename
   return { owner, nativeOwner, logical: joinVaultPath(owner, relativePath), native: joinVaultPath(nativeOwner, relativePath) }
 }
 
-export async function rawViewPath(tab: EditorTab | undefined, view: ViewFile, fallback: string) {
-  const paths = viewPaths(view, fallback)
+function candidateVaultPath(tab: MutationTab, paths: ReturnType<typeof viewPaths>) {
+  const owner = tab.entry.workspace?.path ?? tab.base?.vaultPath
+  return [paths.owner, paths.nativeOwner].some(root => notePathsMatch(root, owner)) ? undefined : owner
+}
+
+export async function rawViewPath(tab: MutationTab | undefined, view: ViewFile, paths: ReturnType<typeof viewPaths>) {
   if (!tab) return paths.native
   const path = tab.entry.path
-  if (notePathsMatch(path, paths.native)) return path
-  if (view.rootPath && notePathsMatch(path, paths.logical)) return path
-  if (!mightBeRawView(tab, [paths.owner, paths.nativeOwner])) return paths.native
-  const matches = await invoke<boolean>('is_saved_view_file', { path, vaultPath: paths.nativeOwner, filename: view.filename })
+  const otherOwner = candidateVaultPath(tab, paths)
+  if (!otherOwner && [paths.native, paths.logical].some(known => notePathsMatch(path, known))) return path
+  const candidateOwner = otherOwner ? { candidateVaultPath: otherOwner } : {}
+  const matches = await invoke<boolean>('is_saved_view_file', {
+    path, vaultPath: paths.nativeOwner, filename: view.filename, ...candidateOwner,
+  })
   return matches ? path : paths.native
 }

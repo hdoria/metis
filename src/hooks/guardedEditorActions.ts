@@ -4,9 +4,10 @@ import type { CardSnapshot, InspectKanbanCardsRequest, KanbanSource, MoveKanbanC
 import { createTauriVaultBackend } from '../lib/vaultBackend'
 import type { VaultEntry, ViewFile } from '../types'
 import { isTauri } from '../mock-tauri'
-import { coordinateEditorMutation, type MutationCheckpoint, type MutationEditor } from '../utils/editorMutationFlush'
+import { captureDocumentConfirmation, withObservedDocumentWrites } from '../utils/documentWriteLane'
+import { coordinateEditorMutation, coordinateObservedMutation, type MutationTab, type MutationCheckpoint, type MutationEditor } from '../utils/editorMutationFlush'
 import { findByNotePath } from '../utils/notePathIdentity'
-import { observedRevision, rawViewPath, type ViewWriteReceipt } from '../utils/viewPersistence'
+import { observedRevision, rawViewPath, viewPaths, type ViewWriteReceipt } from '../utils/viewPersistence'
 import { applyConfirmedContent } from './frontmatterOps'
 import { cacheNoteContent } from './noteContentCache'
 import { readOwnerDisplayModeOverrides } from './useVaultConfig'
@@ -70,19 +71,18 @@ async function publishCardMove(card: CardSnapshot, property: string, destination
 }
 
 async function refreshCardEntry(config: NoteActionsConfig, card: CardSnapshot) {
-  try {
-    const entry = await createTauriVaultBackend(card.vaultPath).files.reloadEntry(card.path)
-    // The index retains its configured path, workspace identity, and Git creation date.
-    const fields: Partial<VaultEntry> = { ...entry }
-    delete fields.path
-    delete fields.workspace
-    delete fields.createdAt
-    const indexPath = findByNotePath(config.entries, card.path)?.path ?? card.path
-    config.updateEntry(indexPath, fields)
-  } catch {
-    // Receipt and publication are already confirmed. Let a full scan recover the index.
-    await config.reloadVault?.().catch(() => {})
-  }
+  const isCurrent = captureDocumentConfirmation(card.path)
+  const files = createTauriVaultBackend(card.vaultPath).files
+  const load = () => files.reloadEntry(card.path)
+  const entry = await load().catch(() => isCurrent() ? load().catch(() => undefined) : undefined)
+  if (!entry || !isCurrent()) return
+  // The index retains its configured path, workspace identity, and Git creation date.
+  const fields: Partial<VaultEntry> = { ...entry }
+  delete fields.path
+  delete fields.workspace
+  delete fields.createdAt
+  const indexPath = findByNotePath(config.entries, card.path)?.path ?? card.path
+  config.updateEntry(indexPath, fields)
 }
 
 async function adoptCardMove(editor: ActionEditor, card: CardSnapshot, receipt: MoveKanbanCardResult, checkpoint: MutationCheckpoint) {
@@ -103,22 +103,35 @@ export async function moveGuardedCard(editor: ActionEditor, card: CardSnapshot, 
   })
 }
 
-async function resolveViewEditor(editor: ActionEditor, view: ViewFile, fallback: string) {
-  const tab = editor.openTab()
-  const path = await rawViewPath(tab, view, fallback)
-  const sameTab = () => editor.openTab()?.base === tab?.base
-  if (!sameTab()) throw new Error('stale')
-  const rawEditor = { ...editor, publishAndCheckDraft: (p: string) => !sameTab() || editor.publishAndCheckDraft(p) }
-  return { path, rawEditor }
+function viewTabIdentity(tab?: MutationTab) {
+  if (!tab) return []
+  return [tab.entry.path, tab.entry.workspace?.path, tab.base ?? tab.entry, tab.base?.vaultPath] as const
+}
+
+function captureViewTab(tab?: MutationTab) {
+  const observed = viewTabIdentity(tab)
+  return (latest?: MutationTab) => {
+    const current = viewTabIdentity(latest)
+    return current.length === observed.length && observed.every((field, index) => current[index] === field)
+  }
 }
 
 export async function guardViewPresentation(editor: ActionEditor, view: ViewFile, fallback: string, write: () => Promise<ViewWriteReceipt>) {
   requireNative()
   const observed = observedRevision(view)
-  const { path, rawEditor } = await resolveViewEditor(editor, view, fallback)
-  await coordinateEditorMutation(rawEditor, path, observed, async checkpoint => {
-    if (checkpoint.revision !== observed) throw new Error('stale')
-    const receipt = await write()
-    applyReceipt(editor, path, receipt, checkpoint)
+  const paths = viewPaths(view, fallback)
+  const tab = editor.openTab()
+  const sameTab = captureViewTab(tab)
+  const known = [paths.native, paths.logical]
+  const candidates = tab ? [...known, tab.entry.path] : known
+  await withObservedDocumentWrites(candidates, async select => {
+    const path = await rawViewPath(tab, view, paths)
+    if (!sameTab(editor.openTab())) throw new Error('stale')
+    const rawEditor = { ...editor, publishAndCheckDraft: (p: string) => !sameTab(editor.openTab()) || editor.publishAndCheckDraft(p) }
+    await coordinateObservedMutation(rawEditor, { path, revision: observed }, async checkpoint => {
+      if (checkpoint.revision !== observed) throw new Error('stale')
+      const receipt = await write()
+      applyReceipt(editor, path, receipt, checkpoint)
+    }, select([...known, path]))
   })
 }

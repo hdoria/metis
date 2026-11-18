@@ -1,5 +1,5 @@
 import { captureDocumentLineage, nativeFileRevision, type DocumentBase } from '../lib/vaultBackend/contentRevision'
-import { afterSuccessfulDocumentWrites } from './documentWriteLane'
+import { withObservedDocumentWrites } from './documentWriteLane'
 import { notePathsMatch } from './notePathIdentity'
 
 interface EditorMutationFlushOptions {
@@ -20,8 +20,13 @@ export async function persistEditorStateBeforeMutation({
   await savePendingForPath?.(path)
 }
 
+export interface MutationTab {
+  entry: { path: string; workspace?: { path: string } }
+  base?: DocumentBase
+}
+
 export interface MutationEditor {
-  openTab: () => { entry: { path: string }; base?: DocumentBase } | undefined
+  openTab: () => MutationTab | undefined
   publishAndCheckDraft: (path: string) => boolean
   drainEditor: (path: string) => Promise<boolean>
 }
@@ -87,10 +92,19 @@ export async function coordinateEditorMutation<T>(
   editor: MutationEditor, path: string, observedRevision: string,
   operation: (checkpoint: MutationCheckpoint) => Promise<T>,
 ): Promise<T> {
-  const drain = () => drainMutationEditor(editor, path)
-  return afterSuccessfulDocumentWrites(path, drain, async ({ editorPath, start, drained, bytes }) => {
+  return withObservedDocumentWrites([path], select =>
+    coordinateObservedMutation(editor, { path, revision: observedRevision }, operation, select([path])))
+}
+
+export async function coordinateObservedMutation<T>(
+  editor: MutationEditor, target: { path: string; revision: string },
+  operation: (checkpoint: MutationCheckpoint) => Promise<T>,
+  acquire: (next: () => Promise<T>) => Promise<T>,
+): Promise<T> {
+  const { editorPath, start, drained, bytes } = await drainMutationEditor(editor, target.path)
+  return acquire(async () => {
     const isCurrent = () => !editor.publishAndCheckDraft(editorPath) && start.isCurrent() && bytes === start.confirmedBytes()
-    const revision = await mutationRevision(observedRevision, start.bytes, bytes, drained)
+    const revision = await mutationRevision(target.revision, start.bytes, bytes, drained)
     return operation(checkedCheckpoint({ editorPath, revision, isCurrent }))
   })
 }

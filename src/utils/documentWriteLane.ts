@@ -1,6 +1,7 @@
 import { normalizeNotePathForIdentity } from './notePathIdentity'
 
 interface DocumentLane {
+  confirmations: number
   tail?: Promise<unknown>
   failureObservers: Set<(error: unknown) => void>
 }
@@ -10,7 +11,7 @@ const writes = new Map<string, DocumentLane>()
 function documentLane(key: string): DocumentLane {
   const existing = writes.get(key)
   if (existing) return existing
-  const lane: DocumentLane = { failureObservers: new Set() }
+  const lane: DocumentLane = { confirmations: 0, failureObservers: new Set() }
   writes.set(key, lane)
   return lane
 }
@@ -35,25 +36,58 @@ export async function inDocumentWriteLane<T>(path: string, operation: () => Prom
   }
 }
 
-// Observe predecessors from the start of the renderer drain through lane acquisition.
-// An ordinary save may proceed after rejection; an explicit mutation keeps that failure.
-export async function afterSuccessfulDocumentWrites<S, T>(
-  path: string, drain: () => Promise<S>, operation: (state: S) => Promise<T>,
-): Promise<T> {
-  const key = normalizeNotePathForIdentity(path)
+// A projection lives inside a document lane. Track confirmations only for active lanes.
+export function recordDocumentConfirmation(path: string) {
+  const lane = writes.get(normalizeNotePathForIdentity(path))
+  if (lane) lane.confirmations++
+}
+
+export function captureDocumentConfirmation(path: string) {
+  const lane = writes.get(normalizeNotePathForIdentity(path))
+  const observed = lane?.confirmations
+  return () => lane?.confirmations === observed
+}
+
+function observeLane(key: string) {
   const lane = documentLane(key)
   let failure: { error: unknown } | undefined
   const observe = (error: unknown) => { failure ??= { error } }
   lane.failureObservers.add(observe)
-  try {
-    const state = await drain()
-    return await inDocumentWriteLane(path, () => {
+  return {
+    requireSuccess() { if (failure) throw failure.error },
+    release() {
       lane.failureObservers.delete(observe)
-      if (failure) throw failure.error
-      return operation(state)
+      releaseIdleLane(key, lane)
+    },
+  }
+}
+
+type AcquireDocumentWrites = <T>(operation: () => Promise<T>) => Promise<T>
+
+function uniqueLaneKeys(paths: string[]) {
+  return [...new Set(paths.map(normalizeNotePathForIdentity))].sort()
+}
+
+// Observe candidate failures before any asynchronous identification or editor flush.
+// Acquire only confirmed aliases, in a stable order, after the renderer drain.
+export async function withObservedDocumentWrites<T>(paths: string[], run: (select: (paths: string[]) => AcquireDocumentWrites) => Promise<T>) {
+  const observers = new Map(uniqueLaneKeys(paths).map(key => [key, observeLane(key)]))
+  function select(confirmed: string[]): AcquireDocumentWrites {
+    const targets = uniqueLaneKeys(confirmed).map(key => {
+      const observer = observers.get(key)
+      if (!observer) throw new Error('unavailable')
+      observer.requireSuccess()
+      return { key, observer }
     })
+    return operation => targets.reduceRight((next, { key, observer }) => () =>
+      inDocumentWriteLane(key, () => {
+        observer.requireSuccess()
+        return next()
+      }), operation)()
+  }
+  try {
+    return await run(select)
   } finally {
-    lane.failureObservers.delete(observe)
-    releaseIdleLane(key, lane)
+    for (const observer of observers.values()) observer.release()
   }
 }

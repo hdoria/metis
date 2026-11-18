@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { nativeDocumentRequiresRevision, nativeFileRevision, recordRejectedBase, type DocumentBase } from "../lib/vaultBackend/contentRevision";
-import { inDocumentWriteLane } from "../utils/documentWriteLane";
+import { inDocumentWriteLane, recordDocumentConfirmation } from "../utils/documentWriteLane";
 import { useCallback } from "react";
 import { isTauri, mockInvoke, updateMockContent } from "../mock-tauri";
 import { cacheNoteContent } from "./useTabManagement";
@@ -33,6 +33,7 @@ async function saveNative(path: string, content: string, base?: DocumentBase) {
 	} else {
 		await invoke("save_note_content", { path, content, expectedRevision, vaultPath });
 	}
+	recordDocumentConfirmation(path);
 	if (base) {
 		base.content = content;
 		delete base.revision;

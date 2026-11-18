@@ -25,14 +25,7 @@ pub(crate) struct VaultBoundary {
 
 impl VaultBoundary {
     pub(crate) fn from_request(requested_vault_path: Option<&str>) -> Result<Self, String> {
-        #[cfg(not(test))]
-        let list = vault_list::load_vault_list()?;
-        #[cfg(test)]
-        let list = vault_list::VaultList {
-            // Tests supply their own disposable registry, independent of user settings.
-            hidden_defaults: requested_vault_path.iter().map(|p| p.to_string()).collect(),
-            ..Default::default()
-        };
+        let list = registry_for_request(requested_vault_path.as_slice())?;
         Self::from_registry(requested_vault_path, &list)
     }
 
@@ -145,6 +138,56 @@ impl VaultBoundary {
             .strip_prefix(&self.canonical_root)
             .map(|_| ())
             .map_err(|_| ACTIVE_VAULT_PATH_ERROR.to_string())
+    }
+}
+
+#[cfg(not(test))]
+fn registry_for_request(_requested: &[&str]) -> Result<vault_list::VaultList, String> {
+    vault_list::load_vault_list()
+}
+
+#[cfg(test)]
+fn registry_for_request(requested: &[&str]) -> Result<vault_list::VaultList, String> {
+    // Tests supply disposable roots instead of reading the user's registry.
+    Ok(vault_list::VaultList {
+        hidden_defaults: requested.iter().map(|path| path.to_string()).collect(),
+        ..Default::default()
+    })
+}
+
+pub(super) struct NamedViewCandidate<'a> {
+    pub owner: &'a str,
+    pub candidate_owner: &'a str,
+    pub path: &'a str,
+    pub filename: &'a str,
+}
+
+impl NamedViewCandidate<'_> {
+    pub(super) fn classify(&self) -> Result<bool, String> {
+        self.matches(&registry_for_request(&[self.owner, self.candidate_owner])?)
+    }
+
+    fn matches(&self, registry: &vault_list::VaultList) -> Result<bool, String> {
+        validate_view_filename(self.filename)?;
+        if self.owner.trim().is_empty() || self.candidate_owner.trim().is_empty() {
+            return Err("ineligible".into());
+        }
+        let selected = VaultBoundary::from_registry(Some(self.owner), registry)?;
+        let tab = VaultBoundary::from_registry(Some(self.candidate_owner), registry)?;
+        let requested = tab.requested_path(self.path);
+        let scope = WriteScope::new(&tab.canonical_root)?;
+        scope.validate(requested.parent().ok_or("ineligible")?)?;
+        let physical = scope.resolve(&requested)?;
+        if !std::fs::metadata(physical)
+            .map_err(crate::vault::guarded_write::io_code)?
+            .is_file()
+        {
+            return Err("ineligible".into());
+        }
+        if selected.canonical_root != tab.canonical_root {
+            return Ok(false);
+        }
+        selected.saved_view_path(&requested.to_string_lossy(), Some(self.filename))
     }
 }
 
@@ -479,6 +522,57 @@ mod tests {
             ..list
         };
         assert!(VaultBoundary::from_registry(Some(root), &list).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn named_view_candidate_requires_both_registered_owners_and_a_scoped_tab() {
+        let a = tempfile::tempdir().unwrap();
+        let b = tempfile::tempdir().unwrap();
+        let alias_dir = tempfile::tempdir().unwrap();
+        let alias = alias_dir.path().join("b-alias");
+        std::os::unix::fs::symlink(b.path(), &alias).unwrap();
+        let a_root = a.path().to_str().unwrap();
+        let b_root = b.path().to_str().unwrap();
+        let alias_root = alias.to_str().unwrap();
+        std::fs::create_dir(b.path().join("views")).unwrap();
+        let board = b.path().join("views/board.yml");
+        std::fs::write(&board, "name: Board").unwrap();
+        std::fs::write(a.path().join("ordinary.txt"), "ordinary").unwrap();
+        std::fs::write(b.path().join("board.yml"), "homonym").unwrap();
+        std::os::unix::fs::symlink(&board, b.path().join("alias.txt")).unwrap();
+        let registry = VaultList {
+            hidden_defaults: vec![a_root.into(), b_root.into()],
+            ..Default::default()
+        };
+        let matches = |candidate_owner, path| {
+            NamedViewCandidate {
+                owner: b_root,
+                candidate_owner,
+                path,
+                filename: "board.yml",
+            }
+            .matches(&registry)
+        };
+        assert_eq!(matches(a_root, "ordinary.txt"), Ok(false));
+        assert_eq!(matches(alias_root, "alias.txt"), Ok(true));
+        assert_eq!(matches(alias_root, "board.yml"), Ok(false));
+        assert!(matches(a_root, board.to_str().unwrap()).is_err());
+        let foreign_leaf = b.path().join("cross-link.txt");
+        std::os::unix::fs::symlink(a.path().join("ordinary.txt"), &foreign_leaf).unwrap();
+        assert!(matches(a_root, foreign_leaf.to_str().unwrap()).is_err());
+        let unregistered = VaultList {
+            hidden_defaults: vec![b_root.into()],
+            ..Default::default()
+        };
+        assert!(NamedViewCandidate {
+            owner: b_root,
+            candidate_owner: a_root,
+            path: "ordinary.txt",
+            filename: "board.yml",
+        }
+        .matches(&unregistered)
+        .is_err());
     }
 
     #[cfg(unix)]

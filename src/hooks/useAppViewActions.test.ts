@@ -8,6 +8,8 @@ import { availableViewFields, useAppViewActions } from './useAppViewActions'
 import { createHash } from 'node:crypto'
 import type { VaultEntry } from '../types'
 import { useNoteActions } from './useNoteActions'
+import { createDeferred, makeEntry } from './useTabManagement.test-utils'
+import { inDocumentWriteLane } from '../utils/documentWriteLane'
 import { useDialogs } from './useDialogs'
 
 const nativeInvoke = vi.fn()
@@ -28,7 +30,7 @@ const VIEW: ViewFile = {
   },
 }
 
-function renderViewActions(views: ViewFile[], drainEditor = vi.fn().mockResolvedValue(false)) {
+function renderViewActions(views: ViewFile[], drainEditor = vi.fn().mockResolvedValue(false), hasEditorDraft?: (path: string) => boolean) {
   const vault = {
     markVaultUnavailable: vi.fn(),
     reloadFolders: vi.fn(),
@@ -43,7 +45,7 @@ function renderViewActions(views: ViewFile[], drainEditor = vi.fn().mockResolved
     const dialogs = useDialogs()
     const notes = useNoteActions({
       vaultPath: props.path, entries: [], addEntry: vi.fn(), removeEntry: vi.fn(),
-      setToastMessage, updateEntry: vi.fn(), drainEditor,
+      setToastMessage, updateEntry: vi.fn(), drainEditor, hasEditorDraft,
     })
     return { notes, cancelEdit: dialogs.closeCreateView, ...useAppViewActions({
       editingView: dialogs.editingView,
@@ -275,6 +277,98 @@ describe('desktop saved view actions', () => {
     expect(nativeInvoke).toHaveBeenCalledWith('is_saved_view_file', { path, vaultPath: '/original', filename: VIEW.filename })
     expect(nativeInvoke.mock.calls.some(([cmd]) => cmd === 'save_view_cmd')).toBe(!matches)
     expect(result.current.notes.tabs[0].content).toBe('original')
+  })
+
+  it.each([
+    ['known', false, true], ['known', true, true], ['candidate', true, true], ['candidate', false, false], ['baseless', true, true],
+  ] as const)('observes a %s predecessor during delayed identification (matched %s, busy %s)', async (lane, match, blocked) => {
+    const bytes = 'name: Projects'
+    const observed = { ...VIEW, revision: createHash('sha256').update(bytes).digest('hex') }
+    const path = lane === 'baseless' ? '/original/candidate.txt' : '/original/candidate.md'
+    const known = '/original/views/' + VIEW.filename
+    const { result } = renderViewActions([observed])
+    await act(() => result.current.notes.openTabWithContent(makeEntry({ path }), bytes))
+    const hold = createDeferred<void>()
+    const previous = inDocumentWriteLane(lane === 'known' ? known : path, async () => {
+      await hold.promise
+      throw 'busy'
+    }).catch(error => error)
+    const classify = createDeferred<boolean>()
+    nativeInvoke.mockImplementationOnce(() => classify.promise).mockResolvedValueOnce({ content: 'saved', revision: 'ack' })
+    const layout = result.current.updatePresentation(observed, { type: 'list' })
+    expect(nativeInvoke.mock.calls.map(([cmd]) => cmd)).toEqual(['is_saved_view_file'])
+    hold.resolve()
+    expect(await previous).toBe('busy')
+    classify.resolve(match)
+    await act(async () => {
+      if (blocked) await expect(layout).rejects.toBe('busy')
+      else await layout
+    })
+    expect(nativeInvoke.mock.calls.filter(([cmd]) => cmd === 'save_view_cmd')).toHaveLength(blocked ? 0 : 1)
+  })
+
+  function mountedTextEntry(path: string, owner: string) {
+    return makeEntry({ path, fileKind: 'text', workspace: {
+      id: owner, label: owner, alias: owner, path: owner, shortLabel: owner,
+      icon: null, color: null, available: true, mounted: true, defaultForNewNotes: false,
+    } })
+  }
+
+  it('classifies a baseless text tab under its own mounted root before a layout write', async () => {
+    const { result } = renderViewActions([VIEW])
+    const entry = mountedTextEntry('/A/readme.txt', '/A')
+    await act(() => result.current.notes.openTabWithContent(entry, 'ordinary'))
+    expect(result.current.notes.openTab()?.base).toBeUndefined()
+    nativeInvoke.mockImplementation(async (cmd, args) => {
+      if (cmd === 'save_view_cmd') return { content: 'saved', revision: 'ack' }
+      if (args.candidateVaultPath === '/A') return false
+      throw 'ineligible'
+    })
+    await act(() => result.current.updatePresentation(VIEW, { type: 'list' }))
+    expect(nativeInvoke).toHaveBeenCalledWith('is_saved_view_file', {
+      path: entry.path, vaultPath: '/original', filename: VIEW.filename, candidateVaultPath: '/A',
+    })
+    expect(nativeInvoke.mock.calls.map(([cmd]) => cmd)).toEqual(['is_saved_view_file', 'save_view_cmd'])
+  })
+
+  it('keeps a captured native owner when another active vault has a homonymous raw View', async () => {
+    const observed = { ...VIEW, sourceVaultPath: '/mounted' }
+    const { result } = renderViewActions([observed])
+    const path = '/original/views/' + observed.filename
+    await act(() => result.current.notes.openTabWithContent(mountedTextEntry(path, '/original'), 'other View'))
+    nativeInvoke.mockResolvedValueOnce(false).mockResolvedValueOnce({ content: 'saved', revision: 'ack' })
+    await act(() => result.current.updatePresentation(observed, { type: 'list' }))
+    expect(nativeInvoke.mock.calls[0]).toEqual(['is_saved_view_file', {
+      path, vaultPath: '/mounted', filename: observed.filename, candidateVaultPath: '/original',
+    }])
+    expect(result.current.notes.openTab()?.content).toBe('other View')
+  })
+
+  it('rechecks a different owner spelling through native identity for a matching raw alias', async () => {
+    const path = '/other-spelling/alias.md'
+    const { result } = renderViewActions([VIEW], vi.fn().mockRejectedValue('busy'))
+    await act(() => result.current.notes.openTabWithContent(mountedTextEntry(path, '/other-spelling'), 'old'))
+    nativeInvoke.mockResolvedValueOnce(true)
+    await expect(result.current.updatePresentation(VIEW, { type: 'list' })).rejects.toBe('busy')
+    expect(nativeInvoke.mock.calls).toEqual([['is_saved_view_file', {
+      path, vaultPath: '/original', filename: VIEW.filename, candidateVaultPath: '/other-spelling',
+    }]])
+  })
+
+  it.each(['path', 'owner', 'presence', 'reopen'])('rejects a changed baseless tab %s while classification is pending', async change => {
+    const path = '/original/old.txt'
+    const nextPath = change === 'path' ? '/original/new-alias.txt' : path
+    const { result } = renderViewActions([VIEW], vi.fn().mockResolvedValue(false), p => p === nextPath)
+    await act(() => result.current.notes.openTabWithContent(mountedTextEntry(path, '/original'), 'old'))
+    const classify = createDeferred<boolean>()
+    nativeInvoke.mockImplementationOnce(() => classify.promise).mockResolvedValue({ content: 'layout', revision: 'ack' })
+    const layout = result.current.updatePresentation(VIEW, { type: 'list' })
+    expect(nativeInvoke.mock.calls.map(([cmd]) => cmd)).toEqual(['is_saved_view_file'])
+    if (change === 'presence') act(() => result.current.notes.setTabs([]))
+    else await act(() => result.current.notes.openTabWithContent(mountedTextEntry(nextPath, change === 'owner' ? '/other' : '/original'), 'dirty'))
+    classify.resolve(false)
+    await expect(layout).rejects.toThrow('stale')
+    expect(nativeInvoke.mock.calls.map(([cmd]) => cmd)).toEqual(['is_saved_view_file'])
   })
 
   it('updates the layout in the observed view root with only the requested fields', async () => {

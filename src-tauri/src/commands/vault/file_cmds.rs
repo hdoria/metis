@@ -322,8 +322,18 @@ pub async fn is_saved_view_file(
     path: String,
     vault_path: Option<String>,
     filename: Option<String>,
+    candidate_vault_path: Option<String>,
 ) -> Result<bool, String> {
     super::off_main_thread(move || {
+        if let Some(candidate) = candidate_vault_path {
+            return super::boundary::NamedViewCandidate {
+                owner: vault_path.as_deref().ok_or("ineligible")?,
+                candidate_owner: &candidate,
+                path: &path,
+                filename: filename.as_deref().ok_or("ineligible")?,
+            }
+            .classify();
+        }
         super::boundary::boundary_for_path(&path, vault_path.as_deref())?
             .saved_view_path(&path, filename.as_deref())
     })
