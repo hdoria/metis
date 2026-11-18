@@ -52,6 +52,8 @@ function canMove(snapshot: CardSnapshot | null): snapshot is CardSnapshot {
   return Boolean(snapshot?.eligible && snapshot.revision && snapshot.source.kind !== 'incompatible')
 }
 
+const menuActivationKeys = new Set(['Enter', ' ', 'ArrowDown'])
+
 function KanbanMenu({ label, menuLabel, disabled, triggerRef, children }: {
   label: string
   menuLabel?: string
@@ -65,7 +67,7 @@ function KanbanMenu({ label, menuLabel, disabled, triggerRef, children }: {
         <Button ref={triggerRef} type="button" variant="ghost" size="icon-xs" data-no-drag
           className="note-list-kanban-icon" aria-label={label} title={label} aria-disabled={disabled}
           onPointerDown={event => { if (disabled) event.preventDefault() }}
-          onKeyDown={event => { if (disabled) event.preventDefault() }}>
+          onKeyDown={event => { if (disabled && menuActivationKeys.has(event.key)) event.preventDefault() }}>
           <DotsThree aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
@@ -221,26 +223,41 @@ function focusedDragOrigin(target: EventTarget | null) {
   return null
 }
 
+function pointerCancellation(event: Event) {
+  if (!(event instanceof PointerEvent) || !(event.target instanceof Node)) return null
+  const doc = event.target.ownerDocument
+  const { pointerId, pointerType, isPrimary } = event
+  // PointerSensor listens on the owner document even if its activator has unmounted.
+  return () => doc?.dispatchEvent(new PointerEvent('pointercancel', { pointerId, pointerType, isPrimary }))
+}
+
 function useKanbanDrag(columns: readonly KanbanColumn[], viewRevision: string | undefined, move: CardProps['onMove']) {
   const intent = useRef<DragSource | null>(null)
-  const [activeDrag, setActiveDrag] = useState<{ source: DragSource; viewRevision: string | undefined } | null>(null)
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
+  const cancelPointer = useRef<(() => void) | null>(null)
+  const [activeDrag, setActiveDrag] = useState<DragSource | null>(null)
+  const sensors = useSensors(useSensor(PointerSensor, {
+    activationConstraint: { distance: 6 },
+    onActivation: ({ event }) => { cancelPointer.current = pointerCancellation(event) },
+  }))
 
-  // Discard the pointer-down observation even if the gesture has yet to activate.
-  useLayoutEffect(() => () => { intent.current = null }, [viewRevision])
-  if (activeDrag && activeDrag.viewRevision !== viewRevision) setActiveDrag(null)
+  useLayoutEffect(() => () => {
+    intent.current = null
+    const cancel = cancelPointer.current
+    cancelPointer.current = null
+    cancel?.()
+  }, [viewRevision])
 
   function onDragPending({ id, offset }: DragPendingEvent) {
     if (!offset) intent.current = observedDragSource(columns, id)
   }
 
   function onDragStart() {
-    const source = intent.current
-    if (source) setActiveDrag({ source, viewRevision })
+    setActiveDrag(intent.current)
   }
 
   function clearDrag() {
     intent.current = null
+    cancelPointer.current = null
     setActiveDrag(null)
   }
 
@@ -253,7 +270,7 @@ function useKanbanDrag(columns: readonly KanbanColumn[], viewRevision: string | 
   }
 
   return {
-    activeCardId: activeDrag?.source.card.id,
+    activeCardId: activeDrag?.card.id,
     events: { sensors, onDragPending, onDragStart, onDragAbort: clearDrag, onDragCancel: clearDrag, onDragEnd },
   }
 }
@@ -261,7 +278,7 @@ function useKanbanDrag(columns: readonly KanbanColumn[], viewRevision: string | 
 interface ActionFocus {
   origin: HTMLElement
   kind: 'card' | 'column'
-  confirmed: boolean
+  settled: boolean
   stop: () => void
 }
 
@@ -283,11 +300,11 @@ function watchActionFocus(origin: HTMLElement, kind: ActionFocus['kind'], onStop
   }
   doc.addEventListener('focusin', onFocus)
   doc.defaultView?.addEventListener('blur', stop)
-  return { origin, kind, confirmed: false, stop }
+  return { origin, kind, settled: false, stop }
 }
 
 function shouldRepairFocus(request: ActionFocus | null): request is ActionFocus {
-  if (!request?.confirmed) return false
+  if (!request?.settled) return false
   const { origin, kind } = request
   const doc = origin.ownerDocument
   return doc.activeElement === doc.body && (kind === 'column' || !origin.isConnected)
@@ -318,10 +335,8 @@ function useKanbanFocus(inspectionComplete: boolean) {
     if (!origin) return undefined
     const request = watchActionFocus(origin, kind, () => { focus.current = null })
     focus.current = request
-    return (confirmed: boolean) => {
-      if (focus.current !== request) return
-      request.confirmed = confirmed
-      if (!confirmed) request.stop()
+    return () => {
+      if (focus.current === request) request.settled = true
     }
   }
 
@@ -346,12 +361,11 @@ function KanbanBoard({
     const column = columnLabel(key, t)
     void action.run(async () => {
       const finish = focus.track(origin, 'card')
-      let written = false
       try {
-        written = (await moveCard(snapshot, property, destinationValue(key))) === 'written'
-        return written ? t('noteList.kanban.cardMoved', { name, column }) : undefined
+        const outcome = await moveCard(snapshot, property, destinationValue(key))
+        return outcome === 'written' ? t('noteList.kanban.cardMoved', { name, column }) : undefined
       } finally {
-        finish?.(written)
+        finish?.()
       }
     }, t('noteList.kanban.moveFailed', { name }))
   }
@@ -363,13 +377,11 @@ function KanbanBoard({
     const next = arrayMove(order, from, to)
     void action.run(async () => {
       const finish = focus.track(trigger, 'column')
-      let saved = false
       try {
         await onReorder(next)
-        saved = true
         return t('noteList.kanban.columnMoved', { name })
       } finally {
-        finish?.(saved)
+        finish?.()
       }
     }, t('noteList.kanban.reorderFailed', { name }))
   }

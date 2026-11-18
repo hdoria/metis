@@ -5,35 +5,38 @@ interface Feedback {
   failed: boolean
 }
 
-export function useKanbanAction() {
+interface ActionState {
+  scope: number
+  pending: boolean
+  feedback: Feedback | null
+}
+
+export function useKanbanAction(scope = 0) {
   const owner = useRef<{ pending: boolean } | null>(null)
-  const [pending, setPending] = useState(false)
-  const [feedback, setFeedback] = useState<Feedback | null>(null)
+  const [state, setState] = useState<ActionState>({ scope, pending: false, feedback: null })
+  if (state.scope !== scope) setState({ scope, pending: false, feedback: null })
 
   useLayoutEffect(() => {
     owner.current = { pending: false }
     return () => { owner.current = null }
-  }, [])
+  }, [scope])
 
   async function run(action: () => Promise<string | undefined>, failure: string) {
     const current = owner.current
     if (!current || current.pending) return
     current.pending = true
-    setPending(true)
-    setFeedback(null)
+    setState({ scope, pending: true, feedback: null })
 
     try {
       const message = await action()
-      if (owner.current === current && message) setFeedback({ message, failed: false })
+      const feedback = message ? { message, failed: false } : null
+      if (owner.current === current) setState({ scope, pending: false, feedback })
     } catch {
-      if (owner.current === current) setFeedback({ message: failure, failed: true })
+      if (owner.current === current) setState({ scope, pending: false, feedback: { message: failure, failed: true } })
     } finally {
-      if (owner.current === current) {
-        current.pending = false
-        setPending(false)
-      }
+      current.pending = false
     }
   }
 
-  return { pending, feedback, run }
+  return { pending: state.pending, feedback: state.feedback, run }
 }

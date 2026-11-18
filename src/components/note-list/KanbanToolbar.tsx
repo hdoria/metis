@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { CollectionPresentationType } from '../../collections/collectionTypes'
 import { createTranslator, type AppLocale } from '../../lib/i18n'
@@ -83,14 +83,35 @@ function PropertyField({ t, property, availableKeys, blocked, onPropertyChange }
   )
 }
 
+function presentationKey(mode: CollectionPresentationType, property: string) {
+  return JSON.stringify([mode, property])
+}
+
+function useToolbarPresentation(mode: CollectionPresentationType, property: string) {
+  const current = presentationKey(mode, property)
+  const [intent, setIntent] = useState({ scope: 0, origin: current, requested: current })
+
+  if (current !== intent.origin && current !== intent.requested) {
+    setIntent({ scope: intent.scope + 1, origin: current, requested: current })
+  }
+
+  function expect(nextMode: CollectionPresentationType, nextProperty: string) {
+    setIntent({ scope: intent.scope, origin: current, requested: presentationKey(nextMode, nextProperty) })
+  }
+
+  return { scope: intent.scope, expect }
+}
+
 function KanbanToolbarControls({
   mode, property, availableKeys, onModeChange, onPropertyChange, disabled, locale = 'en',
 }: ToolbarControlsProps) {
   const t = createTranslator(locale)
-  const action = useKanbanAction()
+  const presentation = useToolbarPresentation(mode, property)
+  const action = useKanbanAction(presentation.scope)
   const blocked = Boolean(disabled || action.pending)
-  function save(change: () => Promise<void>) {
+  function save(nextMode: CollectionPresentationType, nextProperty: string, change: () => Promise<void>) {
     void action.run(async () => {
+      presentation.expect(nextMode, nextProperty)
       await change()
       return t('noteList.kanban.presentationSaved')
     }, t('noteList.kanban.presentationFailed'))
@@ -99,10 +120,10 @@ function KanbanToolbarControls({
   return (
     <div className="note-list-kanban-toolbar" data-no-drag>
       <div className="note-list-kanban-fields" aria-busy={action.pending}>
-        <ModeField t={t} mode={mode} blocked={blocked} onModeChange={value => save(() => onModeChange(value))} />
+        <ModeField t={t} mode={mode} blocked={blocked} onModeChange={value => save(value, property, () => onModeChange(value))} />
         {mode === 'kanban' && (
           <PropertyField t={t} property={property} availableKeys={availableKeys} blocked={blocked}
-            onPropertyChange={value => save(() => onPropertyChange(value))} />
+            onPropertyChange={value => save(mode, value, () => onPropertyChange(value))} />
         )}
       </div>
       {action.pending && <p className="note-list-kanban-pending" aria-hidden="true">{t('noteList.kanban.saving')}</p>}

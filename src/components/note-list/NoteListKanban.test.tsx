@@ -380,3 +380,129 @@ it('preserves focus when a confirmed rightward reorder moves the focused column 
   await act(async () => result.resolve())
   expect(trigger).toHaveFocus()
 })
+
+it.each(['move', 'reorder'] as const)('leaves Tab and Shift+Tab available during a pending %s', async kind => {
+  const result = Promise.withResolvers<'written'>()
+  const props = boardProps()
+  vi.mocked(props.moveCard).mockReturnValue(result.promise)
+  vi.mocked(props.onReorder).mockReturnValue(result.promise.then(() => undefined))
+  render(<NoteListKanban {...props} />)
+  const trigger = screen.getByRole('button', {
+    name: kind === 'move' ? 'Move First note' : 'Column actions for No value',
+  })
+  await keyboardAction(trigger, kind === 'move' ? 'Closed' : 'Move left')
+  await waitFor(() => expect(trigger).toHaveFocus())
+  expect(trigger).toHaveAttribute('aria-disabled', 'true')
+
+  // JSDOM reports default prevention; actual browser Tab traversal is checked separately.
+  expect(fireEvent.keyDown(trigger, { key: 'Tab', code: 'Tab' })).toBe(true)
+  expect(fireEvent.keyDown(trigger, { key: 'Tab', code: 'Tab', shiftKey: true })).toBe(true)
+  fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+  expect(screen.queryByRole('menu')).toBeNull()
+  await act(async () => result.resolve('written'))
+})
+
+it.each(['relocated', 'removed', 'user moved focus'] as const)(
+  'keeps logical focus when a rejected move reloads the card (%s)',
+  async outcome => {
+    const result = Promise.withResolvers<'written'>()
+    const props = boardProps()
+    vi.mocked(props.moveCard).mockReturnValue(result.promise)
+    const renderBoard = (overrides: Partial<NoteListKanbanProps> = {}) => (
+      <><button>Search notes</button><NoteListKanban {...props} {...overrides} /></>
+    )
+    const { rerender } = render(renderBoard())
+    const trigger = screen.getByRole('button', { name: 'Move First note' })
+    await keyboardAction(trigger, 'Closed')
+    await waitFor(() => expect(trigger).toHaveFocus())
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    const search = screen.getByRole('button', { name: 'Search notes' })
+    if (outcome === 'user moved focus') search.focus()
+
+    const relocated = outcome === 'relocated'
+    rerender(renderBoard({ columns: columns.map((column, index) => ({
+      ...column,
+      cards: index === 1 && relocated ? [first] : [],
+    })) }))
+    expect(trigger).not.toBeInTheDocument()
+    await act(async () => result.reject(new Error('private reload path')))
+    expect(boardFeedback()).toHaveTextContent('Could not move First note.')
+    const target = relocated ? screen.getByRole('button', { name: 'First note' })
+      : outcome === 'removed' ? screen.getByRole('heading', { name: 'Kanban' }) : search
+    expect(target).toHaveFocus()
+  },
+)
+
+it.each(['pending', 'active'] as const)('terminates the actual pointer sensor when revision changes (%s)', async phase => {
+  const props = boardProps()
+  const { rerender } = render(<NoteListKanban {...props} />)
+  geometry()
+  const handle = screen.getByRole('button', { name: 'Drag First note' })
+  fireEvent.pointerDown(handle, { isPrimary: true, button: 0, clientX: 150, clientY: 40 })
+  if (phase === 'active') {
+    fireEvent.pointerMove(document, { clientX: 170, clientY: 40 })
+    expect(handle).toHaveAttribute('aria-pressed', 'true')
+  }
+
+  rerender(<NoteListKanban {...props} view={{ ...view, revision: 'view-2' }} />)
+  const currentHandle = screen.getByRole('button', { name: 'Drag First note' })
+  expect(currentHandle).not.toHaveAttribute('aria-pressed', 'true')
+  expect(fireEvent.pointerMove(document, { clientX: 210, clientY: 40, cancelable: true })).toBe(true)
+  expect(fireEvent.pointerMove(document, { clientX: 260, clientY: 40, cancelable: true })).toBe(true)
+  expect(currentHandle).not.toHaveAttribute('aria-pressed', 'true')
+  // An activated sensor keeps DndKit's normal, short trailing-click guard after cancellation.
+  if (phase === 'pending') {
+    fireEvent.click(screen.getByRole('button', { name: 'First note' }))
+    expect(props.onOpenNote).toHaveBeenCalledExactlyOnceWith(first.entry)
+  }
+  fireEvent.pointerUp(document, { clientX: 260, clientY: 40 })
+  expect(props.moveCard).not.toHaveBeenCalled()
+
+  geometry()
+  startDrag()
+  dropAt(260)
+  await waitFor(() => expect(props.moveCard).toHaveBeenCalledExactlyOnceWith(first.snapshot, 'status', 'Closed'))
+})
+
+function toolbarOptions() {
+  return {
+    view, mode: 'kanban' as const, property: 'status', availableKeys: ['status', 'Stage', 'Priority'],
+    onModeChange: vi.fn().mockResolvedValue(undefined), onPropertyChange: vi.fn(),
+  }
+}
+
+it.each(['success', 'failure'] as const)('drops pending toolbar %s after an unrelated property is published', async result => {
+  const firstChoice = Promise.withResolvers<void>()
+  const secondChoice = Promise.withResolvers<void>()
+  const props = toolbarOptions()
+  props.onPropertyChange.mockReturnValueOnce(firstChoice.promise).mockReturnValueOnce(secondChoice.promise)
+  const { rerender } = render(<KanbanToolbar {...props} />)
+  const groupBy = () => screen.getByRole('combobox', { name: 'Group by' })
+  await selectOption(groupBy(), 'Stage')
+  expect(groupBy()).toHaveAttribute('aria-disabled', 'true')
+  rerender(<KanbanToolbar {...props} view={{ ...view, revision: 'view-2' }} property="Priority" />)
+  expect(groupBy()).toHaveTextContent('Priority')
+  expect(groupBy()).not.toHaveAttribute('aria-disabled', 'true')
+  expect(screen.getByRole('status')).toBeEmptyDOMElement()
+
+  await selectOption(groupBy(), 'Status')
+  expect(props.onPropertyChange.mock.calls).toEqual([['Stage'], ['status']])
+  await act(async () => { if (result === 'success') firstChoice.resolve(); else firstChoice.reject(new Error('private result')) })
+  expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  expect(groupBy()).toHaveAttribute('aria-disabled', 'true')
+  await act(async () => secondChoice.resolve())
+  expect(screen.getByRole('status')).toHaveTextContent('Presentation updated.')
+})
+
+it('announces toolbar success after the requested property is published before confirmation', async () => {
+  const result = Promise.withResolvers<void>()
+  const props = toolbarOptions()
+  props.onPropertyChange.mockReturnValue(result.promise)
+  const { rerender } = render(<KanbanToolbar {...props} />)
+  await selectOption(screen.getByRole('combobox', { name: 'Group by' }), 'Stage')
+  rerender(<KanbanToolbar {...props} view={{ ...view, revision: 'view-2' }} property="Stage" />)
+  expect(screen.getByRole('combobox', { name: 'Group by' })).toHaveAttribute('aria-disabled', 'true')
+  expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  await act(async () => result.resolve())
+  expect(screen.getByRole('status')).toHaveTextContent('Presentation updated.')
+})
