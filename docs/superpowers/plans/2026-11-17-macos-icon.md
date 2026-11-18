@@ -33,10 +33,10 @@
 
 **Interfaces:** Existing `AppIconMode::png_bytes` and `update_app_icon_for_theme` remain unchanged. On macOS the two source constants select the dedicated PNGs; other platforms retain the existing paths. Add `pnpm icons:macos` for deterministic generation. Use Node built-ins and the pinned Tauri CLI, temporary SVG wrappers containing unchanged source artwork, and temporary output directories. Copy only the three approved outputs after rendering succeeds; always clean temporary files. Prefer the highest-quality existing artwork for the ICNS; retain the existing mode artwork for the two runtime variants.
 
-- [ ] Add meaningful failing Rust asset checks: both selected mode PNGs and the largest ICNS PNG must have transparent gutters/corners, centered bounds at approximately 80.5% of the canvas, and opaque interior. Inspect legacy ICNS masks too. Add alpha-preserving recolor coverage. Run the focused icon tests and record RED against current opaque assets.
-- [ ] Implement deterministic SVG framing and the generator, generate only the macOS assets, and conditionally select the PNGs in the runtime. Preserve source artwork, tint rules and main-thread/native behavior. No unrelated refactor.
-- [ ] Run focused Rust tests and `cargo check --locked`; verify all ICNS representations, original/non-Mac asset hashes, regeneration determinism, and visual previews at normal Dock sizes. Record exact commands/results and limitations.
-- [ ] Commit only assigned files with `fix(macos): normalize dock icon shape and padding`, write the implementation report and await independent spec/quality review. Never push, install or spawn agents.
+- [x] Add meaningful failing Rust asset checks: both selected mode PNGs and the largest ICNS PNG must have transparent gutters/corners, centered bounds at approximately 80.5% of the canvas, and opaque interior. Inspect legacy ICNS masks too. Add alpha-preserving recolor coverage. Run the focused icon tests and record RED against current opaque assets.
+- [x] Implement deterministic SVG framing and the generator, generate only the macOS assets, and conditionally select the PNGs in the runtime. Preserve source artwork, tint rules and main-thread/native behavior. No unrelated refactor.
+- [x] Run focused Rust tests and `cargo check --locked`; verify all ICNS representations, original/non-Mac asset hashes, regeneration determinism, and visual previews at normal Dock sizes. Record exact commands/results and limitations.
+- [x] Commit only assigned files with `fix(macos): normalize dock icon shape and padding`, write the implementation report and await independent spec/quality review. Never push, install or spawn agents.
 
 ### Integration and delivery
 
@@ -45,3 +45,11 @@
 - [ ] Integrate on main and confirm hosted CI. Preserve the identical untracked research note in the original checkout through comparison and an external backup before removing only that owned duplicate.
 - [ ] Use the existing private macOS release pipeline to prepare and verify the exact packaged ICNS/runtime source provenance if preflight permits. No draft replacement, public release or installed-app overwrite. Record native preview/package evidence and actual limitations.
 - [ ] Present the completed icon correction and concrete Kanban scope; request only genuinely remaining installation/product decisions after the artifacts are reviewable.
+
+## Implementation evidence
+
+`93725fb` implements the six-file correction. Ten focused native tests and `cargo check --locked` passed after four asset checks first reproduced the opaque-corner failure. Independent review approved the source, all ICNS payloads, geometry and 56 preserved assets. CodeScene checked both eligible changed files without introduced degradation. Repeated generation produces identical hashes for all three macOS assets.
+
+An isolated Cocoa preview loaded the shipping ICNS and applied both runtime PNGs through NSApplication. The images read back from the native API retained transparent corners and an opaque center. Automated window/Dock screenshot capture timed out; an actual Dock screenshot is not claimed. The helper terminated without opening Métis or a vault. Full integration and private-package results follow in the final handoff for the delivered source SHA.
+
+The Kanban proposal received a separate builder check. It now specifies local optimistic concurrency while retaining offline Git conflict resolution, and preservation between updated clients rather than impossible retroactive compatibility. The first-delivery scope remains a product decision: saved Views (recommended) or also folders/types.
