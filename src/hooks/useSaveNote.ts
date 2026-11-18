@@ -10,9 +10,15 @@ const MAX_JSON_NOTE_CHARS = 256 * 1024;
 
 type SaveTargetCheck = (path: string) => boolean;
 
+export interface NativeSaveRetry {
+	canWrite: SaveTargetCheck;
+	/** Exactly the guard submitted by the failed write, including an unguarded write. */
+	expectedRevision: string | undefined;
+}
+
 export interface NativeSaveAttempt {
-	canWrite?: SaveTargetCheck;
-	onBusy: (canRetryTarget: SaveTargetCheck) => void;
+	retry?: NativeSaveRetry;
+	onBusy: (retry: NativeSaveRetry) => void;
 	/** A queued retry can be superseded until its request reaches the native writer. */
 	submitted?: boolean;
 }
@@ -31,7 +37,9 @@ interface NativeNoteWrite {
 	vaultPath?: string;
 }
 
-async function baseRevision(path: string, base?: DocumentBase) {
+async function requestedRevision({ path, base, attempt }: NoteWrite) {
+	const retry = attempt?.retry;
+	if (retry) return retry.expectedRevision;
 	if (!await nativeDocumentRequiresRevision(path, base?.vaultPath, invoke)) return undefined;
 	if (!base) throw new Error("stale");
 	return base.revision ?? nativeFileRevision(base.content);
@@ -61,13 +69,13 @@ async function writeNative(write: NativeNoteWrite) {
 }
 
 function canSubmit({ attempt, path }: NoteWrite) {
-	return attempt?.canWrite?.(path) !== false;
+	return attempt?.retry?.canWrite(path) !== false;
 }
 
 function observeBusy({ path, base, attempt }: NoteWrite) {
-	const retryTarget = attempt && captureRetryTarget(path, base);
-	return (error: unknown): never => {
-		if (error === "busy" && retryTarget) attempt?.onBusy(retryTarget);
+	const canWrite = attempt && captureRetryTarget(path, base);
+	return (error: unknown, expectedRevision: string | undefined): never => {
+		if (error === "busy" && canWrite) attempt?.onBusy({ canWrite, expectedRevision });
 		throw error;
 	};
 }
@@ -76,10 +84,11 @@ async function saveNative(write: NoteWrite) {
 	const { path, content, base, attempt } = write;
 	if (!canSubmit(write)) return false;
 	const propagateFailure = observeBusy(write);
-	const expectedRevision = await baseRevision(path, base);
+	const expectedRevision = await requestedRevision(write);
 	if (!canSubmit(write)) return false;
 	if (attempt) attempt.submitted = true;
-	await writeNative({ path, content, expectedRevision, vaultPath: base?.vaultPath }).catch(propagateFailure);
+	await writeNative({ path, content, expectedRevision, vaultPath: base?.vaultPath })
+		.catch(error => propagateFailure(error, expectedRevision));
 	recordDocumentConfirmation(path);
 	if (base) {
 		base.content = content;

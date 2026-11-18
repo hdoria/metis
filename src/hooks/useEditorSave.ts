@@ -6,7 +6,7 @@ import { isTauri } from '../mock-tauri'
 import { captureDocumentLineage, mayNeedDocumentBase, nativeDocumentRequiresRevision, recordDocumentEdit, type DocumentBase } from '../lib/vaultBackend/contentRevision'
 import { cacheNoteContent } from './noteContentCache'
 import { notePathsMatch } from '../utils/notePathIdentity'
-import { useSaveNote, type NativeSaveAttempt } from './useSaveNote'
+import { useSaveNote, type NativeSaveAttempt, type NativeSaveRetry } from './useSaveNote'
 import { createTranslator, type AppLocale } from '../lib/i18n'
 import { canWritePathToVault } from '../utils/vaultPathContainment'
 import { errorMessage } from '../utils/vaultErrors'
@@ -192,7 +192,7 @@ function reusableInFlightSave(
 ): Promise<boolean> | null {
   if (!inFlightSave) return null
   const previous = inFlightSave.attempt
-  if (previous?.canWrite && !previous.submitted) return null
+  if (previous?.retry && !previous.submitted) return null
   if (attempt && inFlightSave.pending !== pending) return null
   return matchesPendingSnapshot(inFlightSave.pending, pending, resolvePath) ? inFlightSave.promise : null
 }
@@ -209,7 +209,7 @@ async function persistResolvedContent(options: PersistResolvedContentParams): Pr
   } = options
   const targetPath = await resolvePersistPath(path, resolvePath, resolvePathBeforeSave)
   if (!canWritePathToVault(targetPath, persistenceScopeRef.current ?? '')) return null
-  if (options.attempt?.canWrite?.(targetPath) === false) return null
+  if (options.attempt?.retry?.canWrite(targetPath) === false) return null
   onBeforePersist?.(targetPath)
   return await saveNote({ path: targetPath, content, base: options.base, attempt: options.attempt }) ? targetPath : null
 }
@@ -268,19 +268,22 @@ function reportAutoSaveError(error: unknown, { setToastMessage, t }: AutoSaveOpt
   setToastMessage(formatSaveFailureMessage(error, t))
 }
 
-function retryTargetCheck(
-  canRetryTarget: NonNullable<NativeSaveAttempt['canWrite']>,
+function guardAutoSaveRetry(
+  retry: NativeSaveRetry,
   isCurrent: () => boolean,
   pendingPath: string,
   resolvePath?: EditorSaveConfig['resolvePath'],
-): NonNullable<NativeSaveAttempt['canWrite']> {
-  return path => isCurrent() && canRetryTarget(path) && (!resolvePath || notePathsMatch(path, resolvePath(pendingPath)))
+): NativeSaveRetry {
+  return {
+    ...retry,
+    canWrite: path => isCurrent() && retry.canWrite(path) && (!resolvePath || notePathsMatch(path, resolvePath(pendingPath))),
+  }
 }
 
-async function submitAutoSave(options: AutoSaveOptions, path: string, canWrite?: NativeSaveAttempt['canWrite']) {
-  let retryTarget: NativeSaveAttempt['canWrite']
+async function submitAutoSave(options: AutoSaveOptions, path: string, retry?: NativeSaveRetry) {
+  let retryTarget: NativeSaveRetry | undefined
   try {
-    const saved = await options.flushPending(path, { canWrite, onBusy: target => { retryTarget = target } })
+    const saved = await options.flushPending(path, { retry, onBusy: target => { retryTarget = target } })
     if (saved) options.onAfterSaveRef.current()
   } catch (error) {
     if (!retryTarget) reportAutoSaveError(error, options)
@@ -294,15 +297,15 @@ function scheduleAutoSave(pending: PendingContent, options: AutoSaveOptions): vo
   autoSaveTimerRef.current = cycle
   const isCurrent = () => autoSaveTimerRef.current === cycle && pendingContentRef.current === pending && canPersistRef.current
 
-  const arm = (delay: number, retryIndex: number, canWrite?: NativeSaveAttempt['canWrite']) => {
+  const arm = (delay: number, retryIndex: number, retry?: NativeSaveRetry) => {
     cycle.timer = setTimeout(async () => {
       delete cycle.timer
       if (!isCurrent()) return
-      const retryTarget = await submitAutoSave(options, pending.path, canWrite)
+      const retryTarget = await submitAutoSave(options, pending.path, retry)
       if (!retryTarget || !isCurrent()) return
       const retryDelay = AUTO_SAVE_BUSY_DELAYS_MS[retryIndex]
       if (retryDelay === undefined) return setToastMessage(t('save.error.autoBusy'))
-      arm(retryDelay, retryIndex + 1, retryTargetCheck(retryTarget, isCurrent, pending.path, resolvePath))
+      arm(retryDelay, retryIndex + 1, guardAutoSaveRetry(retryTarget, isCurrent, pending.path, resolvePath))
     }, delay)
   }
 

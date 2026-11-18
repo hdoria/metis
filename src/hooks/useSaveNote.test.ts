@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { invoke } from '@tauri-apps/api/core'
 import { isTauri } from '../mock-tauri'
 import { inDocumentWriteLane } from '../utils/documentWriteLane'
-import { useSaveNote } from './useSaveNote'
+import { useSaveNote, type NativeSaveAttempt } from './useSaveNote'
 import { clearNoteContentCache, getCachedNoteContentEntry } from './noteContentCache'
 
 const mockInvokeFn = vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<null>>(() => Promise.resolve(null))
@@ -99,6 +99,32 @@ describe('useSaveNote', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('preserves the submitted View revision on retry after a directory alias retargets', async () => {
+    vi.mocked(isTauri).mockReturnValue(true)
+    const alias = '/vault/alias/projects.yml'
+    const base = { content: 'name: Projects', revision: 'confirmed-revision', vaultPath: '/vault' }
+    const confirmed = vi.fn()
+    const { result } = renderHook(() => useSaveNote(updateContent, confirmed))
+    const onBusy = vi.fn<NativeSaveAttempt['onBusy']>()
+    let isView = true
+    const native = vi.mocked(invoke).mockReset().mockImplementation(async (command, args) => {
+      if (command === 'is_saved_view_file') return isView
+      if (isView) throw 'busy'
+      if ((args as { expectedRevision?: string }).expectedRevision !== undefined) throw 'ineligible'
+    })
+    const draft = { path: alias, content: 'name: Draft', base }
+    await expect(result.current.saveNoteAttempt({ ...draft, attempt: { onBusy } })).rejects.toBe('busy')
+    isView = false
+    const retry = onBusy.mock.calls[0][0]
+    await expect(result.current.saveNoteAttempt({ ...draft, attempt: { onBusy, retry } })).rejects.toBe('ineligible')
+    expect(native).toHaveBeenLastCalledWith('save_note_content', {
+      path: alias, content: 'name: Draft', expectedRevision: 'confirmed-revision', vaultPath: '/vault',
+    })
+    expect(base.revision).toBe('confirmed-revision')
+    expect(confirmed).not.toHaveBeenCalled()
+    expect(getCachedNoteContentEntry(alias)).toBeNull()
   })
 
   it('updates in-memory state after saving', async () => {

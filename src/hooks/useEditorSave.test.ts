@@ -785,6 +785,33 @@ describe('useEditorSave', () => {
       expect(setToastMessage).not.toHaveBeenCalled()
     })
 
+    it('keeps a saved View draft when the same logical alias starts pointing to ordinary YAML', async () => {
+      const alias = '/vault/alias/projects.yml'
+      let pointsToSavedView = true
+      let ordinaryYaml = 'name: ordinary yaml'
+      native.mockImplementation(async (command, args) => {
+        if (command === 'is_saved_view_file') return pointsToSavedView
+        const request = args as { expectedRevision?: string; content: string }
+        if (pointsToSavedView) throw 'busy'
+        if (request.expectedRevision !== undefined) throw 'ineligible'
+        ordinaryYaml = request.content
+      })
+      const { result } = renderNativeSave()
+      act(() => result.current.handleContentChange(alias, 'name: draft view'))
+      await advance(AUTO_SAVE_DEBOUNCE_MS)
+      pointsToSavedView = false
+      await advance(250)
+      await advance(20_000)
+      expect(ordinaryYaml).toBe('name: ordinary yaml')
+      expect(result.current.hasPendingForPath(alias)).toBe(true)
+      expect(onContentConfirmed).not.toHaveBeenCalled()
+      expect(onNotePersisted).not.toHaveBeenCalled()
+      const writeCalls = native.mock.calls.filter(([command]) => command === 'save_note_content')
+      expect(writeCalls).toHaveLength(2)
+      expect(writeCalls[0][1]).toMatchObject({ path: alias, expectedRevision: originalRevision })
+      expect(writeCalls[1][1]).toEqual(writeCalls[0][1])
+    })
+
     it('stops after all five delays, keeps the draft and shows one localized save-again message', async () => {
       native.mockRejectedValue('busy')
       const { result } = renderNativeSave({ locale: 'pt-BR' })
