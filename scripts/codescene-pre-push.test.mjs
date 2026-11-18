@@ -39,6 +39,30 @@ function report(metadata = {}, results = []) {
   }
 }
 
+function fixedFinding(overrides = {}) {
+  return {
+    category: 'Primitive Obsession',
+    'change-type': 'fixed',
+    'old-pp': 1,
+    'change-details': [{
+      description: 'The ratio of primitive types in function arguments is no longer above the threshold',
+      'change-type': 'fixed',
+      'value-before': 0.5087719298245614,
+      value: 0.296875,
+    }],
+    threshold: 0.3,
+    ...overrides,
+  }
+}
+
+function fixedFile(overrides = {}) {
+  return { name: 'src/first.ts', findings: [fixedFinding()], 'old-score': 9.38, 'new-score': 10, ...overrides }
+}
+
+function fixedReport(metadata = {}, results = [fixedFile()]) {
+  return report({ status: 'issues-found', ...metadata }, results)
+}
+
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'metis-codescene-test-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
@@ -176,6 +200,63 @@ test('malformed, incomplete and contradictory analysis reports never approve a p
     JSON.stringify(report({}, [{ 'new-code-smells': ['Complex Method'] }])),
   ]
   for (const output of invalid) assert.throws(() => validateReport(output), undefined, output)
+})
+
+test('accepts the observed complete fixed-only CLI report', () => {
+  assert.deepEqual(validateReport(JSON.stringify(fixedReport())), { checked: 1, total: 1 })
+})
+
+test('requires consistent status, scores, file scope and fixed classifications at both levels', () => {
+  const changed = { description: 'Existing condition grew more complex', 'change-type': 'degraded' }
+  const valid = fixedFile()
+  const invalidResults = [
+    [null],
+    [{ ...valid, name: '' }],
+    [{ ...valid, findings: [] }],
+    [{ ...valid, 'old-score': null }],
+    [{ ...valid, 'new-score': 9.1 }],
+    [{ ...valid, 'new-score': '10' }],
+    [{ ...valid, 'new-score': 11 }],
+    [fixedFile({ findings: [fixedFinding({ 'change-type': 'introduced' })] })],
+    [fixedFile({ findings: [fixedFinding({ 'change-type': 'unchanged' })] })],
+    [fixedFile({ findings: [fixedFinding({ 'change-type': 'degraded' })] })],
+    [fixedFile({ findings: [fixedFinding({ 'change-type': 'unknown' })] })],
+    [fixedFile({ findings: [fixedFinding({ 'change-details': [] })] })],
+    [fixedFile({ findings: [fixedFinding({ 'change-details': null })] })],
+    [fixedFile({ findings: [fixedFinding({ 'change-details': [changed] })] })],
+    [fixedFile({ findings: [fixedFinding(), fixedFinding({ 'change-type': 'degraded' })] })],
+    [fixedFile({ findings: [fixedFinding({ 'new-pp': 0.5 })] })],
+  ]
+  for (const results of invalidResults) {
+    const output = JSON.stringify(fixedReport({}, results))
+    assert.throws(() => validateReport(output), undefined, output)
+  }
+
+  for (const status of ['unknown', 'no-issues-found', 'no-applicable-changes']) {
+    assert.throws(() => validateReport(JSON.stringify(fixedReport({ status }))))
+  }
+  assert.throws(() => validateReport(JSON.stringify(fixedReport({ 'checked-file-count': 0 }))))
+  assert.throws(() => validateReport(JSON.stringify(fixedReport({
+    'total-modified-file-count': 2,
+    'code-health-eligible-file-count': 2,
+    'checked-file-count': 2,
+  }, [valid, valid]))))
+})
+
+test('the pre-push gate accepts fixed-only reports with CLI exit zero and preserves failure checks', (t) => {
+  const repo = fixture(t)
+  const head = repo.commit({ 'src/first.ts': 'export const first = 2\n' })
+  const cases = [
+    { exitCode: 0, report: fixedReport(), expected: 0 },
+    { exitCode: 1, report: fixedReport(), expected: 1 },
+    { exitCode: 2, report: fixedReport(), expected: 1 },
+    { exitCode: 0, report: fixedReport({}, [fixedFile({ name: 'src/other.ts' })]), expected: 1 },
+  ]
+  for (const { expected, ...behavior } of cases) {
+    repo.configure(behavior)
+    const result = repo.invoke(['origin', 'unused-local-url'], update(head, repo.base))
+    assert.equal(result.status, expected, JSON.stringify({ behavior, stderr: result.stderr }))
+  }
 })
 
 test('pre-push checks all commits at supplied OIDs without touching another dirty checkout', (t) => {

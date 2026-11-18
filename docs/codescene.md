@@ -29,6 +29,8 @@ For a new branch or commit tag, the base is its merge-base with the named remote
 
 The CLI receives an explicit NUL-separated changed-file list. New Code Health findings, CLI/authentication failures, timeouts, invalid reports and an incomplete eligible-file analysis block the push. Existing debt unchanged by the push does not become an arbitrary new blocker. Files unsupported by CodeScene are reported as zero eligible files; this is not a substitute for their linters/tests.
 
+CodeScene CLI 1.0.58 can report fixed findings under `issues-found` while exiting successfully. The hook accepts this report when the eligible scope is complete, all finding and detail classifications say `fixed`, and every reported file has a valid, nondecreasing score. Invalid and contradictory reports still block the push.
+
 For a manual check of committed changes:
 
 ```sh

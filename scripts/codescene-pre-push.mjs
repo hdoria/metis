@@ -68,16 +68,89 @@ function validateScope(metadata) {
   return { checked, total }
 }
 
-export function validateReport(output) {
+export function validateReport(output, requestedFiles) {
   const report = JSON.parse(output)
   assert(Array.isArray(report?.results), 'CodeScene returned an incomplete report; the push was not approved.')
   const scope = validateScope(report.metadata)
-  if (report.results.length > 0) {
-    throw new Error(`CodeScene found new Code Health issues:\n${JSON.stringify(report.results, null, 2)}`)
+  if (report.results.length === 0) {
+    validateEmptyReportStatus(report.metadata, scope)
+    return scope
   }
+  if (isFixedOnlyReport(report, scope, requestedFiles)) return scope
+  throw new Error(`CodeScene found new Code Health issues:\n${JSON.stringify(report.results, null, 2)}`)
+}
+
+function validateEmptyReportStatus(metadata, scope) {
   const expected = scope.checked === 0 ? 'no-applicable-changes' : 'no-issues-found'
-  assert.equal(report.metadata.status, expected, 'CodeScene returned an unexpected analysis status; the push was not approved.')
-  return scope
+  assert.equal(metadata.status, expected, 'CodeScene returned an unexpected analysis status; the push was not approved.')
+}
+
+function isFixedOnlyReport(report, scope, requestedFiles) {
+  if (report.metadata.status !== 'issues-found') return false
+  if (report.results.length > scope.checked) return false
+  if (!report.results.every(isFixedFile)) return false
+  return matchesReportedFiles(report.results, requestedFiles)
+}
+
+function matchesReportedFiles(results, requestedFiles) {
+  const names = new Set(results.map((file) => file.name))
+  if (names.size !== results.length) return false
+  if (!requestedFiles) return true
+  const included = new Set(requestedFiles)
+  return results.every((file) => included.has(file.name))
+}
+
+function isFixedFile(file) {
+  if (!isReportObject(file)) return false
+  if (!nonemptyReportText(file.name)) return false
+  if (!validFixedFileScores(file)) return false
+  return nonemptyReportArray(file.findings) && file.findings.every(isFixedFinding)
+}
+
+function validFixedFileScores(file) {
+  const before = file['old-score']
+  const after = file['new-score']
+  if (!isCodeHealthScore(before)) return false
+  return isCodeHealthScore(after) && after >= before
+}
+
+function isCodeHealthScore(value) {
+  return Number.isFinite(value) && value >= 1 && value <= 10
+}
+
+function isFixedFinding(finding) {
+  if (!isFixedChange(finding)) return false
+  if (!nonemptyReportText(finding.category)) return false
+  if (!validFixedPenalty(finding)) return false
+  const details = finding['change-details']
+  return nonemptyReportArray(details) && details.every(isFixedDetail)
+}
+
+function validFixedPenalty(finding) {
+  const before = finding['old-pp']
+  const after = finding['new-pp']
+  return Number.isFinite(before) && before > 0 && (after === undefined || after === 0)
+}
+
+function isFixedDetail(detail) {
+  if (!isFixedChange(detail)) return false
+  return nonemptyReportText(detail.description) && !Object.hasOwn(detail, 'change-details')
+}
+
+function isFixedChange(value) {
+  return isReportObject(value) && value['change-type'] === 'fixed'
+}
+
+function isReportObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function nonemptyReportText(value) {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
+function nonemptyReportArray(value) {
+  return Array.isArray(value) && value.length > 0
 }
 
 function cliPath() {
@@ -98,7 +171,7 @@ export function checkRange(baseRef, headRef) {
   }
   console.error(`CodeScene: checking ${base.slice(0, 8)}..${head.slice(0, 8)} (${included.length} files).`)
   const result = analyzeRange(base, head, included)
-  const { checked, total } = validateReport(result.stdout)
+  const { checked, total } = validateReport(result.stdout, included)
   assert.equal(total, included.length, 'CodeScene did not analyze the requested file list; the push was not approved.')
   if (result.status !== 0) throw new Error('CodeScene exited unsuccessfully; the push was not approved.')
   console.error(`CodeScene: passed (${checked} eligible files checked).`)
