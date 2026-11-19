@@ -16,6 +16,9 @@ type TauriHarnessWindow = Window & typeof globalThis & {
 
 const TAURI_CONTEXT_MENU_TEST = 'embedded tldraw context menu opens from a native right-click path'
 
+// The lazy-load placeholder shares the class, so wait for the mounted board instead.
+const LOADED_WHITEBOARD = '.tldraw-whiteboard:not(.tldraw-whiteboard--loading)'
+
 test.beforeEach(async ({ page }, testInfo) => {
   testInfo.setTimeout(90_000)
   tempVaultDir = createFixtureVaultCopy()
@@ -133,7 +136,7 @@ async function applyZoom(page: Page, percent: number): Promise<void> {
 test('tldraw whiteboard fences render as embedded canvases and remain Markdown-durable', async ({ page }) => {
   await openNote(page, 'Whiteboard Embed')
 
-  await expect(page.locator('.tldraw-whiteboard')).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator(LOADED_WHITEBOARD)).toBeVisible({ timeout: 20_000 })
   await expect(page.locator('.tldraw-whiteboard .tl-container')).toBeVisible({ timeout: 20_000 })
   await expect(page.locator('.bn-editor')).toContainText('Text above the board.')
   await expect(page.locator('.bn-editor')).toContainText('Text below the board.')
@@ -190,7 +193,7 @@ test('embedded tldraw toolbar and style panel icons keep a WebKit paint mask', a
   await page.setViewportSize({ width: 1440, height: 900 })
   await openNote(page, 'Whiteboard Embed')
 
-  const whiteboard = page.locator('.tldraw-whiteboard')
+  const whiteboard = page.locator(LOADED_WHITEBOARD)
   await expect(whiteboard).toBeVisible({ timeout: 20_000 })
 
   await expectPaintedTldrawIcon(whiteboard.locator('.tlui-main-toolbar .tlui-icon').first())
@@ -200,7 +203,7 @@ test('embedded tldraw toolbar and style panel icons keep a WebKit paint mask', a
 test('embedded tldraw interactions stay inside the whiteboard', async ({ page }) => {
   await openNote(page, 'Whiteboard Embed')
 
-  const whiteboard = page.locator('.tldraw-whiteboard')
+  const whiteboard = page.locator(LOADED_WHITEBOARD)
   await expect(whiteboard).toBeVisible({ timeout: 20_000 })
 
   const boardBox = await whiteboard.boundingBox()
@@ -238,7 +241,7 @@ test('embedded tldraw interactions stay inside the whiteboard', async ({ page })
 test('embedded tldraw whiteboards can expand to a full-window workspace', async ({ page }) => {
   await openNote(page, 'Whiteboard Embed')
 
-  const whiteboard = page.locator('.tldraw-whiteboard')
+  const whiteboard = page.locator(LOADED_WHITEBOARD)
   await expect(whiteboard).toBeVisible({ timeout: 20_000 })
   const embeddedBox = await whiteboard.boundingBox()
   expect(embeddedBox).not.toBeNull()
@@ -273,7 +276,7 @@ test('embedded tldraw whiteboards can expand to a full-window workspace', async 
 test('embedded tldraw dialogs appear and release focus when closed', async ({ page }) => {
   await openNote(page, 'Whiteboard Embed')
 
-  const whiteboard = page.locator('.tldraw-whiteboard')
+  const whiteboard = page.locator(LOADED_WHITEBOARD)
   await expect(whiteboard).toBeVisible({ timeout: 20_000 })
 
   await focusWhiteboardCanvas(page)
@@ -302,7 +305,7 @@ test('embedded tldraw dialogs appear and release focus when closed', async ({ pa
 test('embedded tldraw insert embed dialog opens without crashing the note', async ({ page }) => {
   await openNote(page, 'Whiteboard Embed')
 
-  const whiteboard = page.locator('.tldraw-whiteboard')
+  const whiteboard = page.locator(LOADED_WHITEBOARD)
   await expect(whiteboard).toBeVisible({ timeout: 20_000 })
 
   await focusWhiteboardCanvas(page)
@@ -325,7 +328,7 @@ test('embedded tldraw insert embed dialog opens without crashing the note', asyn
 test(TAURI_CONTEXT_MENU_TEST, async ({ page }) => {
   await openNote(page, 'Whiteboard Embed')
 
-  const whiteboard = page.locator('.tldraw-whiteboard')
+  const whiteboard = page.locator(LOADED_WHITEBOARD)
   await expect(whiteboard).toBeVisible({ timeout: 20_000 })
   const boardBox = await whiteboard.boundingBox()
   expect(boardBox).not.toBeNull()
@@ -350,7 +353,7 @@ test('embedded tldraw drawing remains usable while zoomed', async ({ page }) => 
   await openNote(page, 'Whiteboard Embed')
   await applyZoom(page, 110)
 
-  const whiteboard = page.locator('.tldraw-whiteboard')
+  const whiteboard = page.locator(LOADED_WHITEBOARD)
   await expect(whiteboard).toBeVisible({ timeout: 20_000 })
   const canvas = await focusWhiteboardCanvas(page)
 
