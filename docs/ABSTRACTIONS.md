@@ -314,6 +314,8 @@ On the desktop the board takes over the list and editor area. Opening a card sli
 
 The Calendar places each note on the day of a date property (by default the list's best date property, preferring `date`, `due`, `start` or `scheduled`) in a month or week grid. An optional end-date property turns a note into a range drawn as one bar per week row. Dragging a note rewrites its date through the ordinary frontmatter update, and a range keeps its duration. Notes without a valid date wait in a "No date" tray. Opening a note uses the same right-hand panel as the Kanban.
 
+A Graph layout (note links drawn with sigma and a ForceAtlas2 layout) is registered behind the `graph_layout` feature flag and stays off by default. Its renderer choice is in `docs/specs/graph-layout.md`.
+
 Kanban owns no data. Dropping a card writes the grouping property into that note's frontmatter through the ordinary frontmatter update. Column order is presentation config and never reorders notes. The decision record is `docs/adr/0301-note-collection-layouts.md`.
 
 ## Vault expressions
