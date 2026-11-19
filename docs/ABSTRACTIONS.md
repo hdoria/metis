@@ -306,11 +306,13 @@ Things that bite:
 
 ### Layouts
 
-A collection renders as a List (the default) or a Kanban. The renderers are registered in `src/collections/layoutRegistry.tsx`, and both consume the same resolved entries. A saved view keeps its layout under an optional `presentation` mapping in its own YAML. Built-in, type and folder collections keep it in `layouts/*.yml`, keyed by collection identity. A missing file means List, and nothing is rewritten until someone changes the layout.
+A collection renders as a List (the default), a Kanban or a Calendar. The renderers are registered in `src/collections/layoutRegistry.tsx`, and both consume the same resolved entries. A saved view keeps its layout under an optional `presentation` mapping in its own YAML. Built-in, type and folder collections keep it in `layouts/*.yml`, keyed by collection identity. A missing file means List, and nothing is rewritten until someone changes the layout.
 
 Each registration declares its label, icon and extra header controls (`groupBy` for Kanban). `useCollectionLayout` (`src/components/note-list/useCollectionLayout.ts`) resolves the effective settings, persists only real changes and tracks the Kanban editor panel. `CollectionLayoutBody` renders the registered layout. The board is split into `kanbanModel.ts` (grouping, column order, collapsed and hidden columns, optimistic moves), `useKanbanDrag.ts` (drag sensors and drop handling), `KanbanColumn` (a full column, or a collapsed vertical strip that still accepts drops), `KanbanHiddenColumns` (the list at the end of the board that shows hidden columns again), `KanbanCard` (it reuses `PropertyChips`), `KanbanEditorPanelClose` and `useKanbanPanelOutsideClose` (a click on empty board, lane or header space closes the panel like its close button, while cards, controls, menus and drags keep it open). Collapsing or hiding a column changes only `collapsedColumns` or `hiddenColumns` in the layout config, never a note.
 
 On the desktop the board takes over the list and editor area. Opening a card slides the regular editor in from the right, over the board, so the note keeps its usual tabs, autosave and inspector (`docs/adr/0302-kanban-layout-owns-the-workspace.md`).
+
+The Calendar places each note on the day of a date property (by default the list's best date property, preferring `date`, `due`, `start` or `scheduled`) in a month or week grid. An optional end-date property turns a note into a range drawn as one bar per week row. Dragging a note rewrites its date through the ordinary frontmatter update, and a range keeps its duration. Notes without a valid date wait in a "No date" tray. Opening a note uses the same right-hand panel as the Kanban.
 
 Kanban owns no data. Dropping a card writes the grouping property into that note's frontmatter through the ordinary frontmatter update. Column order is presentation config and never reorders notes. The decision record is `docs/adr/0301-note-collection-layouts.md`.
 
