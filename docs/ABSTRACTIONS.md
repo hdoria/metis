@@ -368,7 +368,9 @@ Callouts, math, highlights and file attachments have their own serializers next 
 <p>{{ [[sumi-caseload-plan]].B2 }} consultations, {{ [[sumi-caseload-plan]].B3 }} engagements.</p>
 ```
 
-**Whiteboards** use tldraw 4.5, rendered through `src/components/GuardedTldrawCanvas.tsx`. The whiteboard license is the reason public distribution is still on hold; read `docs/macos-release.md` before you ship anything that bundles it.
+**Whiteboards** use tldraw 4.5, rendered through `src/components/GuardedTldrawCanvas.tsx`. The whiteboard license is the reason public distribution is still on hold; read `docs/macos-release.md` before you ship anything that bundles it. An embedded whiteboard mounts only once it comes within 600 px of the viewport, through the `useNearViewportOnce` gate in `src/hooks/useNearViewportOnce.ts`, or when PDF export asks for it.
+
+**PDF previews** render through `src/components/PdfFilePreview.tsx` on the lazily loaded PDF.js runtime. `loadPdfDocument` accepts only app-generated sources (`asset://localhost` or `http(s)://asset.localhost` vault asset URLs without credentials or ports, or `blob:` URLs from the app's own origin) and checks them before PDF.js loads. The page list is capped at 2,000 pages, each page at 16,384 laid-out pixels tall and each canvas at 4096 px per edge, so crafted metadata cannot drive unbounded allocations. Later pages share the `useNearViewportOnce` gate with whiteboards.
 
 Things that bite:
 
