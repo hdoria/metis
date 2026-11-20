@@ -316,6 +316,8 @@ The Calendar places each note on the day of a date property (by default the list
 
 A Graph layout (note links drawn with sigma and a ForceAtlas2 layout) is registered behind the `graph_layout` feature flag and stays off by default. Its renderer choice is in `docs/specs/graph-layout.md`.
 
+The eye control in the note-list header toggles card properties in Kanban and Calendar and saves that visibility per collection. In Graph it toggles node labels through the `showLabels` setting.
+
 Kanban owns no data. Dropping a card writes the grouping property into that note's frontmatter through the ordinary frontmatter update. Column order is presentation config and never reorders notes. The decision record is `docs/adr/0301-note-collection-layouts.md`.
 
 ## Vault expressions
