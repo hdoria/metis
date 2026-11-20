@@ -1449,5 +1449,8 @@
   "mobile.workspace.actionFailure.unorganized": "Nepodarilo sa presunúť poznámku do priečinka Doručené. Vaša poznámka zostala nezmenená.",
   "mobile.workspace.actionFailure.relationshipRemoved": "Nepodarilo sa odstrániť vzťah. Vaša poznámka zostala nezmenená.",
   "mobile.workspace.actionFailure.multiple": "Tieto zmeny sa nepodarilo uložiť. Vaše poznámky zostali nezmenené.",
-  "update.unavailable": "Automatické aktualizácie nie sú pre túto verziu nastavené."
+  "update.unavailable": "Automatické aktualizácie nie sú pre túto verziu nastavené.",
+  "calendar.quarter": "Štvrťrok",
+  "calendar.year": "Rok",
+  "calendar.showIcons": "Zobraziť ikony poznámok"
 }

@@ -1449,5 +1449,8 @@
   "mobile.workspace.actionFailure.unorganized": "Impossibile spostare la nota nella Inbox. La tua nota è rimasta invariata.",
   "mobile.workspace.actionFailure.relationshipRemoved": "Impossibile rimuovere la relazione. La tua nota è rimasta invariata.",
   "mobile.workspace.actionFailure.multiple": "Impossibile salvare queste modifiche. Le tue note sono rimaste invariate.",
-  "update.unavailable": "Gli aggiornamenti automatici non sono configurati per questa versione."
+  "update.unavailable": "Gli aggiornamenti automatici non sono configurati per questa versione.",
+  "calendar.quarter": "Trimestre",
+  "calendar.year": "Anno",
+  "calendar.showIcons": "Mostra icone delle note"
 }

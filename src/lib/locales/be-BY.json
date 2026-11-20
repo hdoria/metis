@@ -1449,5 +1449,8 @@
   "mobile.workspace.actionFailure.unorganized": "Не ўдалося перамясціць нататку ў папку «Уваходныя». Ваша нататка засталася нязменнай.",
   "mobile.workspace.actionFailure.relationshipRemoved": "Не ўдалося выдаліць сувязь. Ваша нататка засталася без зменаў.",
   "mobile.workspace.actionFailure.multiple": "Не ўдалося захаваць гэтыя змены. Вашы нататкі засталіся без зменаў.",
-  "update.unavailable": "Аўтаматычныя абнаўленні не наладжаныя для гэтай версіі."
+  "update.unavailable": "Аўтаматычныя абнаўленні не наладжаныя для гэтай версіі.",
+  "calendar.quarter": "Квартал",
+  "calendar.year": "Год",
+  "calendar.showIcons": "Паказваць значкі нататак"
 }

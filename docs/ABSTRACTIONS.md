@@ -312,7 +312,7 @@ Each registration declares its label, icon and extra header controls (`groupBy` 
 
 On the desktop the board takes over the list and editor area. Opening a card slides the regular editor in from the right, over the board, so the note keeps its usual tabs, autosave and inspector (`docs/adr/0302-kanban-layout-owns-the-workspace.md`).
 
-The Calendar places each note on the day of a date property (by default the list's best date property, preferring `date`, `due`, `start` or `scheduled`) in a month or week grid. An optional end-date property turns a note into a range drawn as one bar per week row. Dragging a note rewrites its date through the ordinary frontmatter update, and a range keeps its duration. Notes without a valid date wait in a "No date" tray. Opening a note uses the same right-hand panel as the Kanban.
+The Calendar places each note on the day of a date property (by default the list's best date property, preferring `date`, `due`, `start` or `scheduled`) in a month, week, quarter or year view. Quarter and year are compact overviews, and `showIcons` controls note icons separately from the card properties. An optional end-date property turns a note into a range drawn as one bar per week row. Dragging a note rewrites its date through the ordinary frontmatter update, and a range keeps its duration. Notes without a valid date wait in a "No date" tray. Opening a note uses the same right-hand panel as the Kanban.
 
 A Graph layout (note links drawn with sigma and a ForceAtlas2 layout) is registered behind the `graph_layout` feature flag and stays off by default. Its renderer choice is in `docs/specs/graph-layout.md`.
 

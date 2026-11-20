@@ -1449,5 +1449,8 @@
   "mobile.workspace.actionFailure.unorganized": "Could not move note to Inbox. Your note is unchanged.",
   "mobile.workspace.actionFailure.relationshipRemoved": "Could not remove relationship. Your note is unchanged.",
   "mobile.workspace.actionFailure.multiple": "Could not save these changes. Your notes are unchanged.",
-  "update.unavailable": "Automatic updates are not configured for this build."
+  "update.unavailable": "Automatic updates are not configured for this build.",
+  "calendar.quarter": "Quarter",
+  "calendar.year": "Year",
+  "calendar.showIcons": "Show note icons"
 }

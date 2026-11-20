@@ -1449,5 +1449,8 @@
   "mobile.workspace.actionFailure.unorganized": "Không thể di chuyển ghi chú vào Hộp thư đến. Ghi chú của bạn không thay đổi.",
   "mobile.workspace.actionFailure.relationshipRemoved": "Không thể xóa mối quan hệ. Ghi chú của bạn không thay đổi.",
   "mobile.workspace.actionFailure.multiple": "Không thể lưu các thay đổi này. Các ghi chú của bạn không có gì thay đổi.",
-  "update.unavailable": "Bản dựng này chưa được cấu hình cập nhật tự động."
+  "update.unavailable": "Bản dựng này chưa được cấu hình cập nhật tự động.",
+  "calendar.quarter": "Quý",
+  "calendar.year": "Năm",
+  "calendar.showIcons": "Hiện biểu tượng ghi chú"
 }

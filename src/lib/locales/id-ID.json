@@ -1449,5 +1449,8 @@
   "mobile.workspace.actionFailure.unorganized": "Tidak dapat memindahkan catatan ke Inbox. Catatan Anda tidak berubah.",
   "mobile.workspace.actionFailure.relationshipRemoved": "Tidak dapat menghapus relasi. Catatan Anda tidak berubah.",
   "mobile.workspace.actionFailure.multiple": "Tidak dapat menyimpan perubahan ini. Catatan Anda tidak berubah.",
-  "update.unavailable": "Pembaruan otomatis belum dikonfigurasi untuk versi ini."
+  "update.unavailable": "Pembaruan otomatis belum dikonfigurasi untuk versi ini.",
+  "calendar.quarter": "Kuartal",
+  "calendar.year": "Tahun",
+  "calendar.showIcons": "Tampilkan ikon catatan"
 }

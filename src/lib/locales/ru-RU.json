@@ -1449,5 +1449,8 @@
   "mobile.workspace.actionFailure.unorganized": "Не удалось переместить заметку во «Входящие». Ваша заметка осталась без изменений.",
   "mobile.workspace.actionFailure.relationshipRemoved": "Не удалось удалить связь. Ваша заметка осталась без изменений.",
   "mobile.workspace.actionFailure.multiple": "Не удалось сохранить эти изменения. Ваши заметки остались без изменений.",
-  "update.unavailable": "Автоматические обновления не настроены для этой версии."
+  "update.unavailable": "Автоматические обновления не настроены для этой версии.",
+  "calendar.quarter": "Квартал",
+  "calendar.year": "Год",
+  "calendar.showIcons": "Показывать значки заметок"
 }

@@ -1449,5 +1449,8 @@
   "mobile.workspace.actionFailure.unorganized": "Die Notiz konnte nicht in die Inbox verschoben werden. Ihre Notiz ist unverändert.",
   "mobile.workspace.actionFailure.relationshipRemoved": "Die Beziehung konnte nicht entfernt werden. Ihre Notiz ist unverändert.",
   "mobile.workspace.actionFailure.multiple": "Diese Änderungen konnten nicht gespeichert werden. Ihre Notizen bleiben unverändert.",
-  "update.unavailable": "Automatische Updates sind für diese Version nicht konfiguriert."
+  "update.unavailable": "Automatische Updates sind für diese Version nicht konfiguriert.",
+  "calendar.quarter": "Quartal",
+  "calendar.year": "Jahr",
+  "calendar.showIcons": "Notizsymbole anzeigen"
 }
