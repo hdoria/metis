@@ -25,7 +25,8 @@ import { useInspectorFocusBoundary } from '../hooks/editorFocusOwnership'
 import { useInspectorPropertyActions } from './inspector/useInspectorPropertyActions'
 import type { AppLocale } from '../lib/i18n'
 
-export type FrontmatterValue = string | number | boolean | string[] | null
+export type FrontmatterScalar = string | number | boolean | null
+export type FrontmatterValue = FrontmatterScalar | FrontmatterScalar[]
 
 const INSPECTOR_REFERENCE_DELAY_MS = 150
 
