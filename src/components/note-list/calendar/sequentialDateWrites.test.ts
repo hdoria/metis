@@ -20,6 +20,24 @@ function liveList(): { latest: LatestDateWriterRef; writers: string[] } {
   return { latest, writers }
 }
 
+type EndWrite = 'never-shows' | 'rejects' | 'races-an-edit'
+
+/** A list that shows every start write and handles the end write as `end` says, recording each call. */
+function recordingList(end: EndWrite): { latest: LatestDateWriterRef; calls: string[] } {
+  const calls: string[] = []
+  const latest: LatestDateWriterRef = { current: { entries: [launch], writeDate: async () => undefined } }
+  const show = (properties: Record<string, string>) => {
+    latest.current = { ...latest.current, entries: [{ ...launch, properties }] }
+  }
+  latest.current.writeDate = async (entry, write) => {
+    calls.push(`${write.property}=${write.value}`)
+    if (write.property !== 'end') return show({ ...latest.current.entries[0].properties, [write.property]: write.value } as Record<string, string>)
+    if (end === 'rejects') throw new Error('busy')
+    if (end === 'races-an-edit') show({ start: '2026-12-01', end: '2026-11-21' })
+  }
+  return { latest, calls }
+}
+
 describe('writeDatesInOrder', () => {
   it('writes each date through the newest writer once the list shows the previous one', async () => {
     const { latest, writers } = liveList()
@@ -35,41 +53,17 @@ describe('writeDatesInOrder', () => {
     expect(writeDate).toHaveBeenCalledTimes(1)
   })
 
-  it('puts the start date back when the end date never lands, so a range is not left half moved', async () => {
-    const calls: string[] = []
-    const latest: LatestDateWriterRef = { current: { entries: [launch], writeDate: async () => undefined } }
-    latest.current.writeDate = async (entry, write) => {
-      calls.push(`${write.property}=${write.value}`)
-      if (write.property === 'end') return
-      latest.current = { ...latest.current, entries: [{ ...entry, properties: { ...entry.properties, [write.property]: write.value } }] }
-    }
-    await expect(writeDatesInOrder(launch, writes, latest)).resolves.toBe(false)
-    expect(calls).toEqual(['start=2026-11-24', 'end=2026-11-26', 'start=2026-11-19'])
-  })
-
-  it('treats a rejected write as failed and restores the dates already written', async () => {
-    const calls: string[] = []
-    const latest: LatestDateWriterRef = { current: { entries: [launch], writeDate: async () => undefined } }
-    latest.current.writeDate = async (entry, write) => {
-      calls.push(`${write.property}=${write.value}`)
-      if (write.property === 'end') throw new Error('busy')
-      latest.current = { ...latest.current, entries: [{ ...entry, properties: { ...entry.properties, [write.property]: write.value } }] }
-    }
+  it.each([
+    ['never shows', 'never-shows'],
+    ['is rejected', 'rejects'],
+  ] as const)('puts the start date back when the end date write %s, so a range is not left half moved', async (_, end) => {
+    const { latest, calls } = recordingList(end)
     await expect(writeDatesInOrder(launch, writes, latest)).resolves.toBe(false)
     expect(calls).toEqual(['start=2026-11-24', 'end=2026-11-26', 'start=2026-11-19'])
   })
 
   it('leaves a date alone when the note changed after the drop wrote it', async () => {
-    const calls: string[] = []
-    const latest: LatestDateWriterRef = { current: { entries: [launch], writeDate: async () => undefined } }
-    latest.current.writeDate = async (entry, write) => {
-      calls.push(`${write.property}=${write.value}`)
-      if (write.property === 'end') {
-        latest.current = { ...latest.current, entries: [{ ...entry, properties: { start: '2026-12-01', end: '2026-11-21' } }] }
-        return
-      }
-      latest.current = { ...latest.current, entries: [{ ...entry, properties: { ...entry.properties, [write.property]: write.value } }] }
-    }
+    const { latest, calls } = recordingList('races-an-edit')
     await expect(writeDatesInOrder(launch, writes, latest)).resolves.toBe(false)
     expect(calls).toEqual(['start=2026-11-24', 'end=2026-11-26'])
   })
