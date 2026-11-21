@@ -262,9 +262,23 @@ function dayDate(parts: DateParts): ParsedCalendarDate {
 	return { kind: "day", day: dayKeyFromParts(parts) };
 }
 
+/** A time after `YYYY-MM-DD`: `T` or a space, minutes, optional seconds, fraction and zone. */
+const TIME_SUFFIX = /^[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?)?$/;
+
+/** Splits a dated timestamp into its written day and time; the day is kept as written, never shifted by the zone. */
+function splitTimedDate(text: string): { date: string; time: string } | null {
+	if (text.length <= 10) return null;
+	const time = text.slice(10);
+	if (!TIME_SUFFIX.test(time)) return null;
+	return { date: text.slice(0, 10), time };
+}
+
 function parseDateText(text: string): ParsedCalendarDate {
 	if (text === "") return EMPTY_DATE;
-	const parts = parseDashDateParts(text) ?? parseSlashDateParts(text);
+	const timed = splitTimedDate(text);
+	const parts = timed
+		? parseDashDateParts(timed.date)
+		: (parseDashDateParts(text) ?? parseSlashDateParts(text));
 	if (!parts) return INVALID_DATE;
 	return dayDate(parts);
 }
@@ -275,12 +289,10 @@ export function parseCalendarDate(value: unknown): ParsedCalendarDate {
 	return parseDateText(value.trim());
 }
 
-/** Rewrites a stored date to a new day, keeping any time-of-day suffix of an ISO value. */
+/** Rewrites a stored date to a new day, keeping any time, fraction and zone written after it. */
 export function rescheduledValue(original: unknown, day: DayKey): string {
 	if (typeof original !== "string") return day;
-	const text = original.trim();
-	const timeIndex = text.indexOf("T");
-	if (timeIndex === 10 && parseDashDateParts(text))
-		return `${day}${text.slice(timeIndex)}`;
+	const timed = splitTimedDate(original.trim());
+	if (timed && parseDashDateParts(timed.date)) return `${day}${timed.time}`;
 	return day;
 }

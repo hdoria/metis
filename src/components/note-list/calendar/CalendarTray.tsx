@@ -29,13 +29,15 @@ interface TrayNoteProps {
   context: CalendarItemContext
   selected: boolean
   hint?: string
+  /** A value that is not a date stays put: a drop would overwrite text the calendar cannot read. */
+  locked?: boolean
 }
 
-const TrayNote = memo(function TrayNote({ entry, context, selected, hint }: TrayNoteProps) {
+const TrayNote = memo(function TrayNote({ entry, context, selected, hint, locked = false }: TrayNoteProps) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `calendar-tray:${entry.path}`,
     data: { item: trayItem(entry), fromTray: true },
-    disabled: !context.draggable,
+    disabled: !context.draggable || locked,
   })
   return (
     <Button
@@ -64,12 +66,13 @@ function invalidHint(entry: VaultEntry, dateProperty: string, locale: AppLocale)
 interface TrayRow {
   entry: VaultEntry
   hint?: string
+  locked?: boolean
 }
 
 function trayRows({ unscheduled, invalid, dateProperty, locale }: Pick<CalendarTrayProps, 'unscheduled' | 'invalid' | 'dateProperty' | 'locale'>): TrayRow[] {
   return [
     ...unscheduled.map((entry) => ({ entry })),
-    ...invalid.map((entry) => ({ entry, hint: invalidHint(entry, dateProperty, locale) })),
+    ...invalid.map((entry) => ({ entry, hint: invalidHint(entry, dateProperty, locale), locked: true })),
   ]
 }
 
@@ -98,7 +101,7 @@ export function CalendarTray({ unscheduled, invalid, dateProperty, context, loca
           computeItemKey={(_, row) => row.entry.path}
           itemContent={(_, row) => (
             <div className="pb-1.5">
-              <TrayNote entry={row.entry} context={context} selected={row.entry.path === selectedNotePath} hint={row.hint} />
+              <TrayNote entry={row.entry} context={context} selected={row.entry.path === selectedNotePath} hint={row.hint} locked={row.locked} />
             </div>
           )}
         />

@@ -329,6 +329,9 @@ describe("CalendarLayout", () => {
 		expect(within(tray).getByTestId("calendar-tray-hint")).toHaveTextContent(
 			"Not a date: soon",
 		);
+		const [someday, broken] = within(tray).getAllByTestId("calendar-tray-note");
+		expect(someday).not.toHaveAttribute("aria-disabled", "true");
+		expect(broken).toHaveAttribute("aria-disabled", "true");
 		fireEvent.click(screen.getByTestId("calendar-tray-toggle"));
 		expect(screen.queryByTestId("calendar-tray")).not.toBeInTheDocument();
 		expect(screen.getByTestId("calendar-tray-toggle")).toHaveTextContent("2");

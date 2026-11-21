@@ -119,6 +119,28 @@ describe("calendarDates", () => {
 		expect(parseCalendarDate("2026-02-30")).toEqual({ kind: "invalid" });
 	});
 
+	it("places timestamps with a zone, fraction or space on the day as written", () => {
+		for (const value of [
+			"2026-11-10T10:00:00Z",
+			"2026-11-10T23:30:00.250-03:00",
+			"2026-11-10T08:00+0200",
+			"2026-11-10 10:00",
+			"2026-11-10 10:00:05",
+		]) {
+			expect(parseCalendarDate(value)).toEqual({ kind: "day", day: "2026-11-10" });
+		}
+		expect(parseCalendarDate("2026-11-10 soon")).toEqual({ kind: "invalid" });
+		expect(parseCalendarDate("2026-11-10T25")).toEqual({ kind: "invalid" });
+	});
+
+	it("keeps the time, fraction and zone of a timestamp when it moves", () => {
+		expect(rescheduledValue("2026-11-10T23:30:00.250-03:00", "2026-11-12")).toBe(
+			"2026-11-12T23:30:00.250-03:00",
+		);
+		expect(rescheduledValue("2026-11-10 10:00", "2026-11-12")).toBe("2026-11-12 10:00");
+		expect(rescheduledValue("2026-11-10T10:00:00Z", "2026-11-12")).toBe("2026-11-12T10:00:00Z");
+	});
+
 	it("rewrites only the day of a stored value and keeps its time of day", () => {
 		expect(rescheduledValue("2026-11-19", "2026-11-25")).toBe("2026-11-25");
 		expect(rescheduledValue("2026-11-19T09:30", "2026-11-25")).toBe(
