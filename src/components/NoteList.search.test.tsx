@@ -24,9 +24,9 @@ describe('NoteList search', () => {
 
   it('filters by a case-insensitive search query', async () => {
     renderNoteList()
-    await searchNoteList('facebook')
-    expect(screen.getByText('Facebook Ads Strategy')).toBeInTheDocument()
-    expect(screen.queryByText('Build Laputa App')).not.toBeInTheDocument()
+    await searchNoteList('outreach')
+    expect(screen.getByText('Referral Outreach Plan')).toBeInTheDocument()
+    expect(screen.queryByText('Aurora Labor Defense')).not.toBeInTheDocument()
   })
 
   it('filters by snippet text when the title does not match', async () => {
