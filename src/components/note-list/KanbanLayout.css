@@ -1,4 +1,4 @@
-/* Non-list layouts (Kanban TOL-362, Calendar TOL-381, Graph TOL-385) take over the note-list and editor area; the
+/* Non-list layouts (Kanban, Calendar, Graph) take over the note-list and editor area; the
    editor slides in from the right as a panel over the layout when a card or item is opened. */
 .app:has(.app__note-list :is([data-collection-layout="kanban"], [data-collection-layout="calendar"], [data-collection-layout="graph"])) {
   position: relative;

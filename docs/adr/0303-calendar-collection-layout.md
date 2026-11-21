@@ -9,7 +9,7 @@ Platform: desktop
 
 ## Context
 
-ADR 0301 registered List and Kanban as collection layouts and ADR 0302 gave non-list layouts the whole workspace with a slide-in editor panel. TOL-381 adds a Calendar layout that places notes on the days of a date property. The renderer props were Kanban-shaped (`groupBy`, `columnOrder`, …), so adding a second layout by overloading those fields would have mixed two layouts' settings in one flat bag.
+ADR 0301 registered List and Kanban as collection layouts and ADR 0302 gave non-list layouts the whole workspace with a slide-in editor panel. This change adds a Calendar layout that places notes on the days of a date property. The renderer props were Kanban-shaped (`groupBy`, `columnOrder`, …), so adding a second layout by overloading those fields would have mixed two layouts' settings in one flat bag.
 
 ## Decision
 

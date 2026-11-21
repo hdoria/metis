@@ -9,7 +9,7 @@ Platform: desktop
 
 ## Context
 
-TOL-382 adds a Graph layout to every note list: notes as nodes, typed relationships and wiki links as edges. It is built in three step cards (TOL-385 first version, then motion polish, then big-vault performance), and nothing about Graph may reach stable or beta users until all three are done. Kanban (ADR 0301/0302) and Calendar (ADR 0303) each shipped in a single card, so neither needed a release gate. The graph target is 30,000 notes and 100,000 edges, which a DOM or SVG renderer cannot draw. The benchmark and renderer choice are recorded in `docs/specs/graph-layout.md`.
+Upstream adds a Graph layout to every note list: notes as nodes, typed relationships and wiki links as edges. It is built in three steps (a first version, then motion polish, then big-vault performance), and nothing about Graph may reach stable or beta users until all three are done. Kanban (ADR 0301/0302) and Calendar (ADR 0303) each shipped in a single card, so neither needed a release gate. The graph target is 30,000 notes and 100,000 edges, which a DOM or SVG renderer cannot draw. The benchmark and renderer choice are recorded in `docs/specs/graph-layout.md`.
 
 ## Decision
 
