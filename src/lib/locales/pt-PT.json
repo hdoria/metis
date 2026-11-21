@@ -1473,5 +1473,7 @@
   "update.unavailable": "As atualizações automáticas não estão configuradas nesta versão.",
   "calendar.quarter": "Trimestre",
   "calendar.year": "Ano",
-  "calendar.showIcons": "Mostrar ícones das notas"
+  "calendar.showIcons": "Mostrar ícones das notas",
+  "settings.graphLayout": "Esquema de grafo (experimental)",
+  "settings.graphLayoutDescription": "Acrescenta o Grafo aos esquemas da lista de notas. Aplica-se só a este dispositivo."
 }

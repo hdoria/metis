@@ -1473,5 +1473,7 @@
   "update.unavailable": "Pembaruan otomatis belum dikonfigurasi untuk versi ini.",
   "calendar.quarter": "Kuartal",
   "calendar.year": "Tahun",
-  "calendar.showIcons": "Tampilkan ikon catatan"
+  "calendar.showIcons": "Tampilkan ikon catatan",
+  "settings.graphLayout": "Tata letak graf (eksperimental)",
+  "settings.graphLayoutDescription": "Menambahkan Graf ke tata letak daftar catatan. Hanya berlaku di perangkat ini."
 }

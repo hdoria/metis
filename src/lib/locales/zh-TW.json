@@ -1473,5 +1473,7 @@
   "update.unavailable": "此版本尚未設定自動更新。",
   "calendar.quarter": "季度",
   "calendar.year": "年",
-  "calendar.showIcons": "顯示筆記圖示"
+  "calendar.showIcons": "顯示筆記圖示",
+  "settings.graphLayout": "關係圖版面配置（實驗性）",
+  "settings.graphLayoutDescription": "在筆記清單版面配置中加入「關係圖」。僅適用於此裝置。"
 }

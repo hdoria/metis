@@ -1473,5 +1473,7 @@
   "update.unavailable": "Automatische Updates sind für diese Version nicht konfiguriert.",
   "calendar.quarter": "Quartal",
   "calendar.year": "Jahr",
-  "calendar.showIcons": "Notizsymbole anzeigen"
+  "calendar.showIcons": "Notizsymbole anzeigen",
+  "settings.graphLayout": "Graph-Layout (experimentell)",
+  "settings.graphLayoutDescription": "Fügt Graph zu den Layouts der Notizliste hinzu. Gilt nur für dieses Gerät."
 }

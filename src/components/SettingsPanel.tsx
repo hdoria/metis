@@ -72,6 +72,7 @@ import { SETTINGS_SECTION_IDS } from './settingsSectionIds'
 import { trackSettingsPreferenceChanges, trackTelemetryConsentChange } from './settingsPreferenceTracking'
 import { useSettingsPanelAutofocus, useSettingsPanelFocusTrap } from './useSettingsPanelFocus'
 import { registerMacosDismissableEscapeSurface } from '../utils/macosDismissableEscapeSurface'
+import { readFeatureFlag, writeFeatureFlagOverride } from '../hooks/useFeatureFlag'
 
 interface SettingsPanelProps {
   open: boolean
@@ -124,6 +125,7 @@ interface SettingsDraft {
   crashReporting: boolean
   analytics: boolean
   explicitOrganization: boolean
+  graphLayoutEnabled: boolean
 }
 
 interface SettingsBodyProps {
@@ -190,6 +192,8 @@ interface SettingsBodyProps {
   onUpdateWorkspaceIdentity?: (path: string, patch: Partial<VaultOption>) => void
   explicitOrganization: boolean
   setExplicitOrganization: (value: boolean) => void
+  graphLayoutEnabled: boolean
+  setGraphLayoutEnabled: (value: boolean) => void
   crashReporting: boolean
   setCrashReporting: (value: boolean) => void
   analytics: boolean
@@ -241,6 +245,7 @@ function createSettingsDraft(settings: Settings, explicitOrganizationEnabled: bo
     crashReporting: settings.crash_reporting_enabled ?? false,
     analytics: settings.analytics_enabled ?? false,
     explicitOrganization: explicitOrganizationEnabled,
+    graphLayoutEnabled: readFeatureFlag('graph_layout'),
   }
 }
 
@@ -390,10 +395,11 @@ function useSettingsDraftActions(options: Pick<SettingsPanelInnerProps, 'initial
   const handleSave = useCallback(() => {
     trackTelemetryConsentChange(settings.analytics_enabled === true, draft.analytics)
     trackSettingsPreferenceChanges(settings, draft)
+    if (draft.graphLayoutEnabled !== draftSource.graphLayoutEnabled) writeFeatureFlagOverride('graph_layout', draft.graphLayoutEnabled)
     onSave(buildSettingsFromDraft(settings, draft))
     onSaveExplicitOrganization?.(draft.explicitOrganization)
     onClose()
-  }, [draft, onClose, onSave, onSaveExplicitOrganization, settings])
+  }, [draft, draftSource, onClose, onSave, onSaveExplicitOrganization, settings])
   return { draft, updateDraft, handleGitignoredVisibilityChange, handleAllNotesFileVisibilityChange, handleThemeModeChange, handleSave }
 }
 
@@ -637,6 +643,8 @@ function SettingsBodyFromDraft(options: SettingsBodyFromDraftProps) {
       }}
       explicitOrganization={draft.explicitOrganization}
       setExplicitOrganization={(value) => updateDraft('explicitOrganization', value)}
+      graphLayoutEnabled={draft.graphLayoutEnabled}
+      setGraphLayoutEnabled={(value) => updateDraft('graphLayoutEnabled', value)}
       crashReporting={draft.crashReporting}
       setCrashReporting={(value) => updateDraft('crashReporting', value)}
       analytics={draft.analytics}
@@ -706,7 +714,7 @@ function SettingsSyncAndAppearanceSections(options: SettingsBodyProps) {
 }
 
 function SettingsContentSections(options: SettingsBodyProps) {
-  const { t, dateDisplayFormat, setDateDisplayFormat, defaultNoteWidth, setDefaultNoteWidth, sidebarTypePluralizationEnabled, setSidebarTypePluralizationEnabled, initialH1AutoRename, setInitialH1AutoRename, hideGitignoredFiles, setHideGitignoredFiles, allNotesFileVisibility, setAllNotesFileVisibility } = options
+  const { t, dateDisplayFormat, setDateDisplayFormat, defaultNoteWidth, setDefaultNoteWidth, sidebarTypePluralizationEnabled, setSidebarTypePluralizationEnabled, initialH1AutoRename, setInitialH1AutoRename, hideGitignoredFiles, setHideGitignoredFiles, allNotesFileVisibility, setAllNotesFileVisibility, graphLayoutEnabled, setGraphLayoutEnabled } = options
   return (
     <SettingsSection id={SETTINGS_SECTION_IDS.content}>
       <VaultContentSettingsSection
@@ -724,6 +732,15 @@ function SettingsContentSections(options: SettingsBodyProps) {
         allNotesFileVisibility={allNotesFileVisibility}
         setAllNotesFileVisibility={setAllNotesFileVisibility}
       />
+      <SettingsGroup>
+        <SettingsSwitchRow
+          label={t('settings.graphLayout')}
+          description={t('settings.graphLayoutDescription')}
+          checked={graphLayoutEnabled}
+          onChange={setGraphLayoutEnabled}
+          testId="settings-graph-layout"
+        />
+      </SettingsGroup>
     </SettingsSection>
   )
 }

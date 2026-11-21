@@ -1473,5 +1473,7 @@
   "update.unavailable": "Аўтаматычныя абнаўленні не наладжаныя для гэтай версіі.",
   "calendar.quarter": "Квартал",
   "calendar.year": "Год",
-  "calendar.showIcons": "Паказваць значкі нататак"
+  "calendar.showIcons": "Паказваць значкі нататак",
+  "settings.graphLayout": "Макет графа (эксперыментальна)",
+  "settings.graphLayoutDescription": "Дадае «Граф» да макетаў спісу нататак. Дзейнічае толькі на гэтай прыладзе."
 }

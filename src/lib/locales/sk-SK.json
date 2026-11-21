@@ -1473,5 +1473,7 @@
   "update.unavailable": "Automatické aktualizácie nie sú pre túto verziu nastavené.",
   "calendar.quarter": "Štvrťrok",
   "calendar.year": "Rok",
-  "calendar.showIcons": "Zobraziť ikony poznámok"
+  "calendar.showIcons": "Zobraziť ikony poznámok",
+  "settings.graphLayout": "Rozloženie grafu (experimentálne)",
+  "settings.graphLayoutDescription": "Pridá Graf medzi rozloženia zoznamu poznámok. Platí len pre toto zariadenie."
 }

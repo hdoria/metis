@@ -1473,5 +1473,7 @@
   "update.unavailable": "Automatiska uppdateringar är inte konfigurerade för den här versionen.",
   "calendar.quarter": "Kvartal",
   "calendar.year": "År",
-  "calendar.showIcons": "Visa anteckningsikoner"
+  "calendar.showIcons": "Visa anteckningsikoner",
+  "settings.graphLayout": "Graflayout (experimentell)",
+  "settings.graphLayoutDescription": "Lägger till Graf bland anteckningslistans layouter. Gäller bara den här enheten."
 }

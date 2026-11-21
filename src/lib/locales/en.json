@@ -1473,5 +1473,7 @@
   "update.unavailable": "Automatic updates are not configured for this build.",
   "calendar.quarter": "Quarter",
   "calendar.year": "Year",
-  "calendar.showIcons": "Show note icons"
+  "calendar.showIcons": "Show note icons",
+  "settings.graphLayout": "Graph layout (experimental)",
+  "settings.graphLayoutDescription": "Adds Graph to the note list layouts. Applies to this device."
 }

@@ -1473,5 +1473,7 @@
   "update.unavailable": "Bản dựng này chưa được cấu hình cập nhật tự động.",
   "calendar.quarter": "Quý",
   "calendar.year": "Năm",
-  "calendar.showIcons": "Hiện biểu tượng ghi chú"
+  "calendar.showIcons": "Hiện biểu tượng ghi chú",
+  "settings.graphLayout": "Bố cục đồ thị (thử nghiệm)",
+  "settings.graphLayoutDescription": "Thêm Đồ thị vào các bố cục của danh sách ghi chú. Chỉ áp dụng cho thiết bị này."
 }

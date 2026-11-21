@@ -1473,5 +1473,7 @@
   "update.unavailable": "Automatyczne aktualizacje nie są skonfigurowane dla tej wersji.",
   "calendar.quarter": "Kwartał",
   "calendar.year": "Rok",
-  "calendar.showIcons": "Pokaż ikony notatek"
+  "calendar.showIcons": "Pokaż ikony notatek",
+  "settings.graphLayout": "Układ grafu (eksperymentalny)",
+  "settings.graphLayoutDescription": "Dodaje Graf do układów listy notatek. Dotyczy tylko tego urządzenia."
 }

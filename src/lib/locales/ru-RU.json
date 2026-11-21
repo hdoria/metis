@@ -1473,5 +1473,7 @@
   "update.unavailable": "Автоматические обновления не настроены для этой версии.",
   "calendar.quarter": "Квартал",
   "calendar.year": "Год",
-  "calendar.showIcons": "Показывать значки заметок"
+  "calendar.showIcons": "Показывать значки заметок",
+  "settings.graphLayout": "Макет графа (экспериментально)",
+  "settings.graphLayoutDescription": "Добавляет «Граф» в макеты списка заметок. Действует только на этом устройстве."
 }

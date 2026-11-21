@@ -1473,5 +1473,7 @@
   "graph.settings.repelForce": "Sila adšturchvannia",
   "graph.settings.linkForce": "Sila suviazi",
   "graph.settings.linkDistance": "Adliehlasć suviazi",
-  "graph.settings.restoreDefaults": "Adnavić nalady pa zmaŭčanni"
+  "graph.settings.restoreDefaults": "Adnavić nalady pa zmaŭčanni",
+  "settings.graphLayout": "Makiet hrafa (ekspierymientaĺna)",
+  "settings.graphLayoutDescription": "Dadaje «Hraf» da makietaŭ spisu natatak. Dziejničaje toĺki na hetaj pryladzie."
 }

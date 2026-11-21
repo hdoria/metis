@@ -36,3 +36,12 @@ export function readFeatureFlag(flag: FeatureFlagName): boolean {
 export function useFeatureFlag(flag: FeatureFlagName): boolean {
   return readFeatureFlag(flag)
 }
+
+/** Saves a per-device choice that wins over the release channel and PostHog. */
+export function writeFeatureFlagOverride(flag: FeatureFlagName, enabled: boolean): void {
+  try {
+    localStorage.setItem(`ff_${flag}`, enabled ? 'true' : 'false')
+  } catch {
+    // localStorage may be unavailable in some contexts
+  }
+}

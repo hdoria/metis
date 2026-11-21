@@ -1473,5 +1473,7 @@
   "update.unavailable": "此版本尚未配置自动更新。",
   "calendar.quarter": "季度",
   "calendar.year": "年",
-  "calendar.showIcons": "显示笔记图标"
+  "calendar.showIcons": "显示笔记图标",
+  "settings.graphLayout": "关系图布局（实验性）",
+  "settings.graphLayoutDescription": "在笔记列表布局中添加“关系图”。仅适用于此设备。"
 }

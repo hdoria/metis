@@ -1473,5 +1473,7 @@
   "update.unavailable": "Автоматичні оновлення не налаштовані для цієї версії.",
   "calendar.quarter": "Квартал",
   "calendar.year": "Рік",
-  "calendar.showIcons": "Показувати значки нотаток"
+  "calendar.showIcons": "Показувати значки нотаток",
+  "settings.graphLayout": "Макет графа (експериментально)",
+  "settings.graphLayoutDescription": "Додає «Граф» до макетів списку нотаток. Діє лише на цьому пристрої."
 }

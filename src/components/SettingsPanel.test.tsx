@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { SettingsPanel } from './SettingsPanel'
 import type { Settings } from '../types'
 import { THEME_MODE_STORAGE_KEY } from '../lib/themeMode'
@@ -170,6 +170,18 @@ describe('SettingsPanel', () => {
     document.documentElement.removeAttribute('data-theme')
     document.documentElement.classList.remove('dark')
     installPointerCapturePolyfill()
+  })
+
+  it('turns the graph layout on for this device only when the switch changes', () => {
+    renderOpenSettings()
+    saveSettingsPanel()
+    expect(window.localStorage.getItem('ff_graph_layout')).toBeNull()
+    cleanup()
+
+    renderOpenSettings()
+    fireEvent.click(screen.getByTestId('settings-graph-layout'))
+    saveSettingsPanel()
+    expect(window.localStorage.getItem('ff_graph_layout')).toBe('true')
   })
 
   it('renders nothing when not open', () => {

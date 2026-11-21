@@ -1473,5 +1473,7 @@
   "update.unavailable": "このバージョンでは自動更新が設定されていません。",
   "calendar.quarter": "四半期",
   "calendar.year": "年",
-  "calendar.showIcons": "ノートアイコンを表示"
+  "calendar.showIcons": "ノートアイコンを表示",
+  "settings.graphLayout": "グラフレイアウト（実験的）",
+  "settings.graphLayoutDescription": "ノートリストのレイアウトに「グラフ」を追加します。このデバイスにのみ適用されます。"
 }
