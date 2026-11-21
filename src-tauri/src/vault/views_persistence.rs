@@ -149,25 +149,30 @@ pub(super) fn write_optional_key(map: &mut Mapping, key: Value, value: Option<Va
     }
 }
 
-fn child_mapping<'a>(map: &'a mut Mapping, name: &str) -> Result<&'a mut Mapping, String> {
-    map.entry(Value::String(name.into()))
-        .or_insert_with(|| Value::Mapping(Mapping::new()))
-        .as_mapping_mut()
-        .ok_or_else(|| "unsupported_layout".into())
-}
-
-/// Merge layout fields into the existing mapping so keys this build does not know survive.
+/// Replace the layout with the patch. The client sends the whole layout, unknown keys
+/// included, so keys it leaves out are removed. Unchanged values keep their original YAML.
 fn edit_presentation(root: &mut Mapping, patch: Value) -> Result<(), String> {
-    let Value::Mapping(fields) = patch else {
-        if patch.is_null() {
+    let existing = match root.get("presentation") {
+        None | Some(Value::Null) => Mapping::new(),
+        Some(Value::Mapping(existing)) => existing.clone(),
+        Some(_) => return Err("unsupported_layout".into()),
+    };
+    let fields = match patch {
+        Value::Null => {
             root.remove("presentation");
             return Ok(());
         }
-        return Err("invalid_view".into());
+        Value::Mapping(fields) => fields,
+        _ => return Err("invalid_view".into()),
     };
-    let presentation = child_mapping(root, "presentation")?;
+    let mut next = Mapping::new();
     for (key, value) in fields {
-        write_optional_key(presentation, key, Some(value));
+        if value.is_null() {
+            continue;
+        }
+        let kept = existing.get(&key).filter(|original| **original == value).cloned();
+        next.insert(key, kept.unwrap_or(value));
     }
+    root.insert("presentation".into(), Value::Mapping(next));
     Ok(())
 }

@@ -44,7 +44,7 @@ function readStoredDisplayModes(value: unknown): DisplayModeOverrides {
 }
 
 export function readOwnerDisplayModeOverrides(vaultPath: string): DisplayModeOverrides {
-  // A failed read cannot authorize a move with empty policy.
+  // A failed read must not look like an owner with no display modes.
   try {
     const stored = parseStoredConfig(localStorage.getItem(storageKey(vaultPath)))
     return readStoredDisplayModes(stored.property_display_modes)

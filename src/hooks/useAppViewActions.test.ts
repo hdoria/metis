@@ -233,6 +233,21 @@ describe('desktop saved view actions', () => {
     expect(legacyInvoke).not.toHaveBeenCalled()
   })
 
+  it('chains rapid layout writes from one snapshot through each receipt revision', async () => {
+    let published = 0
+    nativeInvoke.mockImplementation(async () => ({ content: 'presentation: {type: kanban}', revision: `published-${++published}` }))
+    const { result } = renderViewActions([VIEW])
+    const collapse = (columns: string[]) => ({ presentation: { type: 'kanban' as const, groupBy: 'status', collapsedColumns: columns } })
+    await act(async () => {
+      await Promise.all([
+        result.current.handleUpdateViewDefinition(VIEW.filename, collapse(['Done'])),
+        result.current.handleUpdateViewDefinition(VIEW.filename, collapse(['Done', 'Doing'])),
+      ])
+    })
+    const revisions = nativeInvoke.mock.calls.map(([, args]) => (args as { mutation: { expectedRevision: string } }).mutation.expectedRevision)
+    expect(revisions).toEqual(['original', 'published-1'])
+  })
+
   it('saves a layout through the guarded edit in the observed view root', async () => {
     nativeInvoke.mockResolvedValue({ content: 'presentation: {type: kanban}', revision: 'published' })
     const observed = { ...VIEW, rootPath: '/mounted' }

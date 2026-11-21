@@ -5,7 +5,7 @@ import { createViewFilename } from '../utils/viewFilename'
 import { nextViewOrder } from '../utils/viewOrdering'
 import { viewMatchesSelection, viewVaultPath } from '../utils/viewIdentity'
 import { viewCreationVaultPath } from '../utils/viewTargetVault'
-import { createSavedView, deleteSavedView, editSavedView } from '../utils/viewPersistence'
+import { createSavedView, createViewWriteQueue, deleteSavedView, editSavedView } from '../utils/viewPersistence'
 import type { ViewDefinitionPatch } from '../utils/viewSchema'
 import { errorMessage, isActiveVaultUnavailableError } from '../utils/vaultErrors'
 import { trackEvent } from '../lib/telemetry'
@@ -261,9 +261,10 @@ function useSavedViewActions(params: SavedViewActionParams) {
 function useViewMutationActions(params: ViewMutationActionParams) {
   const { handleSetSelection, onOpenEditView, resolvedPath, selection, setToastMessage, vault } = params
 
+  const editQueued = useMemo(() => createViewWriteQueue(), [])
   const persistViewDefinition = useCallback(async (view: ViewFile, patch: ViewDefinitionPatch) => {
     try {
-      await editSavedView(view, resolvedPath, { kind: 'edit', patch })
+      await editQueued(view, resolvedPath, patch)
       await vault.reloadViews()
       return true
     } catch (err) {
@@ -271,7 +272,7 @@ function useViewMutationActions(params: ViewMutationActionParams) {
       await vault.reloadViews()
       return false
     }
-  }, [resolvedPath, setToastMessage, vault])
+  }, [editQueued, resolvedPath, setToastMessage, vault])
 
   const handleUpdateViewDefinition = useCallback(async (filename: string, patch: ViewDefinitionPatch, rootPath?: string) => {
     const view = vault.views.find((candidate) => viewMatchesSelection(candidate, viewSelection(filename, rootPath)))

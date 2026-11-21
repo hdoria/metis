@@ -70,9 +70,10 @@ fn editing_a_saved_view_preserves_unedited_yaml_nodes() {
     };
     let mut expected = read_yaml(&file);
 
-    patch_observed(&observed, "edit", json!({"presentation": {"type": "list"}})).unwrap();
-    assert_numbers();
     expected["presentation"]["type"] = "list".into();
+    let layout = serde_json::to_value(&expected["presentation"]).unwrap();
+    patch_observed(&observed, "edit", json!({ "presentation": layout })).unwrap();
+    assert_numbers();
     assert_eq!(read_yaml(&file), expected);
 
     let observed = scan_views(dir.path()).remove(0);
@@ -112,14 +113,10 @@ fn editing_a_saved_view_preserves_unedited_yaml_nodes() {
     assert_eq!(read_yaml(&file), expected);
 
     let observed = scan_views(dir.path()).remove(0);
-    patch_observed(
-        &observed,
-        "edit",
-        json!({"presentation": {"groupBy": "Status", "columnOrder": ["Done", "Todo"]}}),
-    )
-    .unwrap();
     expected["presentation"]["groupBy"] = "Status".into();
     expected["presentation"]["columnOrder"] = serde_yaml::from_str("[Done, Todo]").unwrap();
+    let layout = serde_json::to_value(&expected["presentation"]).unwrap();
+    patch_observed(&observed, "edit", json!({ "presentation": layout })).unwrap();
     assert_eq!(read_yaml(&file), expected);
 }
 
@@ -339,31 +336,40 @@ fn serialized_dialog_edit_keeps_filter_row_metadata_and_unedited_integer() {
 }
 
 #[test]
-fn presentation_edits_merge_and_keep_unknown_layout_keys() {
+fn presentation_edits_replace_the_layout_the_client_sends() {
     let dir = tempfile::tempdir().unwrap();
-    let yaml = "name: Board\nfilters: {all: []}\npresentation: {type: list, future: kept}\n";
+    let yaml = "name: Board\nfilters: {all: []}\npresentation: {type: list, future: kept, kanbanConfig: {groupBy: status}}\n";
     let file = view_file(dir.path(), yaml);
     let observed = scan_views(dir.path()).remove(0);
     patch_observed(
         &observed,
         "edit",
-        json!({"presentation": {"type": "kanban", "groupBy": "status", "properties": ["owner"]}}),
+        json!({"presentation": {"type": "kanban", "groupBy": "status", "future": "kept"}}),
     )
     .unwrap();
     let written = read_yaml(&file);
     assert_eq!(written["presentation"]["type"], Value::from("kanban"));
-    assert_eq!(written["presentation"]["groupBy"], Value::from("status"));
     assert_eq!(written["presentation"]["future"], Value::from("kept"));
+    assert!(written["presentation"].get("kanbanConfig").is_none());
 
     let observed = scan_views(dir.path()).remove(0);
-    patch_observed(&observed, "edit", json!({"presentation": {"groupBy": null}})).unwrap();
+    patch_observed(&observed, "edit", json!({"presentation": {"type": "list", "groupBy": null}})).unwrap();
     let written = read_yaml(&file);
     assert!(written["presentation"].get("groupBy").is_none());
-    assert_eq!(written["presentation"]["future"], Value::from("kept"));
+    assert!(written["presentation"].get("future").is_none());
 
     let observed = scan_views(dir.path()).remove(0);
     assert_eq!(
         patch_observed(&observed, "edit", json!({"presentation": "kanban"})),
         Err("invalid_view".into())
     );
+}
+
+#[test]
+fn presentation_edits_treat_a_null_layout_as_absent() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = view_file(dir.path(), "name: Board\nfilters: {all: []}\npresentation:\n");
+    let observed = scan_views(dir.path()).remove(0);
+    patch_observed(&observed, "edit", json!({"presentation": {"type": "kanban"}})).unwrap();
+    assert_eq!(read_yaml(&file)["presentation"]["type"], Value::from("kanban"));
 }
