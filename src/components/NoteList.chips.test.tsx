@@ -56,7 +56,7 @@ describe("NoteList property chips", () => {
 		);
 		expect(chip).toHaveStyle({
 			backgroundColor: "var(--accent-green-light)",
-			color: "var(--accent-green)",
+			color: "var(--accent-green-text)",
 		});
 	});
 
@@ -69,7 +69,7 @@ describe("NoteList property chips", () => {
 		);
 		expect(chip).toHaveStyle({
 			backgroundColor: "var(--accent-yellow-light)",
-			color: "var(--accent-yellow)",
+			color: "var(--accent-yellow-text)",
 		});
 	});
 

@@ -145,7 +145,7 @@ function ContributionCard(options: ContributionCardProps) {
   )
 
   return (
-    <Card className={cn('gap-4 border-border/70 py-4 shadow-none', className)}>
+    <Card className={cn('gap-4 border-border py-4 shadow-none', className)}>
       <CardHeader className="gap-3 px-4">
         <div
           className={cn(
