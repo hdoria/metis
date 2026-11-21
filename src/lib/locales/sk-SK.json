@@ -1475,5 +1475,7 @@
   "calendar.year": "Rok",
   "calendar.showIcons": "Zobraziť ikony poznámok",
   "settings.graphLayout": "Rozloženie grafu (experimentálne)",
-  "settings.graphLayoutDescription": "Pridá Graf medzi rozloženia zoznamu poznámok. Platí len pre toto zariadenie."
+  "settings.graphLayoutDescription": "Pridá Graf medzi rozloženia zoznamu poznámok. Platí len pre toto zariadenie.",
+  "graph.unsupported.title": "Graf sa tu nedá nakresliť",
+  "graph.unsupported.body": "Graf potrebuje WebGL 2, ktoré v tomto okne nie je dostupné. Zobrazte tento zoznam inak."
 }

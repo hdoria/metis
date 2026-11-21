@@ -1475,5 +1475,7 @@
   "calendar.year": "Tahun",
   "calendar.showIcons": "Tampilkan ikon catatan",
   "settings.graphLayout": "Tata letak graf (eksperimental)",
-  "settings.graphLayoutDescription": "Menambahkan Graf ke tata letak daftar catatan. Hanya berlaku di perangkat ini."
+  "settings.graphLayoutDescription": "Menambahkan Graf ke tata letak daftar catatan. Hanya berlaku di perangkat ini.",
+  "graph.unsupported.title": "Graf tidak dapat digambar di sini",
+  "graph.unsupported.body": "Graf memerlukan WebGL 2, yang tidak tersedia di jendela ini. Tampilkan daftar ini dengan cara lain."
 }

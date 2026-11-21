@@ -1475,5 +1475,7 @@
   "calendar.year": "Jahr",
   "calendar.showIcons": "Notizsymbole anzeigen",
   "settings.graphLayout": "Graph-Layout (experimentell)",
-  "settings.graphLayoutDescription": "Fügt Graph zu den Layouts der Notizliste hinzu. Gilt nur für dieses Gerät."
+  "settings.graphLayoutDescription": "Fügt Graph zu den Layouts der Notizliste hinzu. Gilt nur für dieses Gerät.",
+  "graph.unsupported.title": "Der Graph kann hier nicht gezeichnet werden",
+  "graph.unsupported.body": "Der Graph benötigt WebGL 2, das in diesem Fenster nicht verfügbar ist. Zeige diese Liste auf andere Weise an."
 }

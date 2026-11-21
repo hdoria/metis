@@ -1475,5 +1475,7 @@
   "calendar.year": "年",
   "calendar.showIcons": "顯示筆記圖示",
   "settings.graphLayout": "關係圖版面配置（實驗性）",
-  "settings.graphLayoutDescription": "在筆記清單版面配置中加入「關係圖」。僅適用於此裝置。"
+  "settings.graphLayoutDescription": "在筆記清單版面配置中加入「關係圖」。僅適用於此裝置。",
+  "graph.unsupported.title": "無法在此處繪製關係圖",
+  "graph.unsupported.body": "關係圖需要 WebGL 2，但此視窗不支援。請以其他方式顯示此清單。"
 }

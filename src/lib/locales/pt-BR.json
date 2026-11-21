@@ -1475,5 +1475,7 @@
   "calendar.year": "Ano",
   "calendar.showIcons": "Mostrar ícones das notas",
   "settings.graphLayout": "Layout de grafo (experimental)",
-  "settings.graphLayoutDescription": "Adiciona o Grafo aos layouts da lista de notas. Vale só para este dispositivo."
+  "settings.graphLayoutDescription": "Adiciona o Grafo aos layouts da lista de notas. Vale só para este dispositivo.",
+  "graph.unsupported.title": "Não dá para desenhar o grafo aqui",
+  "graph.unsupported.body": "O grafo precisa de WebGL 2, que não está disponível nesta janela. Mostre esta lista de outra forma."
 }

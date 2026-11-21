@@ -1475,5 +1475,7 @@
   "calendar.year": "Год",
   "calendar.showIcons": "Показывать значки заметок",
   "settings.graphLayout": "Макет графа (экспериментально)",
-  "settings.graphLayoutDescription": "Добавляет «Граф» в макеты списка заметок. Действует только на этом устройстве."
+  "settings.graphLayoutDescription": "Добавляет «Граф» в макеты списка заметок. Действует только на этом устройстве.",
+  "graph.unsupported.title": "Граф нельзя отобразить здесь",
+  "graph.unsupported.body": "Для графа нужен WebGL 2, который недоступен в этом окне. Покажите этот список иначе."
 }

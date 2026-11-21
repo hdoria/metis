@@ -1475,5 +1475,7 @@
   "calendar.year": "년",
   "calendar.showIcons": "노트 아이콘 표시",
   "settings.graphLayout": "그래프 레이아웃(실험적)",
-  "settings.graphLayoutDescription": "노트 목록 레이아웃에 그래프를 추가합니다. 이 기기에만 적용됩니다."
+  "settings.graphLayoutDescription": "노트 목록 레이아웃에 그래프를 추가합니다. 이 기기에만 적용됩니다.",
+  "graph.unsupported.title": "여기에서는 그래프를 그릴 수 없습니다",
+  "graph.unsupported.body": "그래프에는 WebGL 2가 필요하지만 이 창에서는 사용할 수 없습니다. 이 목록을 다른 방식으로 표시하세요."
 }

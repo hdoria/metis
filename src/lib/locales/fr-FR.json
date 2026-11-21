@@ -1475,5 +1475,7 @@
   "calendar.year": "Année",
   "calendar.showIcons": "Afficher les icônes des notes",
   "settings.graphLayout": "Disposition en graphe (expérimental)",
-  "settings.graphLayoutDescription": "Ajoute Graphe aux dispositions de la liste de notes. S’applique uniquement à cet appareil."
+  "settings.graphLayoutDescription": "Ajoute Graphe aux dispositions de la liste de notes. S’applique uniquement à cet appareil.",
+  "graph.unsupported.title": "Impossible d’afficher le graphe ici",
+  "graph.unsupported.body": "Le graphe nécessite WebGL 2, qui n’est pas disponible dans cette fenêtre. Affichez cette liste autrement."
 }

@@ -2,6 +2,7 @@ import './GraphLayout.css'
 import { lazy, Suspense, useMemo } from 'react'
 import type { GraphSettings } from '../../../collections/collectionTypes'
 import type { CollectionLayoutSharedProps, GraphLayoutBindings } from '../../../collections/layoutRegistry'
+import { GraphCanvasBoundary } from './GraphCanvasBoundary'
 import { GraphEmptyState } from './GraphEmptyState'
 import { hasNoConnections, visibleGraph } from './graphModel'
 
@@ -31,6 +32,7 @@ export function GraphLayout({ locale, typeEntryMap, selectedNotePath, onOpen, gr
       data-relationship-edge-count={visible.edges.filter((edge) => edge.kind === 'relationship').length}
       data-wikilink-edge-count={visible.edges.filter((edge) => edge.kind === 'wikilink').length}
     >
+      <GraphCanvasBoundary locale={locale} onUseList={graph.onUseList}>
       <Suspense fallback={null}>
         <GraphCanvas
           visible={visible}
@@ -43,6 +45,7 @@ export function GraphLayout({ locale, typeEntryMap, selectedNotePath, onOpen, gr
           onBackgroundClick={graph.onBackgroundClick}
         />
       </Suspense>
+      </GraphCanvasBoundary>
     </div>
   )
 }

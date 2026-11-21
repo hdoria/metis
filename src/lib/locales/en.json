@@ -1475,5 +1475,7 @@
   "calendar.year": "Year",
   "calendar.showIcons": "Show note icons",
   "settings.graphLayout": "Graph layout (experimental)",
-  "settings.graphLayoutDescription": "Adds Graph to the note list layouts. Applies to this device."
+  "settings.graphLayoutDescription": "Adds Graph to the note list layouts. Applies to this device.",
+  "graph.unsupported.title": "The graph can't be drawn here",
+  "graph.unsupported.body": "The graph needs WebGL 2, which isn't available in this window. Show this list another way."
 }

@@ -1475,5 +1475,7 @@
   "calendar.year": "Год",
   "calendar.showIcons": "Паказваць значкі нататак",
   "settings.graphLayout": "Макет графа (эксперыментальна)",
-  "settings.graphLayoutDescription": "Дадае «Граф» да макетаў спісу нататак. Дзейнічае толькі на гэтай прыладзе."
+  "settings.graphLayoutDescription": "Дадае «Граф» да макетаў спісу нататак. Дзейнічае толькі на гэтай прыладзе.",
+  "graph.unsupported.title": "Граф немагчыма адлюстраваць тут",
+  "graph.unsupported.body": "Для графа патрэбны WebGL 2, які недаступны ў гэтым акне. Пакажыце гэты спіс іначай."
 }

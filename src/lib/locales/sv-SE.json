@@ -1475,5 +1475,7 @@
   "calendar.year": "År",
   "calendar.showIcons": "Visa anteckningsikoner",
   "settings.graphLayout": "Graflayout (experimentell)",
-  "settings.graphLayoutDescription": "Lägger till Graf bland anteckningslistans layouter. Gäller bara den här enheten."
+  "settings.graphLayoutDescription": "Lägger till Graf bland anteckningslistans layouter. Gäller bara den här enheten.",
+  "graph.unsupported.title": "Grafen kan inte ritas här",
+  "graph.unsupported.body": "Grafen kräver WebGL 2, som inte finns i det här fönstret. Visa listan på ett annat sätt."
 }

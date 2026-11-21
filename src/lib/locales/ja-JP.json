@@ -1475,5 +1475,7 @@
   "calendar.year": "年",
   "calendar.showIcons": "ノートアイコンを表示",
   "settings.graphLayout": "グラフレイアウト（実験的）",
-  "settings.graphLayoutDescription": "ノートリストのレイアウトに「グラフ」を追加します。このデバイスにのみ適用されます。"
+  "settings.graphLayoutDescription": "ノートリストのレイアウトに「グラフ」を追加します。このデバイスにのみ適用されます。",
+  "graph.unsupported.title": "ここではグラフを描画できません",
+  "graph.unsupported.body": "グラフには WebGL 2 が必要ですが、このウィンドウでは利用できません。別の方法でこのリストを表示してください。"
 }

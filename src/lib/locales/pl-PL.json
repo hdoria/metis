@@ -1475,5 +1475,7 @@
   "calendar.year": "Rok",
   "calendar.showIcons": "Pokaż ikony notatek",
   "settings.graphLayout": "Układ grafu (eksperymentalny)",
-  "settings.graphLayoutDescription": "Dodaje Graf do układów listy notatek. Dotyczy tylko tego urządzenia."
+  "settings.graphLayoutDescription": "Dodaje Graf do układów listy notatek. Dotyczy tylko tego urządzenia.",
+  "graph.unsupported.title": "Nie można tutaj narysować grafu",
+  "graph.unsupported.body": "Graf wymaga WebGL 2, który nie jest dostępny w tym oknie. Wyświetl tę listę w inny sposób."
 }

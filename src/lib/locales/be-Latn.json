@@ -1475,5 +1475,7 @@
   "graph.settings.linkDistance": "Adliehlasć suviazi",
   "graph.settings.restoreDefaults": "Adnavić nalady pa zmaŭčanni",
   "settings.graphLayout": "Makiet hrafa (ekspierymientaĺna)",
-  "settings.graphLayoutDescription": "Dadaje «Hraf» da makietaŭ spisu natatak. Dziejničaje toĺki na hetaj pryladzie."
+  "settings.graphLayoutDescription": "Dadaje «Hraf» da makietaŭ spisu natatak. Dziejničaje toĺki na hetaj pryladzie.",
+  "graph.unsupported.title": "Hraf niemahčyma adliustravać tut",
+  "graph.unsupported.body": "Dlia hrafa patrebny WebGL 2, jaki niedastupny ŭ hetym aknie. Pakažycie hety spis inačaj."
 }

@@ -1475,5 +1475,7 @@
   "calendar.year": "年",
   "calendar.showIcons": "显示笔记图标",
   "settings.graphLayout": "关系图布局（实验性）",
-  "settings.graphLayoutDescription": "在笔记列表布局中添加“关系图”。仅适用于此设备。"
+  "settings.graphLayoutDescription": "在笔记列表布局中添加“关系图”。仅适用于此设备。",
+  "graph.unsupported.title": "无法在此处绘制关系图",
+  "graph.unsupported.body": "关系图需要 WebGL 2，但此窗口不支持。请以其他方式显示此列表。"
 }

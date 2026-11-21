@@ -1475,5 +1475,7 @@
   "calendar.year": "Năm",
   "calendar.showIcons": "Hiện biểu tượng ghi chú",
   "settings.graphLayout": "Bố cục đồ thị (thử nghiệm)",
-  "settings.graphLayoutDescription": "Thêm Đồ thị vào các bố cục của danh sách ghi chú. Chỉ áp dụng cho thiết bị này."
+  "settings.graphLayoutDescription": "Thêm Đồ thị vào các bố cục của danh sách ghi chú. Chỉ áp dụng cho thiết bị này.",
+  "graph.unsupported.title": "Không thể vẽ đồ thị ở đây",
+  "graph.unsupported.body": "Đồ thị cần WebGL 2, nhưng cửa sổ này không có. Hãy hiển thị danh sách này theo cách khác."
 }
