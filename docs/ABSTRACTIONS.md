@@ -314,7 +314,7 @@ On the desktop the board takes over the list and editor area. Opening a card sli
 
 The Calendar places each note on the day of a date property (by default the list's best date property, preferring `date`, `due`, `start` or `scheduled`) in a month, week, quarter or year view. Quarter and year are compact overviews, and `showIcons` controls note icons separately from the card properties. An optional end-date property turns a note into a range drawn as one bar per week row. Dragging a note rewrites its date through the ordinary frontmatter update, and a range keeps its duration. Notes without a valid date wait in a "No date" tray. Cards on a day stack at their natural height, and the rest of a busy day folds into "+N more". The calendar code lives in `src/components/note-list/calendar/`, and `docs/specs/calendar-layout.md` describes its behavior. Opening a note uses the same right-hand panel as the Kanban.
 
-A Graph layout (note links drawn with sigma and a ForceAtlas2 layout) is registered behind the `graph_layout` feature flag and stays off by default. Its renderer choice is in `docs/specs/graph-layout.md`.
+A Graph layout (note links drawn with sigma, laid out by a live d3-force simulation in a worker) is registered behind the `graph_layout` feature flag and stays off by default. Nodes can be dragged, hovered and focused, and its force, display, search and color-group settings are saved per view. The renderer choice is in `docs/specs/graph-layout.md` and the interaction decisions in `docs/adr/0306-live-graph-interaction-with-d3-force-in-a-worker.md`.
 
 The eye control in the note-list header toggles card properties in Kanban and Calendar and saves that visibility per collection. In Graph it toggles node labels through the `showLabels` setting.
 
