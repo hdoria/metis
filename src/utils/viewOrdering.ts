@@ -54,7 +54,7 @@ export function buildViewOrderUpdates(views: ViewFileCore[]): ViewOrderUpdate[] 
   }))
 }
 
-export function nextViewOrder<T extends Pick<ViewFileCore, 'definition'>>(views: T[]): number {
+export function nextViewOrder<T extends { definition: Pick<ViewDefinition, 'order'> }>(views: T[]): number {
   const explicitOrders = views
     .map((view) => view.definition.order)
     .filter((order): order is number => typeof order === 'number' && Number.isFinite(order))

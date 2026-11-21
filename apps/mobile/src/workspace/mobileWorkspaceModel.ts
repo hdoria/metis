@@ -164,7 +164,8 @@ export type MobileViewFilterOp = FilterOp
 export type MobileViewFilterCondition = FilterCondition
 export type MobileViewFilterGroup = FilterGroup
 export type MobileViewFilterNode = FilterNode
-export type MobileViewDefinition = ViewDefinition
+/** Mobile renders every View as a List and keeps the desktop layout config opaque. */
+export type MobileViewDefinition = Omit<ViewDefinition, 'presentation'> & { presentation?: unknown }
 
 export type MobileCreateNoteDefaults = {
   archived?: boolean

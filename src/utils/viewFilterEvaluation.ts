@@ -44,7 +44,7 @@ const builtInFieldReaders = new Map<string, BuiltInFieldReader<ViewFilterEntry>>
 ])
 
 export function evaluateViewEntries<T extends ViewFilterEntry>(
-  definition: ViewDefinition,
+  definition: Pick<ViewDefinition, 'filters'>,
   entries: T[],
 ): T[] {
   return entries.filter((entry) => !entry.archived && evaluateGroup(definition.filters, entry))
