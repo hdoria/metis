@@ -32,6 +32,7 @@ import {
 	itemsInRange,
 	partitionEntries,
 	rescheduleWrites,
+	withoutPendingDates,
 } from "./calendarModel";
 import {
 	type LatestDateWriter,
@@ -166,13 +167,22 @@ function useLatestDateWriter(
 	return latest;
 }
 
+/** One drop per note at a time: a second drop while the first writes or rolls back is ignored. */
 function useDropHandler(
 	latest: LatestDateWriterRef,
 	sources: CalendarSources,
 	setPending: SetPendingDates,
 ) {
+	const writing = useRef(new Set<string>());
 	return useCallback(
 		({ item, next, fromTray }: CalendarDrop) => {
+			const path = item.entry.path;
+			const release = () =>
+				setPending((pending) => withoutPendingDates(pending, path, next));
+			if (writing.current.has(path)) {
+				release();
+				return;
+			}
 			trackEvent("calendar_note_rescheduled", {
 				source: fromTray ? "tray" : "grid",
 				range: item.start !== item.end ? 1 : 0,
@@ -180,21 +190,19 @@ function useDropHandler(
 			const scheduled = fromTray
 				? { ...item, start: next.start, end: next.start }
 				: item;
-			const path = item.entry.path;
-			const snapBack = () =>
-				setPending((pending) => {
-					if (!pending.has(path)) return pending;
-					const next = new Map(pending);
-					next.delete(path);
-					return next;
-				});
+			writing.current.add(path);
 			void writeDatesInOrder(
 				item.entry,
 				rescheduleWrites(scheduled, next, sources),
 				latest,
-			).then((written) => {
-				if (!written) snapBack();
-			}, snapBack);
+			)
+				.then(
+					(written) => {
+						if (!written) release();
+					},
+					release,
+				)
+				.finally(() => writing.current.delete(path));
 		},
 		[latest, setPending, sources],
 	);

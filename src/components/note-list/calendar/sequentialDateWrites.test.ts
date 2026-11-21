@@ -58,4 +58,19 @@ describe('writeDatesInOrder', () => {
     await expect(writeDatesInOrder(launch, writes, latest)).resolves.toBe(false)
     expect(calls).toEqual(['start=2026-11-24', 'end=2026-11-26', 'start=2026-11-19'])
   })
+
+  it('leaves a date alone when the note changed after the drop wrote it', async () => {
+    const calls: string[] = []
+    const latest: LatestDateWriterRef = { current: { entries: [launch], writeDate: async () => undefined } }
+    latest.current.writeDate = async (entry, write) => {
+      calls.push(`${write.property}=${write.value}`)
+      if (write.property === 'end') {
+        latest.current = { ...latest.current, entries: [{ ...entry, properties: { start: '2026-12-01', end: '2026-11-21' } }] }
+        return
+      }
+      latest.current = { ...latest.current, entries: [{ ...entry, properties: { ...entry.properties, [write.property]: write.value } }] }
+    }
+    await expect(writeDatesInOrder(launch, writes, latest)).resolves.toBe(false)
+    expect(calls).toEqual(['start=2026-11-24', 'end=2026-11-26'])
+  })
 })

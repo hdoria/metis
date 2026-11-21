@@ -40,8 +40,12 @@ async function writeAndConfirm(latest: LatestDateWriterRef, entry: VaultEntry, w
   return waitUntilListShows(latest, entry.path, write)
 }
 
+/** Puts back only dates that still hold what this drop wrote, so a newer edit is never overwritten. */
 async function restoreDates(latest: LatestDateWriterRef, entry: VaultEntry, applied: DateWrite[]): Promise<void> {
+  const ours = new Map(applied.map((write) => [write.property, write]))
   for (const write of restoringWrites(entry, applied).reverse()) {
+    const written = ours.get(write.property)
+    if (!written || !listShows(latest.current.entries, entry.path, written)) continue
     try {
       await latest.current.writeDate(entry, write)
     } catch {

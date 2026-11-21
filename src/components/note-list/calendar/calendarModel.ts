@@ -170,34 +170,33 @@ export function movedDates(dates: CalendarDates, anchor: DayKey, target: DayKey)
 
 export interface DateWrite {
   property: string
-  /** `null` removes the property; only a rollback of a note that had no such date uses it. */
-  value: string | null
-}
-
-function hasStoredValue(value: unknown): boolean {
-  return value !== null && value !== undefined && !(typeof value === 'string' && value.trim() === '')
+  value: string
 }
 
 /**
- * The frontmatter writes a reschedule needs: the start date, plus the end date whenever the note stores one.
- * An end that equals or precedes the start still moves with it, so a drop never leaves a stale end behind.
+ * The frontmatter writes a reschedule needs: the start date, plus the end date whenever the note stores one
+ * that reads as a date. An end that equals or precedes the start still moves with it, so a drop never leaves
+ * a stale end behind; an end that is not a date is left untouched.
  */
 export function rescheduleWrites(item: CalendarItem, next: CalendarDates, sources: CalendarSources): DateWrite[] {
   const writes: DateWrite[] = [{ property: sources.dateProperty, value: rescheduledValue(entryDateValue(item.entry, sources.dateProperty), next.start) }]
   const { endDateProperty } = sources
   if (!endDateProperty) return writes
   const storedEnd = entryDateValue(item.entry, endDateProperty)
-  if (item.end !== item.start || hasStoredValue(storedEnd)) {
+  if (item.end !== item.start || parseCalendarDate(storedEnd).kind === 'day') {
     writes.push({ property: endDateProperty, value: rescheduledValue(storedEnd, next.end) })
   }
   return writes
 }
 
-/** The writes that put a note's dates back as they were before `writes`. */
+/**
+ * The writes that put a note's dates back as they were before `writes`. Only text values can be written back;
+ * a property the note did not have is left as written, because the date writer cannot remove a key.
+ */
 export function restoringWrites(entry: VaultEntry, writes: DateWrite[]): DateWrite[] {
-  return writes.map(({ property }) => {
+  return writes.flatMap(({ property }) => {
     const original = entryDateValue(entry, property)
-    return { property, value: typeof original === 'string' ? original : null }
+    return typeof original === 'string' ? [{ property, value: original }] : []
   })
 }
 

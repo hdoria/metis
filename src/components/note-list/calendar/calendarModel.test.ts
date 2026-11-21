@@ -10,6 +10,7 @@ import {
   partitionEntries,
   rescheduleWrites,
   resolveDateProperty,
+  restoringWrites,
   settlePendingDates,
   weekSegments,
   withoutPendingDates,
@@ -91,6 +92,13 @@ describe('calendarModel', () => {
       { property: 'start', value: '2026-11-12' },
       { property: 'end', value: '2026-11-12' },
     ])
+    const notADate = makeEntry({ path: '/v/tbd.md', title: 'TBD end', properties: { start: '2026-11-10', end: 'TBD' } })
+    const [textEnd] = partitionEntries([notADate], sources, new Map()).items
+    expect(rescheduleWrites(textEnd, movedDates(textEnd, textEnd.start, '2026-11-12'), sources)).toEqual([
+      { property: 'start', value: '2026-11-12' },
+    ])
+    expect(restoringWrites(someday, [{ property: 'start', value: '2026-11-12' }])).toEqual([])
+    expect(restoringWrites(launch, [{ property: 'start', value: '2026-11-12' }])).toEqual([{ property: 'start', value: '2026-11-19' }])
     const [reversed] = partitionEntries([backwards], sources, new Map()).items
     expect(rescheduleWrites(reversed, movedDates(reversed, reversed.start, '2026-11-11'), sources)).toEqual([
       { property: 'start', value: '2026-11-11' },

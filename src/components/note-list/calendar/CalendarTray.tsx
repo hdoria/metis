@@ -39,15 +39,14 @@ const TrayNote = memo(function TrayNote({ entry, context, selected, hint, locked
     data: { item: trayItem(entry), fromTray: true },
     disabled: !context.draggable || locked,
   })
+  const dragProps = locked ? {} : { ...attributes, ...listeners, 'aria-roledescription': context.itemRole }
   return (
     <Button
       ref={setNodeRef}
       type="button"
       variant="ghost"
-      {...attributes}
-      {...listeners}
-      aria-roledescription={context.itemRole}
-      aria-label={entry.title}
+      {...dragProps}
+      aria-label={hint ? `${entry.title}, ${hint}` : entry.title}
       className={cn('calendar-item-slot calendar-tray__note block h-auto w-full whitespace-normal rounded-md p-0 text-left font-normal hover:bg-transparent focus-visible:ring-2 focus-visible:ring-ring [&_svg]:!size-[11px]', isDragging && 'calendar-item-slot--placeholder')}
       onClick={(event) => context.onOpen(entry, event)}
       data-testid="calendar-tray-note"
