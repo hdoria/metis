@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { isWritableGroupKey, readStoredLayout } from "./collectionLayoutConfig";
+import { describe, expect, it, vi } from "vitest";
+import type { ViewDefinition, ViewFile } from "../../types";
+import {
+	isWritableGroupKey,
+	type LayoutPersistenceTarget,
+	persistedViewLayout,
+	persistLayoutSettings,
+	readStoredLayout,
+} from "./collectionLayoutConfig";
 
 describe("collectionLayoutConfig", () => {
 	it("only writes Kanban drops to single-line keys the board notes already carry", () => {
@@ -151,5 +158,35 @@ describe("collectionLayoutConfig", () => {
 				showLabels: false,
 			},
 		});
+	});
+
+	it("keeps calendar card fields when a List write replaces the top-level properties", () => {
+		const calendarView: ViewFile = {
+			filename: "hearings.yml",
+			definition: {
+				name: "Hearings",
+				icon: null,
+				color: null,
+				sort: null,
+				filters: { all: [] },
+				listPropertiesDisplay: ["client"],
+				presentation: { type: "calendar", properties: ["owner"], dateProperty: "due" },
+			},
+		};
+		const target = (view: ViewFile, type: "list" | "calendar", onUpdate = vi.fn()): LayoutPersistenceTarget => ({
+			selection: { kind: "view", filename: view.filename },
+			views: [view],
+			presentation: { type } as LayoutPersistenceTarget["presentation"],
+			onUpdateViewDefinition: onUpdate,
+		});
+		const onUpdate = vi.fn();
+		const settings = persistedViewLayout(target(calendarView, "calendar"));
+		expect(settings?.properties).toEqual(["owner"]);
+		persistLayoutSettings(target(calendarView, "list", onUpdate), { ...settings!, layout: "list" });
+		const presentation = onUpdate.mock.calls[0][1].presentation as NonNullable<ViewDefinition["presentation"]>;
+		expect(presentation).toMatchObject({ type: "list", properties: ["client"], calendarProperties: ["owner"] });
+
+		const listView = { ...calendarView, definition: { ...calendarView.definition, presentation } };
+		expect(persistedViewLayout(target(listView, "list"))?.properties).toEqual(["owner"]);
 	});
 });

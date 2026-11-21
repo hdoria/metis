@@ -60,6 +60,8 @@ type StoredKanbanConfig = KanbanColumnSettings & {
 };
 type ViewPresentation = NonNullable<ViewDefinition["presentation"]> & {
 	kanbanConfig?: StoredKanbanConfig;
+	/** Calendar card fields kept while another layout writes its own top-level `properties`. */
+	calendarProperties?: string[];
 };
 
 const DEFAULT_GROUP_BY = "status";
@@ -104,6 +106,14 @@ function mergedViewPresentation(
 		merged.kanbanConfig = storedKanbanConfig(existing);
 	} else if (next?.type === COLLECTION_PRESENTATION_KANBAN) {
 		delete merged.kanbanConfig;
+	}
+	if (
+		next?.type !== COLLECTION_PRESENTATION_CALENDAR &&
+		existing?.type === COLLECTION_PRESENTATION_CALENDAR
+	) {
+		merged.calendarProperties = stringArray(existing.properties);
+	} else if (next?.type === COLLECTION_PRESENTATION_CALENDAR) {
+		delete merged.calendarProperties;
 	}
 	return merged;
 }
@@ -264,14 +274,15 @@ function viewKanbanConfig(
 	return presentation?.kanbanConfig;
 }
 
-/** Card fields: a calendar View keeps its own at the top level, every other layout uses the Kanban ones. */
+/** Card fields: a calendar View keeps its own at the top level; other layouts use the Kanban ones, else the kept calendar ones. */
 function viewCardProperties(
 	presentation: ViewPresentation | undefined,
 	kanban: StoredKanbanConfig | undefined,
 ): string[] {
 	if (presentation?.type === COLLECTION_PRESENTATION_CALENDAR)
 		return stringArray(presentation.properties);
-	return stringArray(kanban?.properties);
+	if (kanban) return stringArray(kanban.properties);
+	return stringArray(presentation?.calendarProperties);
 }
 
 function hasStoredViewSettings(
@@ -283,6 +294,7 @@ function hasStoredViewSettings(
 		Boolean(config) ||
 		hasCalendarSettings(record) ||
 		hasGraphSettings(record) ||
+		presentation?.calendarProperties !== undefined ||
 		presentation?.showProperties !== undefined
 	);
 }
