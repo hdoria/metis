@@ -1,13 +1,18 @@
 export function installFixtureVaultDesktopBridgeInBrowser(): void {
+	const dispatchBrowserMenuCommand =
+		window.__metisTest?.dispatchBrowserMenuCommand ??
+		(() => {
+			throw new Error(
+				"Metis test bridge is missing dispatchBrowserMenuCommand",
+			);
+		});
 
 	const specialHandlers: Record<
 		string,
 		(args?: Record<string, unknown>) => unknown
 	> = {
 		trigger_menu_command: (args) => {
-			const dispatch = window.__metisTest?.dispatchBrowserMenuCommand;
-			if (!dispatch) throw new Error("Metis test bridge is missing dispatchBrowserMenuCommand");
-			dispatch(String(args?.id ?? ""));
+			dispatchBrowserMenuCommand(String(args?.id ?? ""));
 			return null;
 		},
 	};
@@ -17,13 +22,12 @@ export function installFixtureVaultDesktopBridgeInBrowser(): void {
 		options?: { headers?: Record<string, string> },
 	): Record<string, unknown> => {
 		const encodedPath = options?.headers?.["x-metis-note-path"] ?? "";
-		const decodePath = (encoded: string) => decoder.decode(Uint8Array.from(atob(encoded), character => character.charCodeAt(0)));
-		const owner = options?.headers?.["x-metis-vault-path"];
+		const pathBytes = Uint8Array.from(atob(encodedPath), (character) =>
+			character.charCodeAt(0),
+		);
 		const decoder = new TextDecoder("utf-8", { fatal: true });
 		return {
-			path: decodePath(encodedPath),
-			vaultPath: owner ? decodePath(owner) : undefined,
-			expectedRevision: options?.headers?.["x-metis-expected-revision"],
+			path: decoder.decode(pathBytes),
 			content: decoder.decode(args),
 		};
 	};

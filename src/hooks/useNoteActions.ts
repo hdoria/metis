@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, type MutableRefObject } from 'react'
-import type { CardSnapshot } from '../collections/kanbanTypes'
-import { guardViewPresentation, moveGuardedCard } from './guardedEditorActions'
+import { guardViewPresentation } from './guardedEditorActions'
 import { createTranslator, type AppLocale } from '../lib/i18n'
 import { errorMessage } from '../utils/vaultErrors'
 import type { ViewWriteReceipt } from '../utils/viewPersistence'
@@ -964,15 +963,6 @@ function useGuardedActions(config: NoteActionsConfig, openTab: ReturnType<typeof
       : code === 'busy' ? 'save.error.mutationBusy' : 'save.error.mutationRefresh'
     config.setToastMessage(t(key))
   }, [config])
-  const moveCard = useCallback(async (card: CardSnapshot, property: string, destination: string | null) => {
-    try {
-      return await moveGuardedCard(editor, card, property, destination)
-    } catch (err) {
-      reportFailure(err)
-      await config.reloadVault?.().catch(() => {})
-      throw err
-    }
-  }, [config, editor, reportFailure])
   const guardPresentation = useCallback(async (view: ViewFile, fallback: string, write: () => Promise<ViewWriteReceipt>) => {
     try {
       await guardViewPresentation(editor, view, fallback, write)
@@ -981,7 +971,7 @@ function useGuardedActions(config: NoteActionsConfig, openTab: ReturnType<typeof
       throw err
     }
   }, [editor, reportFailure])
-  return { moveCard, guardPresentation }
+  return { guardPresentation }
 }
 
 export function useNoteActions(config: NoteActionsConfig) {

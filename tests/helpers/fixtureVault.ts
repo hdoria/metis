@@ -3,8 +3,6 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import type { FolderNode } from '../../src/types'
-import { createRequire } from 'node:module'
-import { fixtureKanbanCommands } from './fixtureKanbanCommands'
 import { installFixtureVaultDesktopBridgeInBrowser } from './fixtureVaultDesktopBridge'
 
 const FIXTURE_VAULT = path.resolve('tests/fixtures/test-vault')
@@ -20,10 +18,6 @@ interface FixtureVaultPageArgs {
   isGitRepo: boolean
   folders: FolderNode[]
   installedAiAgents: string[]
-  commandNames: (keyof FixtureCommands)[]
-  guardedKanban?: boolean
-  mountedPaths: string[]
-  theme?: 'light' | 'dark'
 }
 
 interface FixturePageArgs {
@@ -35,10 +29,6 @@ interface FixtureVaultOptions {
   expectedReadyTitle?: string
   folders?: FolderNode[]
   installedAiAgents?: string[]
-  guardedKanban?: boolean
-  mountedPaths?: string[]
-  theme?: 'light' | 'dark'
-  beforeCommand?: (command: string, args: unknown) => void | Promise<void>
 }
 
 interface CopyDirArgs {
@@ -83,10 +73,9 @@ export function removeFixtureVaultCopy(tempVaultDir: string | null | undefined):
   removeFixtureVaultDirectory({ tempVaultDir })
 }
 
-async function installFixtureVaultInitScript({ page, vaultPath, isGitRepo, folders, installedAiAgents, commandNames, guardedKanban, mountedPaths, theme }: FixtureVaultPageArgs): Promise<void> {
-  await page.addInitScript(({ dismissedKey, fixtureFolders, fixtureInstalledAiAgents, initialIsGitRepo, resolvedVaultPath, names, capability, mounted, theme }: { names: (keyof FixtureCommands)[]; capability?: boolean; mounted: string[]; theme?: string; dismissedKey: string; fixtureFolders: FolderNode[]; fixtureInstalledAiAgents: string[]; initialIsGitRepo: boolean; resolvedVaultPath: string }) => {
-    if (capability === undefined) localStorage.clear()
-    if (theme) localStorage.setItem('metis-theme', theme)
+async function installFixtureVaultInitScript({ page, vaultPath, isGitRepo, folders, installedAiAgents }: FixtureVaultPageArgs): Promise<void> {
+  await page.addInitScript(({ dismissedKey, fixtureFolders, fixtureInstalledAiAgents, initialIsGitRepo, resolvedVaultPath }: { dismissedKey: string; fixtureFolders: FolderNode[]; fixtureInstalledAiAgents: string[]; initialIsGitRepo: boolean; resolvedVaultPath: string }) => {
+    localStorage.clear()
     localStorage.setItem(dismissedKey, '1')
     let gitRepoReady = initialIsGitRepo
     const installedAiAgentSet = new Set(fixtureInstalledAiAgents)
@@ -304,7 +293,7 @@ async function installFixtureVaultInitScript({ page, vaultPath, isGitRepo, folde
     }
 
     const activeVaultList = {
-      vaults: [{ label: 'Test Vault', path: resolvedVaultPath }, ...mounted.map(path => ({ path, label: 'Mounted', mounted: true }))],
+      vaults: [{ label: 'Test Vault', path: resolvedVaultPath }],
       active_vault: resolvedVaultPath,
       hidden_defaults: [],
     }
@@ -343,7 +332,7 @@ async function installFixtureVaultInitScript({ page, vaultPath, isGitRepo, folde
     const buildFixtureStateHandlers = () => ({
       load_vault_list: () => activeVaultList,
       check_vault_exists: (commandArgs?: FixtureCommandArgs) =>
-        [resolvedVaultPath, ...mounted].includes(readCommandString(commandArgs, 'path')),
+        readCommandString(commandArgs, 'path') === resolvedVaultPath,
       is_git_repo: () => gitRepoReady,
       init_git_repo: () => {
         gitRepoReady = true
@@ -370,8 +359,6 @@ async function installFixtureVaultInitScript({ page, vaultPath, isGitRepo, folde
       update_menu_state: () => null,
       get_settings: () => ({
         auto_pull_interval_minutes: 5,
-        multi_workspace_enabled: mounted.length > 0,
-        theme_mode: theme,
         telemetry_consent: false,
         crash_reporting_enabled: null,
         analytics_enabled: null,
@@ -438,10 +425,9 @@ async function installFixtureVaultInitScript({ page, vaultPath, isGitRepo, folde
       },
     })
 
-    const fixtureCommand = (window as unknown as { fixtureVaultCommand: FixtureDispatch }).fixtureVaultCommand
     const buildFixtureWriteHandlers = () => ({
       save_note_content: (commandArgs?: FixtureCommandArgs) =>
-        commandArgs?.expectedRevision ? fixtureCommand('save_observed_fixture_content', commandArgs) : readJson('/api/vault/save', {
+        readJson('/api/vault/save', {
           method: 'POST',
           headers: jsonHeaders,
           body: JSON.stringify({
@@ -516,8 +502,6 @@ async function installFixtureVaultInitScript({ page, vaultPath, isGitRepo, folde
         buildFixtureStateHandlers(),
         buildFixtureReadHandlers(),
         buildFixtureWriteHandlers(),
-        { supports_guarded_saved_view_kanban: () => capability === true },
-        Object.fromEntries(names.map(name => [name, (args: unknown) => fixtureCommand(name, args)])),
       )
       return handlers
     }
@@ -538,7 +522,6 @@ async function installFixtureVaultInitScript({ page, vaultPath, isGitRepo, folde
       },
     })
   }, {
-    names: commandNames, capability: guardedKanban, mounted: mountedPaths, theme,
     dismissedKey: CLAUDE_CODE_ONBOARDING_DISMISSED_KEY,
     fixtureFolders: folders,
     fixtureInstalledAiAgents: installedAiAgents,
@@ -556,49 +539,12 @@ async function waitForFixtureVaultReady({ page, expectedTitle }: FixturePageArgs
   })
 }
 
-type FixtureCommands = ReturnType<typeof fixtureKanbanCommands>
-type FixtureDispatch = (name: keyof FixtureCommands, args: unknown) => Promise<unknown>
-const fixtureDispatch = new WeakMap<Page, FixtureDispatch>()
-
-async function bindFixtureCommands(page: Page, commands: FixtureCommands, beforeCommand: FixtureVaultOptions['beforeCommand']) {
-  const installed = fixtureDispatch.has(page)
-  fixtureDispatch.set(page, async (name, args) => {
-    await beforeCommand?.(name, args)
-    if (!Object.hasOwn(commands, name)) throw new Error('Unknown fixture command')
-    return Reflect.apply(commands[name], undefined, [args])
-  })
-  if (!installed) await page.exposeFunction('fixtureVaultCommand', (name: keyof FixtureCommands, args: unknown) =>
-    fixtureDispatch.get(page)!(name, args))
-}
-
 export async function openFixtureVault(
   page: Page,
   vaultPath: string,
   options: FixtureVaultOptions = {},
 ): Promise<void> {
-  const mountedPaths = options.mountedPaths ?? []
-  const commands = fixtureKanbanCommands([vaultPath, ...mountedPaths])
-  const commandNames: (keyof FixtureCommands)[] = options.guardedKanban === undefined
-    ? ['is_saved_view_file'] : Object.keys(commands) as (keyof FixtureCommands)[]
-  await bindFixtureCommands(page, commands, options.beforeCommand)
-  if (options.guardedKanban !== undefined) {
-    // Use Tauri's own event mock before the app imports any native APIs.
-    const require = createRequire(path.resolve('package.json'))
-    const mocks = fs.readFileSync(require.resolve('@tauri-apps/api/mocks'), 'utf8')
-    await page.addInitScript({ content: `(() => {
-      const exports = {};
-      ${mocks}
-      (${installFixtureVaultDesktopBridgeInBrowser.toString()})();
-      const dispatch = window.__TAURI_INTERNALS__.invoke;
-      exports.mockIPC(dispatch, { shouldMockEvents: true });
-      const events = window.__TAURI_INTERNALS__.invoke;
-      window.__TAURI_INTERNALS__.invoke = async (cmd, args, options) =>
-        cmd.startsWith('plugin:event|') ? events(cmd, args) : dispatch(cmd, args, options);
-      exports.mockWindows('main');
-    })()` })
-  }
   await installFixtureVaultInitScript({
-    commandNames, guardedKanban: options.guardedKanban, mountedPaths, theme: options.theme,
     page,
     vaultPath,
     isGitRepo: options.isGitRepo ?? true,

@@ -306,7 +306,7 @@ fn strip_shared_inline_patterns(s: TextSlice<'_>) -> String {
 }
 
 /// Check if a string contains a wikilink pattern `[[...]]`.
-pub(crate) fn contains_wikilink(s: &str) -> bool {
+pub(super) fn contains_wikilink(s: &str) -> bool {
     s.contains("[[") && s.contains("]]")
 }
 

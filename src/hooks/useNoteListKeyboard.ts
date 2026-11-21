@@ -384,11 +384,10 @@ function useProcessKeyDown(options: {
 }
 
 function useFocusHandlers({
-  panelRef, containerRef,
+  containerRef,
   syncToCurrentSelection,
   syncHighlightedPath,
 }: {
-  panelRef: React.RefObject<HTMLDivElement | null>
   containerRef: React.RefObject<HTMLDivElement | null>
   syncToCurrentSelection: () => void
   syncHighlightedPath: (nextPath: string | null) => void
@@ -403,16 +402,13 @@ function useFocusHandlers({
 
   const focusList = useCallback(() => {
     const container = containerRef.current
-    if (!container) {
-      panelRef.current?.querySelector<HTMLElement>('.note-list-kanban-heading')?.focus()
-      return
-    }
+    if (!container) return
 
     container.focus()
     requestAnimationFrame(() => {
       if (isListActive(containerRef.current)) syncToCurrentSelection()
     })
-  }, [containerRef, panelRef, syncToCurrentSelection])
+  }, [containerRef, syncToCurrentSelection])
 
   return { focusList, handleBlur, handleFocus }
 }
@@ -452,14 +448,14 @@ function useGlobalKeyboardHandling({
 }) {
   const shouldSkipGlobalKeyDown = useCallback(
     (activeElement: Element | null) => {
-    if (panelRef.current?.dataset.presentation === 'kanban' || isEditableElement(activeElement)) return true
+    if (isEditableElement(activeElement)) return true
     return Boolean(
         activeElement !== containerRef.current &&
           containerRef.current?.contains(activeElement) &&
           isInteractiveElement(activeElement),
       )
     },
-    [containerRef, panelRef],
+    [containerRef],
     )
 
   useEffect(() => {
@@ -588,7 +584,7 @@ export function useNoteListKeyboard(options: NoteListKeyboardOptions) {
   const syncToCurrentSelection = useSelectionSync(itemsRef, selectedNotePathRef, syncHighlightedPath)
   const { cancelOpen, flushOpen, scheduleOpen } = useScheduledOpen(onOpen, enabled)
   const { focusList, handleBlur, handleFocus } = useFocusHandlers({
-    panelRef, containerRef,
+    containerRef,
     syncToCurrentSelection,
     syncHighlightedPath,
   })

@@ -132,11 +132,7 @@ const KNOWN_FRONTMATTER_KEYS: &[FrontmatterKeyRule] = &[
     },
 ];
 
-impl<'a> FrontmatterKey<'a> {
-    pub(crate) fn as_str(self) -> &'a str {
-        self.0
-    }
-
+impl FrontmatterKey<'_> {
     pub(crate) fn new(key: &str) -> FrontmatterKey<'_> {
         FrontmatterKey(key)
     }

@@ -1,5 +1,4 @@
 import { useEffect, useCallback, useMemo, useSyncExternalStore } from 'react'
-import type { KanbanDisplayModeOverrides } from '../collections/kanbanTypes'
 import type { VaultConfig } from '../types'
 import { initStatusColors } from '../utils/statusStyles'
 import { initTagColors } from '../utils/tagStyles'
@@ -16,6 +15,9 @@ import {
 } from '../utils/vaultConfigStore'
 import { migrateLocalStorageToVaultConfig } from '../utils/configMigration'
 import { DEFAULT_AI_AGENT_PERMISSION_MODE } from '../lib/aiAgentPermissionMode'
+
+/** Exact physical property names mapped to their display mode override. */
+type DisplayModeOverrides = Record<string, PropertyDisplayMode>
 
 const STORAGE_PREFIX = 'metis:vault-config:'
 type OwnerPolicyListener = (vaultPath: string | null) => void
@@ -35,13 +37,13 @@ function parseStoredConfig(raw: string | null): Record<string, unknown> {
   return stored
 }
 
-function readStoredDisplayModes(value: unknown): KanbanDisplayModeOverrides {
+function readStoredDisplayModes(value: unknown): DisplayModeOverrides {
   const modes = value ?? {}
   if (!isDisplayModeOverrides(modes)) throw new Error('unavailable')
   return modes
 }
 
-export function readOwnerDisplayModeOverrides(vaultPath: string): KanbanDisplayModeOverrides {
+export function readOwnerDisplayModeOverrides(vaultPath: string): DisplayModeOverrides {
   // A failed read cannot authorize a move with empty policy.
   try {
     const stored = parseStoredConfig(localStorage.getItem(storageKey(vaultPath)))
@@ -87,7 +89,7 @@ function changeStoredConfig(
 
 function persistOwnerDisplayModes(
   vaultPath: string,
-  change: (modes: KanbanDisplayModeOverrides) => VaultConfig['property_display_modes'],
+  change: (modes: DisplayModeOverrides) => VaultConfig['property_display_modes'],
 ): boolean {
   const saved = changeStoredConfig(vaultPath, (stored) => {
     const modes = readStoredDisplayModes(change(readStoredDisplayModes(stored.property_display_modes)))
@@ -116,7 +118,7 @@ function readConfigSnapshot(vaultPath: string): string | null {
   }
 }
 
-function displayModesForUI(raw: string | null): KanbanDisplayModeOverrides | null {
+function displayModesForUI(raw: string | null): DisplayModeOverrides | null {
   try {
     const modes = readStoredDisplayModes(parseStoredConfig(raw).property_display_modes)
     return Object.keys(modes).length > 0 ? modes : null
@@ -125,9 +127,9 @@ function displayModesForUI(raw: string | null): KanbanDisplayModeOverrides | nul
   }
 }
 
-const EMPTY_DISPLAY_MODES: KanbanDisplayModeOverrides = {}
+const EMPTY_DISPLAY_MODES: DisplayModeOverrides = {}
 
-export function useOwnerDisplayModeOverrides(vaultPath: string | undefined): KanbanDisplayModeOverrides {
+export function useOwnerDisplayModeOverrides(vaultPath: string | undefined): DisplayModeOverrides {
   const subscribe = useCallback((listener: () => void) => {
     if (vaultPath === undefined) return () => {}
     return subscribeOwnerDisplayModeChanges((owner) => {

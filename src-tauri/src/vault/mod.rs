@@ -12,7 +12,6 @@ mod ignored;
 mod image;
 mod migration;
 mod parsing;
-pub(crate) use parsing::contains_wikilink;
 pub(crate) mod path_identity;
 mod remote_image;
 mod rename;

@@ -37,7 +37,6 @@ const localizeViewPropertiesTriggerTitle = (triggerTitle: string, locale: AppLoc
 }
 
 interface NoteListHeaderProps {
-  toolbar?: React.ReactNode
   title: string
   typeDocument: VaultEntry | null
   isEntityView: boolean
@@ -365,7 +364,6 @@ export function NoteListHeader(options: NoteListHeaderProps) {
           onSearchKeyDown={onSearchKeyDown}
         />
       )}
-      {options.toolbar}
     </>
   )
 }

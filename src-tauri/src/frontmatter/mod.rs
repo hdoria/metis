@@ -1,4 +1,3 @@
-pub(crate) mod kanban;
 pub(crate) mod keys;
 mod ops;
 #[cfg(test)]
