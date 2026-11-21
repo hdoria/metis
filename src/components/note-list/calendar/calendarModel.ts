@@ -170,16 +170,35 @@ export function movedDates(dates: CalendarDates, anchor: DayKey, target: DayKey)
 
 export interface DateWrite {
   property: string
-  value: string
+  /** `null` removes the property; only a rollback of a note that had no such date uses it. */
+  value: string | null
 }
 
-/** The frontmatter writes a reschedule needs: the start date, plus the end date when the note has a range. */
+function hasStoredValue(value: unknown): boolean {
+  return value !== null && value !== undefined && !(typeof value === 'string' && value.trim() === '')
+}
+
+/**
+ * The frontmatter writes a reschedule needs: the start date, plus the end date whenever the note stores one.
+ * An end that equals or precedes the start still moves with it, so a drop never leaves a stale end behind.
+ */
 export function rescheduleWrites(item: CalendarItem, next: CalendarDates, sources: CalendarSources): DateWrite[] {
-  const writes = [{ property: sources.dateProperty, value: rescheduledValue(entryDateValue(item.entry, sources.dateProperty), next.start) }]
-  if (sources.endDateProperty && item.end !== item.start) {
-    writes.push({ property: sources.endDateProperty, value: rescheduledValue(entryDateValue(item.entry, sources.endDateProperty), next.end) })
+  const writes: DateWrite[] = [{ property: sources.dateProperty, value: rescheduledValue(entryDateValue(item.entry, sources.dateProperty), next.start) }]
+  const { endDateProperty } = sources
+  if (!endDateProperty) return writes
+  const storedEnd = entryDateValue(item.entry, endDateProperty)
+  if (item.end !== item.start || hasStoredValue(storedEnd)) {
+    writes.push({ property: endDateProperty, value: rescheduledValue(storedEnd, next.end) })
   }
   return writes
+}
+
+/** The writes that put a note's dates back as they were before `writes`. */
+export function restoringWrites(entry: VaultEntry, writes: DateWrite[]): DateWrite[] {
+  return writes.map(({ property }) => {
+    const original = entryDateValue(entry, property)
+    return { property, value: typeof original === 'string' ? original : null }
+  })
 }
 
 function isCalendarDateValue(value: unknown): boolean {

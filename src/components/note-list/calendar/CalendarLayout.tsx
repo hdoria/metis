@@ -41,6 +41,7 @@ import {
 import {
 	type CalendarActiveDrag,
 	type CalendarDrop,
+	type SetPendingDates,
 	useCalendarDrag,
 	usePendingDates,
 } from "./useCalendarDrag";
@@ -165,7 +166,11 @@ function useLatestDateWriter(
 	return latest;
 }
 
-function useDropHandler(latest: LatestDateWriterRef, sources: CalendarSources) {
+function useDropHandler(
+	latest: LatestDateWriterRef,
+	sources: CalendarSources,
+	setPending: SetPendingDates,
+) {
 	return useCallback(
 		({ item, next, fromTray }: CalendarDrop) => {
 			trackEvent("calendar_note_rescheduled", {
@@ -175,13 +180,23 @@ function useDropHandler(latest: LatestDateWriterRef, sources: CalendarSources) {
 			const scheduled = fromTray
 				? { ...item, start: next.start, end: next.start }
 				: item;
+			const path = item.entry.path;
+			const snapBack = () =>
+				setPending((pending) => {
+					if (!pending.has(path)) return pending;
+					const next = new Map(pending);
+					next.delete(path);
+					return next;
+				});
 			void writeDatesInOrder(
 				item.entry,
 				rescheduleWrites(scheduled, next, sources),
 				latest,
-			);
+			).then((written) => {
+				if (!written) snapBack();
+			}, snapBack);
 		},
-		[latest, sources],
+		[latest, setPending, sources],
 	);
 }
 
@@ -230,7 +245,7 @@ function CalendarBoard(props: CalendarBoardProps) {
 	const latestWriter = useLatestDateWriter(props.allEntries, calendar);
 	const drag = useCalendarDrag({
 		setPending,
-		onDrop: useDropHandler(latestWriter, sources),
+		onDrop: useDropHandler(latestWriter, sources, setPending),
 	});
 	const onCreate = useLatestCallback(calendar.onCreate);
 	const gridState: CalendarGridState = {

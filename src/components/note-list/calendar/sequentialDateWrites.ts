@@ -1,5 +1,5 @@
 import type { VaultEntry } from '../../../types'
-import { type DateWrite, entryDateValue } from './calendarModel'
+import { type DateWrite, entryDateValue, restoringWrites } from './calendarModel'
 
 /** The newest list and writer, refreshed after every render. */
 export interface LatestDateWriter {
@@ -31,15 +31,39 @@ async function waitUntilListShows(latest: LatestDateWriterRef, path: string, wri
   return false
 }
 
+async function writeAndConfirm(latest: LatestDateWriterRef, entry: VaultEntry, write: DateWrite): Promise<boolean> {
+  try {
+    await latest.current.writeDate(entry, write)
+  } catch {
+    return false
+  }
+  return waitUntilListShows(latest, entry.path, write)
+}
+
+async function restoreDates(latest: LatestDateWriterRef, entry: VaultEntry, applied: DateWrite[]): Promise<void> {
+  for (const write of restoringWrites(entry, applied).reverse()) {
+    try {
+      await latest.current.writeDate(entry, write)
+    } catch {
+      // The frontmatter handler already reported this failure; keep restoring the other dates.
+    }
+  }
+}
+
 /**
  * Writes a range's dates one at a time. Each write waits until the list shows the previous one, then goes
  * through the newest writer, so the second write never patches the note from a snapshot taken before the
- * first and the note keeps both new dates in memory, not only on disk.
+ * first and the note keeps both new dates in memory, not only on disk. When a write fails or never shows,
+ * the dates already written are put back, so a range is never left half moved. Resolves false in that case.
  */
 export async function writeDatesInOrder(entry: VaultEntry, writes: DateWrite[], latest: LatestDateWriterRef): Promise<boolean> {
+  const applied: DateWrite[] = []
   for (const write of writes) {
-    await latest.current.writeDate(entry, write)
-    if (!(await waitUntilListShows(latest, entry.path, write))) return false
+    if (!(await writeAndConfirm(latest, entry, write))) {
+      await restoreDates(latest, entry, applied)
+      return false
+    }
+    applied.push(write)
   }
   return true
 }

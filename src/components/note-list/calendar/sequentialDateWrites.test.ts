@@ -34,4 +34,28 @@ describe('writeDatesInOrder', () => {
     await expect(writeDatesInOrder(launch, writes, latest)).resolves.toBe(false)
     expect(writeDate).toHaveBeenCalledTimes(1)
   })
+
+  it('puts the start date back when the end date never lands, so a range is not left half moved', async () => {
+    const calls: string[] = []
+    const latest: LatestDateWriterRef = { current: { entries: [launch], writeDate: async () => undefined } }
+    latest.current.writeDate = async (entry, write) => {
+      calls.push(`${write.property}=${write.value}`)
+      if (write.property === 'end') return
+      latest.current = { ...latest.current, entries: [{ ...entry, properties: { ...entry.properties, [write.property]: write.value } }] }
+    }
+    await expect(writeDatesInOrder(launch, writes, latest)).resolves.toBe(false)
+    expect(calls).toEqual(['start=2026-11-24', 'end=2026-11-26', 'start=2026-11-19'])
+  })
+
+  it('treats a rejected write as failed and restores the dates already written', async () => {
+    const calls: string[] = []
+    const latest: LatestDateWriterRef = { current: { entries: [launch], writeDate: async () => undefined } }
+    latest.current.writeDate = async (entry, write) => {
+      calls.push(`${write.property}=${write.value}`)
+      if (write.property === 'end') throw new Error('busy')
+      latest.current = { ...latest.current, entries: [{ ...entry, properties: { ...entry.properties, [write.property]: write.value } }] }
+    }
+    await expect(writeDatesInOrder(launch, writes, latest)).resolves.toBe(false)
+    expect(calls).toEqual(['start=2026-11-24', 'end=2026-11-26', 'start=2026-11-19'])
+  })
 })

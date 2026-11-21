@@ -17,7 +17,7 @@ const DROP_HIGHLIGHT_MS = 420
 /** A drop that the vault never confirms (for example a failed write) snaps back after this delay. */
 const PENDING_DROP_TIMEOUT_MS = 5000
 
-type SetPendingDates = (update: SetStateAction<PendingDates>) => void
+export type SetPendingDates = (update: SetStateAction<PendingDates>) => void
 
 export interface CalendarDrop {
   item: CalendarItem

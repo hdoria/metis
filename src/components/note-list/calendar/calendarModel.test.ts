@@ -84,6 +84,18 @@ describe('calendarModel', () => {
     ])
     const [single] = partitionEntries([review], sources, new Map()).items
     expect(rescheduleWrites(single, movedDates(single, single.start, '2026-11-02'), sources)).toEqual([{ property: 'start', value: '2026-11-02' }])
+
+    const sameDay = makeEntry({ path: '/v/same.md', title: 'Same day', properties: { start: '2026-11-10', end: '2026-11-10' } })
+    const [oneDay] = partitionEntries([sameDay], sources, new Map()).items
+    expect(rescheduleWrites(oneDay, movedDates(oneDay, oneDay.start, '2026-11-12'), sources)).toEqual([
+      { property: 'start', value: '2026-11-12' },
+      { property: 'end', value: '2026-11-12' },
+    ])
+    const [reversed] = partitionEntries([backwards], sources, new Map()).items
+    expect(rescheduleWrites(reversed, movedDates(reversed, reversed.start, '2026-11-11'), sources)).toEqual([
+      { property: 'start', value: '2026-11-11' },
+      { property: 'end', value: '2026-11-11' },
+    ])
   })
 
   it('offers date properties with the usual names first and defaults to the best one', () => {
