@@ -184,4 +184,30 @@ describe("collectionLayoutConfig", () => {
 		const listView = { ...calendarView, definition: { ...calendarView.definition, presentation } };
 		expect(persistedViewLayout(target(listView, "list"))?.properties).toEqual(["owner"]);
 	});
+	it("keeps hand-written graph values the user did not change", () => {
+		const colorGroups = [{ query: "type:Person", color: "blue", name: "People" }];
+		const graphView: ViewFile = {
+			filename: "map.yml",
+			definition: {
+				name: "Map",
+				icon: null,
+				color: null,
+				sort: null,
+				filters: { all: [] },
+				presentation: { type: "graph", colorGroups, linkDistance: 5000, showArrows: false } as NonNullable<ViewDefinition["presentation"]>,
+			},
+		};
+		const onUpdate = vi.fn();
+		const target: LayoutPersistenceTarget = {
+			selection: { kind: "view", filename: graphView.filename },
+			views: [graphView],
+			presentation: { type: "graph" } as LayoutPersistenceTarget["presentation"],
+			onUpdateViewDefinition: onUpdate,
+		};
+		const settings = persistedViewLayout(target)!;
+		persistLayoutSettings(target, { ...settings, graph: { ...settings.graph, showArrows: true } });
+		const presentation = onUpdate.mock.calls[0][1].presentation as Record<string, unknown>;
+		expect(presentation).toMatchObject({ type: "graph", showArrows: true, linkDistance: 5000 });
+		expect(presentation.colorGroups).toBe(colorGroups);
+	});
 });

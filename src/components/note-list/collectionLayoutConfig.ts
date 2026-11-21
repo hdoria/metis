@@ -18,6 +18,7 @@ import {
 	hasCalendarSettings,
 	hasGraphSettings,
 } from "../../collections/presentationConfig";
+import { GRAPH_SETTING_KEYS } from "../../collections/graphSettings";
 import type {
 	SidebarSelection,
 	VaultEntry,
@@ -94,11 +95,30 @@ function storedKanbanConfig(existing: ViewPresentation): StoredKanbanConfig {
 	};
 }
 
+/**
+ * Graph settings are read through a sanitizer, so writing them back as read would rewrite hand-edited
+ * values (extra color-group fields, out-of-range numbers). Keys whose sanitized value did not change
+ * keep the stored value, and the native edit then keeps their original YAML.
+ */
+function keepUntouchedGraphValues(
+	merged: ViewPresentation,
+	existing: ViewPresentation | undefined,
+) {
+	if (!existing) return;
+	const stored = existing as Record<string, unknown>;
+	const read = graphSettingsFrom(stored) as unknown as Record<string, unknown>;
+	const target = merged as Record<string, unknown>;
+	for (const key of GRAPH_SETTING_KEYS.filter((name) => name in stored)) {
+		if (sameSettings(target[key], read[key])) target[key] = stored[key];
+	}
+}
+
 function mergedViewPresentation(
 	existing: ViewPresentation | undefined,
 	next: ViewDefinition["presentation"],
 ): ViewPresentation {
 	const merged = { ...existing, ...next } as ViewPresentation;
+	keepUntouchedGraphValues(merged, existing);
 	if (
 		next?.type !== COLLECTION_PRESENTATION_KANBAN &&
 		existing?.type === COLLECTION_PRESENTATION_KANBAN
