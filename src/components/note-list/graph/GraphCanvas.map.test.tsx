@@ -115,14 +115,10 @@ describe('GraphCanvas map mode', () => {
     expect(screen.getAllByTestId('graph-map-title').every((title) => title.style.transform.includes('translate'))).toBe(true)
   })
 
-  it('outlines each group and draws one curve for a pair of groups with five or more links', () => {
-    const { unmount } = renderCanvas({ visible: twoGroups(1), settings: mapSettings })
+  it('outlines each group and joins two groups by a curve even when a single link connects them', () => {
+    renderCanvas({ visible: twoGroups(1), settings: mapSettings })
     act(() => lastRenderer().emit('afterRender'))
     expect(drawing.fill).toHaveBeenCalledTimes(2)
-    expect(drawing.quadraticCurveTo).not.toHaveBeenCalled()
-    unmount()
-    renderCanvas({ visible: twoGroups(5), settings: mapSettings })
-    act(() => lastRenderer().emit('afterRender'))
     expect(drawing.quadraticCurveTo).toHaveBeenCalledTimes(1)
   })
 

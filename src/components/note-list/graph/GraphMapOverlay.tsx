@@ -3,8 +3,9 @@ import type Graph from 'graphology'
 import { useEffect, useRef } from 'react'
 import type { GraphGroupName } from '../../../collections/collectionTypes'
 import { type AppLocale, translate } from '../../../lib/i18n'
-import type { GraphCommunities } from './graphCommunities'
+import type { GraphBundle, GraphCommunities } from './graphCommunities'
 import { GraphGroupTitleName } from './GraphGroupTitleName'
+import { drawnBundles } from './graphMapBundles'
 import { curveControl, type Point } from './graphMapGeometry'
 import { type GroupShape, GroupShapes } from './graphMapShapes'
 import type { VisibleGraph } from './graphModel'
@@ -27,8 +28,6 @@ const HULL_FILL_ALPHA = 0.07
 const HULL_STROKE_ALPHA = 0.25
 const BUNDLE_ALPHA = 0.55
 const BUNDLE_CURVATURE = 0.25
-/** Pairs of groups with fewer links than this are left out of the map; they would only add noise. */
-const MIN_BUNDLE_WEIGHT = 5
 const TITLE_GAP_PX = 6
 const OFFSCREEN_MARGIN_PX = 300
 
@@ -70,9 +69,9 @@ function drawHull(context: CanvasRenderingContext2D, { color, hull }: PlacedGrou
 }
 
 /** One curve per pair of groups, thicker the more links it stands for, in the color of the bigger group. */
-function drawBundles(context: CanvasRenderingContext2D, placed: ReadonlyMap<number, PlacedGroup>, communities: GraphCommunities) {
+function drawBundles(context: CanvasRenderingContext2D, placed: ReadonlyMap<number, PlacedGroup>, bundles: readonly GraphBundle[]) {
   context.setLineDash([])
-  for (const bundle of communities.bundles) {
+  for (const bundle of bundles) {
     const ends = bundleEnds(placed, bundle)
     if (ends) drawBundle(context, ends, bundle.weight)
   }
@@ -84,11 +83,11 @@ interface BundleEnds {
   color: string
 }
 
-/** Where a bundle starts and ends on screen, or null when it is too thin to draw or a group has no hub. */
-function bundleEnds(placed: ReadonlyMap<number, PlacedGroup>, { a, b, weight }: GraphCommunities['bundles'][number]): BundleEnds | null {
+/** Where a bundle starts and ends on screen, or null when a group has no hub on screen. */
+function bundleEnds(placed: ReadonlyMap<number, PlacedGroup>, { a, b }: GraphBundle): BundleEnds | null {
   const from = placed.get(a)
   const to = placed.get(b)
-  if (weight < MIN_BUNDLE_WEIGHT || !from?.hub || !to?.hub) return null
+  if (!from?.hub || !to?.hub) return null
   return { from: from.hub, to: to.hub, color: from.color }
 }
 
@@ -153,6 +152,7 @@ export function GraphMapOverlay({ renderer, graph, communities, visible, locale,
 
   useEffect(() => {
     const shapes = new GroupShapes(graph, communities)
+    const bundles = drawnBundles(communities.bundles)
     const draw = () => {
       const canvas = canvasRef.current
       const titleLayer = titlesRef.current
@@ -163,7 +163,7 @@ export function GraphMapOverlay({ renderer, graph, communities, visible, locale,
       for (const shape of shapes.get()) placed.set(shape.group.index, placeGroup(renderer, graph, shape))
       if (context) {
         for (const group of placed.values()) drawHull(context, group)
-        drawBundles(context, placed, communities)
+        drawBundles(context, placed, bundles)
       }
       communities.groups.forEach((group, position) => placeTitle(titleLayer.children.item(position) as HTMLElement | undefined, placed.get(group.index), viewport))
     }
