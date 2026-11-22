@@ -77,6 +77,27 @@ function flushPendingRawEditorChange({
   onContentChangeRef.current(pathRef.current, latestDocRef.current)
 }
 
+/**
+ * A save can take the latest text straight from the editor without going through its debounce. Once the
+ * parent holds exactly the text the debounce would send, that delivery is dropped: sent later, it would
+ * count as a new edit and could bring a discarded draft back after a reload.
+ */
+function useDropDeliveryTheParentHolds({
+  content,
+  debounceRef,
+  latestDocRef,
+}: {
+  content: string
+  debounceRef: React.MutableRefObject<ReturnType<typeof setTimeout> | null>
+  latestDocRef: React.MutableRefObject<string>
+}) {
+  useEffect(() => {
+    if (!debounceRef.current || content !== latestDocRef.current) return
+    clearTimeout(debounceRef.current)
+    debounceRef.current = null
+  }, [content, debounceRef, latestDocRef])
+}
+
 function RawEditorYamlErrorBanner({ error }: { error: string | null }) {
   if (!error) return null
 
@@ -121,6 +142,8 @@ function useRawEditorPendingChanges({
   const latestContentRefStable = useRef(latestContentRef)
   const latestDocRef = useRef(content)
   const [yamlError, setYamlError] = useState<string | null>(() => detectYamlError(content))
+
+  useDropDeliveryTheParentHolds({ content, debounceRef, latestDocRef })
 
   useEffect(() => {
     if (latestContentRef) latestContentRef.current = content
