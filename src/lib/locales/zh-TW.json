@@ -84,6 +84,8 @@
   "graph.timeline.noTopic": "無主題",
   "graph.timeline.label": "{count} 則帶日期備註的時間軸",
   "graph.timeline.weekOf": "{date} 起的一週",
+  "graph.timeline.earlierOne": "← 更早的 {count} 則備註",
+  "graph.timeline.earlierOther": "← 更早的 {count} 則備註",
   "graph.timeline.emptyTitle": "這裡沒有帶日期的備註",
   "graph.timeline.emptyBody": "時間軸依主題將檔名以日期開頭的備註（如 2026-09-16 或 2026-W37）排列在時間軸上。此清單中沒有這樣的備註，或被篩選器隱藏了。",
   "graph.map.noteCount": "{count} 則筆記",

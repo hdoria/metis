@@ -251,3 +251,36 @@ test.describe('Graph timeline mode', () => {
     expect(errors).toEqual([])
   })
 })
+
+/** An old stray note and three weeks of daily notes after a long silence, all linked to the cluster and old enough to sit below the fixture notes in the list. */
+function addStrayAndRecentNotes(vaultDir: string): void {
+  const write = (file: string) => {
+    const target = path.join(vaultDir, 'note', `${file}.md`)
+    fs.writeFileSync(target, `---\nIs A: Note\nRelated to:\n  - "[[Map Cluster 1]]"\n---\n\n# Daily ${file}\n`)
+    fs.utimesSync(target, new Date('2020-01-01'), new Date('2020-01-01'))
+  }
+  write('2026-01-12')
+  for (let day = 1; day <= 21; day += 1) write(`2026-07-${String(day).padStart(2, '0')}`)
+}
+
+test.describe('Graph timeline range', () => {
+  useFixtureVault({
+    prepare: (vaultDir) => {
+      addLinkedCluster(vaultDir)
+      addStrayAndRecentNotes(vaultDir)
+    },
+    expectedReadyTitle: 'Map Cluster 1',
+  })
+
+  test('trims an old stray note off the axis and brings it back from the marker', async ({ page }) => {
+    await showAllNotesAsGraph(page)
+    await page.getByTestId('graph-mode-timeline').click()
+    const timeline = page.getByTestId('graph-timeline')
+    await expect(timeline).toHaveAttribute('data-dot-count', '21', { timeout: 5_000 })
+    await expect(page.getByTestId('graph-timeline-earlier')).toContainText('1 earlier note')
+
+    await page.getByTestId('graph-timeline-earlier').click()
+    await expect(timeline).toHaveAttribute('data-dot-count', '22')
+    await expect(page.getByTestId('graph-timeline-earlier')).toHaveCount(0)
+  })
+})

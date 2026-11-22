@@ -95,6 +95,6 @@ describe('buildTimeline', () => {
   it('ignores notes that are not dated and links between dated notes', () => {
     const model = timelineOf([{ file: '2026-09-01', links: ['2026-09-02'] }, { file: '2026-09-02', links: [] }])
     expect(model.dots.map((dot) => dot.id).sort()).toEqual(['2026-09-01', '2026-09-02'])
-    expect(timelineOf([])).toEqual({ lanes: [], dots: [], start: 0, end: 0 })
+    expect(timelineOf([])).toEqual({ lanes: [], dots: [], start: 0, end: 0, trim: null })
   })
 })

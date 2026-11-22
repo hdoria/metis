@@ -84,6 +84,8 @@
   "graph.timeline.noTopic": "Không chủ đề",
   "graph.timeline.label": "Dòng thời gian của {count} ghi chú có ngày",
   "graph.timeline.weekOf": "Tuần từ {date}",
+  "graph.timeline.earlierOne": "← {count} ghi chú trước đó",
+  "graph.timeline.earlierOther": "← {count} ghi chú trước đó",
   "graph.timeline.emptyTitle": "Không có ghi chú theo ngày ở đây",
   "graph.timeline.emptyBody": "Dòng thời gian xếp theo chủ đề các ghi chú có tên tệp bắt đầu bằng ngày (như 2026-09-16 hoặc 2026-W37). Danh sách này không có ghi chú nào, hoặc bộ lọc đã ẩn chúng.",
   "graph.map.noteCount": "{count} ghi chú",

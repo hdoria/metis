@@ -84,6 +84,8 @@
   "graph.timeline.noTopic": "Bez tematu",
   "graph.timeline.label": "Oś czasu {count} notatek z datą",
   "graph.timeline.weekOf": "Tydzień od {date}",
+  "graph.timeline.earlierOne": "← {count} wcześniejsza notatka",
+  "graph.timeline.earlierOther": "← {count} wcześniejszych notatek",
   "graph.timeline.emptyTitle": "Brak notatek z datą",
   "graph.timeline.emptyBody": "Oś czasu układa tematami notatki, których nazwa pliku zaczyna się od daty (np. 2026-09-16 lub 2026-W37). Na tej liście ich nie ma albo filtry je ukrywają.",
   "graph.map.noteCount": "Notatki: {count}",

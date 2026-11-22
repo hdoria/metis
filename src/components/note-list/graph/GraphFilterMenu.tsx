@@ -191,13 +191,15 @@ function DisplayFilters({
 				label={translate(locale, "graph.filters.orphans")}
 				onToggle={() => onChange({ showOrphans: !settings.showOrphans })}
 			/>
-			<FilterItem
-				checked={settings.showDatedNotes}
-				testId="graph-filter-dated-notes"
-				label={translate(locale, "graph.filters.datedNotes")}
-				count={datedCount}
-				onToggle={() => onChange({ showDatedNotes: !settings.showDatedNotes })}
-			/>
+			{settings.mode !== "timeline" && (
+				<FilterItem
+					checked={settings.showDatedNotes}
+					testId="graph-filter-dated-notes"
+					label={translate(locale, "graph.filters.datedNotes")}
+					count={datedCount}
+					onToggle={() => onChange({ showDatedNotes: !settings.showDatedNotes })}
+				/>
+			)}
 			<FilterItem
 				checked={settings.showLabels}
 				testId="graph-filter-labels"

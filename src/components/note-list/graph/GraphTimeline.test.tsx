@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_GRAPH_SETTINGS } from '../../../collections/graphSettings'
 import type { GraphLayoutBindings } from '../../../collections/layoutRegistry'
 import { makeEntry } from '../../../test-utils/noteListTestUtils'
@@ -23,12 +23,12 @@ const JOURNAL = [
   { file: '2026-W44', title: 'Week 44', links: [] },
 ]
 
-function setup(entries = vault(JOURNAL), selectedNotePath: string | null = null) {
+function setup(entries = vault(JOURNAL), selectedNotePath: string | null = null, panelOpen = false) {
   const data = buildGraphData(entries, entries)
   const graph: GraphLayoutBindings = {
     settings: DEFAULT_GRAPH_SETTINGS,
     data,
-    panelOpen: false,
+    panelOpen,
     onSettingsChange: vi.fn(),
     onSettingsPreview: vi.fn(),
     onBackgroundClick: vi.fn(),
@@ -96,5 +96,65 @@ describe('GraphTimeline', () => {
     const graph = { settings: DEFAULT_GRAPH_SETTINGS, data } as GraphLayoutBindings
     render(<GraphTimeline data={data} settings={{ ...DEFAULT_GRAPH_SETTINGS, search: 'kickoff' }} graph={graph} selectedNotePath={null} locale="en" onOpen={vi.fn()} />)
     expect([...dots()].map((dot) => dot.getAttribute('data-note-path'))).toEqual(['/vault/2026-10-02-kickoff.md'])
+  })
+
+  describe('with an old stray note', () => {
+    const JULY = Array.from({ length: 31 }, (_, index) => ({ file: `2026-07-${String(index + 1).padStart(2, '0')}`, title: `Day ${index + 1}`, links: ['alpha'] }))
+    const withOutlier = () => vault([{ file: '2026-03-10', title: 'Stray', links: ['alpha'] }, ...JULY])
+
+    it('starts the axis after the gap, says how many notes are left out, and brings them back on a click', () => {
+      setup(withOutlier())
+      expect(screen.getByTestId('graph-timeline')).toHaveAttribute('data-dot-count', '31')
+      expect(document.querySelector('[data-note-path="/vault/2026-03-10.md"]')).toBeNull()
+      expect(screen.getByTestId('graph-timeline-earlier')).toHaveTextContent('← 1 earlier note')
+
+      fireEvent.click(screen.getByTestId('graph-timeline-earlier'))
+      expect(screen.getByTestId('graph-timeline')).toHaveAttribute('data-dot-count', '32')
+      expect(document.querySelector('[data-note-path="/vault/2026-03-10.md"]')).not.toBeNull()
+      expect(screen.queryByTestId('graph-timeline-earlier')).not.toBeInTheDocument()
+    })
+
+    it('shows no marker for a continuous history', () => {
+      setup()
+      expect(screen.queryByTestId('graph-timeline-earlier')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('revealing the open note', () => {
+    afterEach(() => vi.restoreAllMocks())
+
+    function coverRightSide(visibleWidth: number) {
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, width: visibleWidth, right: visibleWidth, top: 0, bottom: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) })
+      const scrollTo = vi.fn()
+      Element.prototype.scrollTo = scrollTo as unknown as typeof Element.prototype.scrollTo
+      return scrollTo
+    }
+
+    it('scrolls a dot under the panel into the uncovered part, smoothly', () => {
+      const scrollTo = coverRightSide(500)
+      setup(vault(JOURNAL), '/vault/2026-W44.md', true)
+      expect(scrollTo).toHaveBeenCalledWith({ left: 446, behavior: 'smooth' })
+    })
+
+    it('jumps instead when the system asks for reduced motion', () => {
+      const scrollTo = coverRightSide(500)
+      vi.stubGlobal('matchMedia', () => ({ matches: true }))
+      setup(vault(JOURNAL), '/vault/2026-W44.md', true)
+      vi.unstubAllGlobals()
+      expect(scrollTo).toHaveBeenCalledWith({ left: 446, behavior: 'auto' })
+    })
+
+    it('leaves room after a chart that fits, so there is something to scroll into', () => {
+      coverRightSide(500)
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
+      setup(vault(JOURNAL), '/vault/2026-W44.md', true)
+      expect(screen.getByRole('region').style.getPropertyValue('--graph-timeline-inset')).toBe('448px')
+    })
+
+    it('leaves the scroll alone while no panel is open', () => {
+      const scrollTo = coverRightSide(500)
+      setup(vault(JOURNAL), '/vault/2026-W44.md', false)
+      expect(scrollTo).not.toHaveBeenCalled()
+    })
   })
 })

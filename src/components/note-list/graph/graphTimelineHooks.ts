@@ -1,9 +1,11 @@
-import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { detectCommunities, type GraphCommunities, structureKey } from './graphCommunities'
 import type { GraphData, VisibleGraph } from './graphModel'
 import { visibleGraph } from './graphModel'
 import type { GraphSettings } from '../../../collections/collectionTypes'
 import { readGraphPalette, useThemeSignature } from './graphPalette'
+import { uncoveredCanvasWidth } from './graphCanvasInput'
+import { REVEAL_MARGIN_PX, revealScrollLeft, TIMELINE_LABEL_WIDTH } from './graphTimelineLayout'
 import { buildTimeline, type TimelineLane, type TimelineModel } from './graphTimelineModel'
 
 /** Width used until the chart is measured, and where there is no layout to measure. */
@@ -68,4 +70,38 @@ export function useLaneColors(lanes: readonly TimelineLane[]): ReadonlyMap<numbe
     // `theme` is not read: its change is what makes the tokens resolve to other colors.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lanes, theme])
+}
+
+interface RevealSource {
+  scroller: RefObject<HTMLElement | null>
+  /** Where the open note's dot sits in the chart (without the label column); null when it has none. */
+  dotX: number | null
+  panelOpen: boolean
+}
+
+function prefersReducedMotion(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+const INSET_PROPERTY = '--graph-timeline-inset'
+
+/**
+ * When the editor panel opens over the open note's dot, or the note changes, scrolls the chart sideways to bring
+ * the dot into the uncovered part. A chart that fits its width has nothing to scroll, so while the panel is open
+ * the scroller gets the width the panel covers, and a margin, as empty room after the chart (the CSS variable the spacers read).
+ */
+export function useRevealOpenDot({ scroller, dotX, panelOpen }: RevealSource) {
+  useEffect(() => {
+    const element = scroller.current
+    if (!element || !panelOpen) return
+    const visibleWidth = uncoveredCanvasWidth(element)
+    element.style.setProperty(INSET_PROPERTY, `${Math.max(0, element.clientWidth - visibleWidth) + REVEAL_MARGIN_PX}px`)
+    if (dotX !== null) {
+      const left = revealScrollLeft({ dotX: TIMELINE_LABEL_WIDTH + dotX, scrollLeft: element.scrollLeft, visibleWidth })
+      if (left !== null) element.scrollTo({ left, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+    }
+    return () => {
+      element.style.removeProperty(INSET_PROPERTY)
+    }
+  }, [scroller, dotX, panelOpen])
 }

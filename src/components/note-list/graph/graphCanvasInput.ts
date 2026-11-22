@@ -170,7 +170,7 @@ export function useHoveredNode(renderer: GraphRenderer | null): string | null {
 }
 
 /** Canvas pixels from the left edge that the slid-in editor panel leaves uncovered. */
-function uncoveredCanvasWidth(stage: HTMLElement): number {
+export function uncoveredCanvasWidth(stage: HTMLElement): number {
   const stageRect = stage.getBoundingClientRect()
   const panel = document.querySelector<HTMLElement>(EDITOR_PANEL_SELECTOR)
   if (!panel?.parentElement) return stageRect.width

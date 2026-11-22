@@ -4,6 +4,7 @@ import { type GraphCommunities, NO_GROUP } from './graphCommunities'
 import { type DatedKind, entryDate } from './graphDatedNotes'
 import { resolveGroupNames } from './graphGroupNames'
 import type { VisibleGraph } from './graphModel'
+import { type AxisTrim, axisTrim } from './graphTimelineRange'
 
 /** One row of the timeline: a topic group of the Map, or the notes that link to no group (`NO_GROUP`, untitled). */
 export interface TimelineLane {
@@ -30,6 +31,8 @@ export interface TimelineModel {
   /** The first and last dated note; 0 and 0 when there are none. */
   start: number
   end: number
+  /** Set when a few early outliers would stretch the axis; the dots and range above are always the full ones. */
+  trim: AxisTrim | null
 }
 
 interface TimelineSource {
@@ -114,5 +117,5 @@ export function buildTimeline(source: TimelineSource): TimelineModel {
   const lanes = lanesOf(groupOfDot, source)
   const laneOfGroup = new Map(lanes.map((lane, position) => [lane.group, position]))
   const dots = [...dated].map(([id, note]) => ({ id, ...note, lane: laneOfGroup.get(groupOfDot.get(id) ?? NO_GROUP) ?? 0 }))
-  return { lanes, dots, ...timeRange(dots) }
+  return { lanes, dots, ...timeRange(dots), trim: axisTrim(dots.map(({ time }) => time)) }
 }

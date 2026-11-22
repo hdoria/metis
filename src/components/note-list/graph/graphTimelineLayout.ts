@@ -102,3 +102,22 @@ export function monthTicks({ start, end, scale, locale }: TickInput): MonthTick[
   }
   return ticks
 }
+
+/** A dot this close to the edge of the uncovered area is moved in. */
+export const REVEAL_MARGIN_PX = 48
+
+interface RevealInput {
+  /** Where the dot sits in the scrolled content, label column included. */
+  dotX: number
+  scrollLeft: number
+  /** Pixels from the scroller's left edge that the editor panel leaves uncovered. */
+  visibleWidth: number
+}
+
+/** The scroll position that centres a dot in the part of the chart the labels and the panel leave free; null when it is already well inside. */
+export function revealScrollLeft({ dotX, scrollLeft, visibleWidth }: RevealInput): number | null {
+  const left = scrollLeft + TIMELINE_LABEL_WIDTH + REVEAL_MARGIN_PX
+  const right = scrollLeft + visibleWidth - REVEAL_MARGIN_PX
+  if (dotX >= left && dotX <= right) return null
+  return Math.max(0, dotX - (TIMELINE_LABEL_WIDTH + visibleWidth) / 2)
+}

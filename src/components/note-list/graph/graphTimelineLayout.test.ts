@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dotY, jitterUnit, monthTicks, TIMELINE_EDGE_PADDING, TIMELINE_LANE_HEIGHT, TIMELINE_MIN_PX_PER_WEEK, timelineScale } from './graphTimelineLayout'
+import { dotY, jitterUnit, monthTicks, revealScrollLeft, TIMELINE_EDGE_PADDING, TIMELINE_LABEL_WIDTH, TIMELINE_LANE_HEIGHT, TIMELINE_MIN_PX_PER_WEEK, timelineScale } from './graphTimelineLayout'
 
 const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`)
 
@@ -62,5 +62,22 @@ describe('monthTicks', () => {
     for (let position = 1; position < ticks.length; position += 1) {
       expect((ticks[position]?.x ?? 0) - (ticks[position - 1]?.x ?? 0)).toBeGreaterThanOrEqual(40)
     }
+  })
+})
+
+describe('revealScrollLeft', () => {
+  const visibleWidth = 900
+
+  it('leaves a dot that is well inside the uncovered area where it is', () => {
+    expect(revealScrollLeft({ dotX: 500, scrollLeft: 0, visibleWidth })).toBeNull()
+  })
+
+  it('centres a dot that the editor panel covers in the free part', () => {
+    const left = revealScrollLeft({ dotX: 1400, scrollLeft: 0, visibleWidth })
+    expect(left).toBe(1400 - (TIMELINE_LABEL_WIDTH + visibleWidth) / 2)
+  })
+
+  it('brings back a dot scrolled out under the label column', () => {
+    expect(revealScrollLeft({ dotX: 300, scrollLeft: 250, visibleWidth })).toBe(0)
   })
 })

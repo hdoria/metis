@@ -84,6 +84,8 @@
   "graph.timeline.noTopic": "Без темы",
   "graph.timeline.label": "Лента времени из {count} заметок с датой",
   "graph.timeline.weekOf": "Неделя с {date}",
+  "graph.timeline.earlierOne": "← {count} более ранняя заметка",
+  "graph.timeline.earlierOther": "← {count} более ранних заметок",
   "graph.timeline.emptyTitle": "Здесь нет заметок с датой",
   "graph.timeline.emptyBody": "Лента времени раскладывает по темам заметки, имя файла которых начинается с даты (например, 2026-09-16 или 2026-W37). В этом списке таких нет, или фильтры их скрывают.",
   "graph.map.noteCount": "Заметок: {count}",

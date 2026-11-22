@@ -84,6 +84,8 @@
   "graph.timeline.noTopic": "Bez témy",
   "graph.timeline.label": "Časová os {count} poznámok s dátumom",
   "graph.timeline.weekOf": "Týždeň od {date}",
+  "graph.timeline.earlierOne": "← {count} skoršia poznámka",
+  "graph.timeline.earlierOther": "← {count} skorších poznámok",
   "graph.timeline.emptyTitle": "Žiadne poznámky s dátumom",
   "graph.timeline.emptyBody": "Časová os radí podľa tém poznámky, ktorých názov súboru začína dátumom (napr. 2026-09-16 alebo 2026-W37). Tento zoznam žiadne nemá, alebo ich filtre skrývajú.",
   "graph.map.noteCount": "Poznámok: {count}",

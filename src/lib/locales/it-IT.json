@@ -84,6 +84,8 @@
   "graph.timeline.noTopic": "Senza argomento",
   "graph.timeline.label": "Cronologia di {count} note con data",
   "graph.timeline.weekOf": "Settimana del {date}",
+  "graph.timeline.earlierOne": "← {count} nota precedente",
+  "graph.timeline.earlierOther": "← {count} note precedenti",
   "graph.timeline.emptyTitle": "Nessuna nota con data qui",
   "graph.timeline.emptyBody": "La cronologia dispone per argomento le note il cui nome file inizia con una data (come 2026-09-16 o 2026-W37). Questo elenco non ne ha, oppure i filtri le nascondono.",
   "graph.map.noteCount": "{count} note",

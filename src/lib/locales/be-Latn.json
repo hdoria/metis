@@ -1482,6 +1482,8 @@
   "graph.timeline.noTopic": "Biez tėmy",
   "graph.timeline.label": "Stužka času z {count} natatak z datai",
   "graph.timeline.weekOf": "Tydzień ad {date}",
+  "graph.timeline.earlierOne": "← {count} bolš rannia natatka",
+  "graph.timeline.earlierOther": "← {count} bolš rannich natatak",
   "graph.timeline.emptyTitle": "Tut niama natatak z datai",
   "graph.timeline.emptyBody": "Stužka času raskladaje pa tėmach natatki, imia fajla jakich pačynajecca z daty (naprykład, 2026-09-16 abo 2026-W37). U hetym spisie ich niama, abo fiĺtry ich chavajuć.",
   "graph.map.noteCount": "Natatak: {count}",

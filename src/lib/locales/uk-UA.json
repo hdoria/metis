@@ -84,6 +84,8 @@
   "graph.timeline.noTopic": "Без теми",
   "graph.timeline.label": "Стрічка часу з {count} нотаток з датою",
   "graph.timeline.weekOf": "Тиждень від {date}",
+  "graph.timeline.earlierOne": "← {count} раніша нотатка",
+  "graph.timeline.earlierOther": "← {count} ранніх нотаток",
   "graph.timeline.emptyTitle": "Тут немає нотаток з датою",
   "graph.timeline.emptyBody": "Стрічка часу розкладає за темами нотатки, ім’я файлу яких починається з дати (наприклад, 2026-09-16 або 2026-W37). У цьому списку таких немає, або фільтри їх приховують.",
   "graph.map.noteCount": "Нотаток: {count}",

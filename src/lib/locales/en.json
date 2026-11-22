@@ -84,6 +84,8 @@
   "graph.timeline.noTopic": "No topic",
   "graph.timeline.label": "Timeline of {count} dated notes",
   "graph.timeline.weekOf": "Week of {date}",
+  "graph.timeline.earlierOne": "← {count} earlier note",
+  "graph.timeline.earlierOther": "← {count} earlier notes",
   "graph.timeline.emptyTitle": "No dated notes here",
   "graph.timeline.emptyBody": "The timeline places notes whose file name starts with a date (like 2026-09-16 or 2026-W37) over time, by topic. This list has none, or the filters hide them.",
   "graph.map.noteCount": "{count} notes",

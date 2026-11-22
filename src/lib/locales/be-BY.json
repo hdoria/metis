@@ -84,6 +84,8 @@
   "graph.timeline.noTopic": "Без тэмы",
   "graph.timeline.label": "Стужка часу з {count} нататак з датай",
   "graph.timeline.weekOf": "Тыдзень ад {date}",
+  "graph.timeline.earlierOne": "← {count} больш ранняя нататка",
+  "graph.timeline.earlierOther": "← {count} больш ранніх нататак",
   "graph.timeline.emptyTitle": "Тут няма нататак з датай",
   "graph.timeline.emptyBody": "Стужка часу раскладае па тэмах нататкі, імя файла якіх пачынаецца з даты (напрыклад, 2026-09-16 або 2026-W37). У гэтым спісе іх няма, або фільтры іх хаваюць.",
   "graph.map.noteCount": "Нататак: {count}",

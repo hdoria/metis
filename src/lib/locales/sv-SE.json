@@ -84,6 +84,8 @@
   "graph.timeline.noTopic": "Inget ämne",
   "graph.timeline.label": "Tidslinje med {count} daterade anteckningar",
   "graph.timeline.weekOf": "Vecka från {date}",
+  "graph.timeline.earlierOne": "← {count} tidigare anteckning",
+  "graph.timeline.earlierOther": "← {count} tidigare anteckningar",
   "graph.timeline.emptyTitle": "Inga daterade anteckningar här",
   "graph.timeline.emptyBody": "Tidslinjen placerar anteckningar vars filnamn börjar med ett datum (som 2026-09-16 eller 2026-W37) över tid, per ämne. Listan har inga, eller så döljer filtren dem.",
   "graph.map.noteCount": "{count} anteckningar",

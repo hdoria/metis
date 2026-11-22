@@ -84,6 +84,8 @@
   "graph.timeline.noTopic": "Sin tema",
   "graph.timeline.label": "Línea de tiempo de {count} notas con fecha",
   "graph.timeline.weekOf": "Semana del {date}",
+  "graph.timeline.earlierOne": "← {count} nota anterior",
+  "graph.timeline.earlierOther": "← {count} notas anteriores",
   "graph.timeline.emptyTitle": "No hay notas con fecha aquí",
   "graph.timeline.emptyBody": "El tiempo coloca por tema las notas cuyo nombre de archivo empieza por una fecha (como 2026-09-16 o 2026-W37). Esta lista no tiene ninguna, o los filtros las ocultan.",
   "graph.map.noteCount": "{count} notas",

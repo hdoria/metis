@@ -84,6 +84,8 @@
   "graph.timeline.noTopic": "Tanpa topik",
   "graph.timeline.label": "Garis waktu {count} catatan bertanggal",
   "graph.timeline.weekOf": "Minggu {date}",
+  "graph.timeline.earlierOne": "← {count} catatan sebelumnya",
+  "graph.timeline.earlierOther": "← {count} catatan sebelumnya",
   "graph.timeline.emptyTitle": "Tidak ada catatan bertanggal di sini",
   "graph.timeline.emptyBody": "Garis waktu menempatkan catatan yang nama filenya diawali tanggal (seperti 2026-09-16 atau 2026-W37) menurut waktu, per topik. Daftar ini tidak punya satu pun, atau filter menyembunyikannya.",
   "graph.map.noteCount": "{count} catatan",

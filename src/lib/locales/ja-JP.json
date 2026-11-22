@@ -84,6 +84,8 @@
   "graph.timeline.noTopic": "トピックなし",
   "graph.timeline.label": "日付付きノート {count} 件のタイムライン",
   "graph.timeline.weekOf": "{date} の週",
+  "graph.timeline.earlierOne": "← 以前のノート {count} 件",
+  "graph.timeline.earlierOther": "← 以前のノート {count} 件",
   "graph.timeline.emptyTitle": "日付付きのノートはありません",
   "graph.timeline.emptyBody": "タイムラインは、ファイル名が日付で始まるノート（2026-09-16 や 2026-W37 など）をトピックごとに時間順に並べます。このリストには該当するノートがないか、フィルターで非表示になっています。",
   "graph.map.noteCount": "{count} 件のノート",

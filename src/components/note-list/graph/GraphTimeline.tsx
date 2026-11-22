@@ -8,7 +8,7 @@ import { NO_GROUP } from './graphCommunities'
 import { GraphEmptyState } from './GraphEmptyState'
 import type { GraphData } from './graphModel'
 import type { TimelineDot, TimelineLane, TimelineModel } from './graphTimelineModel'
-import { useElementWidth, useLaneColors, useTimelineModel } from './graphTimelineHooks'
+import { useElementWidth, useLaneColors, useRevealOpenDot, useTimelineModel } from './graphTimelineHooks'
 import {
   dotY,
   monthTicks,
@@ -18,6 +18,7 @@ import {
   TIMELINE_LANE_HEIGHT,
   timelineScale,
 } from './graphTimelineLayout'
+import { trimmedTimeline } from './graphTimelineRange'
 
 export interface GraphTimelineProps {
   data: GraphData
@@ -28,7 +29,7 @@ export interface GraphTimelineProps {
   onOpen: (entry: VaultEntry, event: MouseEvent) => void
 }
 
-type ChartProps = Omit<GraphTimelineProps, 'data' | 'settings'> & { model: TimelineModel }
+type ChartProps = Omit<GraphTimelineProps, 'data' | 'settings'> & { model: TimelineModel; hiddenCount: number; onShowEarlier: () => void }
 
 interface Hover {
   dot: TimelineDot
@@ -60,6 +61,22 @@ function LaneLabels({ lanes, colors, locale }: { lanes: readonly TimelineLane[];
         </div>
       ))}
     </div>
+  )
+}
+
+interface EarlierProps {
+  count: number
+  locale: AppLocale
+  onShow: () => void
+}
+
+/** Stands in the corner of the axis for the early notes the trimmed range leaves out; a click brings them back. */
+function EarlierMarker({ count, locale, onShow }: EarlierProps) {
+  const text = translate(locale, count === 1 ? 'graph.timeline.earlierOne' : 'graph.timeline.earlierOther', { count })
+  return (
+    <button type="button" className="graph-timeline__earlier" data-testid="graph-timeline-earlier" title={text} onClick={onShow}>
+      {text}
+    </button>
   )
 }
 
@@ -148,13 +165,15 @@ function AxisSvg({ ticks, width }: { ticks: ReturnType<typeof monthTicks>; width
   )
 }
 
-function TimelineChart({ model, graph, selectedNotePath, locale, onOpen }: ChartProps) {
+function TimelineChart({ model, hiddenCount, onShowEarlier, graph, selectedNotePath, locale, onOpen }: ChartProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const width = useElementWidth(scroller)
   const colors = useLaneColors(model.lanes)
   const scale = useMemo(() => timelineScale({ start: model.start, end: model.end, available: width - TIMELINE_LABEL_WIDTH }), [model.start, model.end, width])
   const ticks = useMemo(() => monthTicks({ start: model.start, end: model.end, scale, locale }), [model.start, model.end, scale, locale])
   const dotAt = useDotLookup(model)
+  const selected = model.dots.find((dot) => dot.id === selectedNotePath)
+  useRevealOpenDot({ scroller, dotX: selected ? scale.x(selected.time) : null, panelOpen: graph.panelOpen })
   const [hover, setHover] = useState<Hover | null>(null)
   const onPointerOver = (event: PointerEvent) => {
     const dot = dotAt(event.target)
@@ -182,12 +201,16 @@ function TimelineChart({ model, graph, selectedNotePath, locale, onOpen }: Chart
         onScroll={() => setHover(null)}
       >
         <div className="graph-timeline__head" style={{ height: TIMELINE_AXIS_HEIGHT }}>
-          <div className="graph-timeline__corner" style={{ width: TIMELINE_LABEL_WIDTH }} />
+          <div className="graph-timeline__corner" style={{ width: TIMELINE_LABEL_WIDTH }}>
+            {hiddenCount > 0 && <EarlierMarker count={hiddenCount} locale={locale} onShow={onShowEarlier} />}
+          </div>
           <AxisSvg ticks={ticks} width={scale.plotWidth} />
+          <div className="graph-timeline__inset" />
         </div>
         <div className="graph-timeline__body">
           <LaneLabels lanes={model.lanes} colors={colors} locale={locale} />
           <LanesSvg model={model} scale={scale} ticks={ticks} colors={colors} selectedNotePath={selectedNotePath} onPointerOver={onPointerOver} onPointerLeave={() => setHover(null)} />
+          <div className="graph-timeline__inset" />
         </div>
       </div>
       {hover && <Tooltip hover={hover} lanes={model.lanes} locale={locale} />}
@@ -198,6 +221,9 @@ function TimelineChart({ model, graph, selectedNotePath, locale, onOpen }: Chart
 /** Timeline mode: the dated notes over time, in a lane per topic of the Map. Plain SVG; no WebGL. */
 export default function GraphTimeline({ data, settings, ...chart }: GraphTimelineProps) {
   const model = useTimelineModel({ data, settings })
+  const [expanded, setExpanded] = useState(false)
+  const trim = expanded ? null : model.trim
+  const shown = useMemo(() => (trim ? trimmedTimeline(model, trim) : model), [model, trim])
   if (model.dots.length === 0) return <GraphEmptyState graph={chart.graph} locale={chart.locale} filtered={false} timeline />
-  return <TimelineChart {...chart} model={model} />
+  return <TimelineChart {...chart} model={shown} hiddenCount={trim?.hidden ?? 0} onShowEarlier={() => setExpanded(true)} />
 }
