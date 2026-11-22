@@ -6,7 +6,7 @@ describe('NativeWind semantic palette', () => {
     expect(nativewindPalettes.light['--background']).toBe('0 0% 100%')
     expect(nativewindPalettes.dark['--background']).toBe(hexHslComponents('#25231F'))
     expect(nativewindPalettes.dark['--foreground']).toBe(hexHslComponents('#E1DFDB'))
-    expect(nativewindPalettes.dark['--primary']).toBe(hexHslComponents('#123C35'))
+    expect(nativewindPalettes.dark['--primary']).toBe(hexHslComponents('#17463F'))
     expect(nativewindPalettes.dark['--radius']).toBe('0.5rem')
   })
 
