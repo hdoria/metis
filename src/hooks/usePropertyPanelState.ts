@@ -1,6 +1,6 @@
 import { useMemo, useState, useCallback } from 'react'
 import type { VaultEntry, VaultPropertyValue } from '../types'
-import type { FrontmatterValue } from '../components/Inspector'
+import type { FrontmatterScalar, FrontmatterValue } from '../components/Inspector'
 import type { ParsedFrontmatter } from '../utils/frontmatter'
 import {
   type PropertyDisplayMode,
@@ -41,8 +41,18 @@ function parseNewValue(rawValue: string): FrontmatterValue {
   return items.length === 1 ? items[0] : items
 }
 
+// The list editors work on display strings. An item the user left alone goes back with the value it was
+// read as, so editing one item never turns a number, boolean or null elsewhere in the list into text.
+function restoreListItemValues(newItems: string[], original: FrontmatterValue | undefined): FrontmatterScalar[] {
+  const unused = Array.isArray(original) ? [...original] : original === undefined ? [] : [original]
+  return newItems.map((item) => {
+    const index = unused.findIndex((value) => typeof value !== 'string' && String(value) === item)
+    return index === -1 ? item : unused.splice(index, 1)[0]
+  })
+}
+
 function reconcileListUpdate(
-  newItems: string[],
+  newItems: FrontmatterScalar[],
   onUpdate: (key: string, value: FrontmatterValue) => void,
   onDelete: ((key: string) => void) | undefined,
   key: string,
@@ -60,7 +70,7 @@ function saveListProperty({
   onDelete,
 }: {
   key: string
-  newItems: string[]
+  newItems: FrontmatterScalar[]
   typeArrayKeys: ReadonlySet<string>
   onUpdate: (key: string, value: FrontmatterValue) => void
   onDelete?: (key: string) => void
@@ -367,12 +377,12 @@ export function usePropertyPanelState(deps: PropertyPanelDeps) {
     if (!onUpdateProperty) return
     saveListProperty({
       key,
-      newItems,
+      newItems: restoreListItemValues(newItems, frontmatter[key]),
       typeArrayKeys,
       onUpdate: onUpdateProperty,
       onDelete: onDeleteProperty,
     })
-  }, [onUpdateProperty, onDeleteProperty, typeArrayKeys])
+  }, [frontmatter, onUpdateProperty, onDeleteProperty, typeArrayKeys])
 
   const handleAdd = useCallback((rawKey: string, rawValue: string, mode: PropertyDisplayMode) => {
     const key = rawKey.trim()

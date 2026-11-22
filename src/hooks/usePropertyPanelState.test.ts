@@ -274,6 +274,25 @@ describe('usePropertyPanelState', () => {
     expect(onUpdateProperty).toHaveBeenCalledWith('Tags', ['solo', 'duo'])
   })
 
+  it('keeps the typed values of list items the edit left alone', () => {
+    const onUpdateProperty = vi.fn()
+
+    const { result } = renderHook(() =>
+      usePropertyPanelState({
+        entries: [],
+        entryIsA: null,
+        frontmatter: { ids: [7, true, 1.1, null, 7, 'plain'] },
+        onUpdateProperty,
+      }),
+    )
+
+    act(() => {
+      result.current.handleSaveList('ids', ['7', 'true', '1.1', 'null', '7', 'plain', '42'])
+    })
+
+    expect(onUpdateProperty).toHaveBeenCalledWith('ids', [7, true, 1.1, null, 7, 'plain', '42'])
+  })
+
   it('adds properties, persists non-text display modes, and supports clearing overrides', () => {
     const onAddProperty = vi.fn()
 
