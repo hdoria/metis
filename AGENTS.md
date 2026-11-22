@@ -10,6 +10,29 @@ For Codacy configuration or coverage uploads, read docs/codacy.md. Preserve cove
 
 For macOS packaging or release automation, read docs/macos-release.md. Use the shared draft-only pipeline, preserve Sentry asset/symbol matching, and verify both the disk image and its mounted app. Keep public distribution pending the continued whiteboard license.
 
+## Definition of done
+
+Run what the change touches and report the real outcome of each command. A check that could not run is reported as not run, with the reason.
+
+```sh
+pnpm lint && pnpm l10n:validate && pnpm build      # every change
+pnpm test                                          # frontend, server, web config, release scripts
+(cd src-tauri && cargo test)                       # native changes; needs ~/.cargo/bin on PATH
+pnpm mobile:lint && pnpm mobile:typecheck && pnpm mobile:test   # apps/mobile changes
+```
+
+UI changes also need a look in the running app (`pnpm dev`, browser mocks) and, for a feature taken from Tolaria, a side-by-side screenshot against the reference.
+
+## Divergences from the Popcode standard
+
+Métis takes parts of PopcodeMobile/coding-standards and departs from it on purpose here:
+
+- No pull requests: verified work is pushed straight to `main`, so the PR template, title check, rulesets and AI PR review do not apply.
+- CI is `.github/workflows/ci.yml` on GitHub-hosted `ubuntu-24.04`, not the reusable `popcode-*` workflows or the `mini` runner, which serve only PopcodeMobile repositories. Quality gates are Codacy and the local CodeScene pre-push hook instead of arch-health.
+- No Prettier or Biome. Files ported from Tolaria keep its Biome formatting (tabs, semicolons) and the rest use two spaces without semicolons; `.editorconfig` leaves indentation unset for those file types.
+- Commits ported from Tolaria keep the upstream subject, which can break the lowercase and 72-character rules of `.githooks/commit-msg`; the port amends them with `--no-verify`. Every other commit must pass the hook.
+- ADRs keep the Métis format (`/create-adr`, frontmatter, Context/Decision/Consequences) instead of the one-paragraph format of the standard.
+
 ## Architecture decisions
 
 Read `docs/adr/` before changing an area it covers. Write an ADR (`/create-adr`) in the same commit as a decision that is hard to reverse, would look strange without context, and had a real alternative: storage, sync, platform targets, major dependencies, privacy or security boundaries, deliberate departures from upstream Tolaria. Skip it for fixes, styling and refactors. Never rewrite an accepted ADR; supersede it. Métis numbers its own records below 0300; ported upstream ADRs keep their numbers from 0301.
