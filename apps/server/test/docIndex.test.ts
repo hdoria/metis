@@ -72,6 +72,18 @@ describe('DocIndex', () => {
     expect(reopened.docId('c.md')).toMatch(UUID)
   })
 
+  it('leaves out notes a client could not address, so the saved index opens again', async () => {
+    // Paths read from git are not checked by vaultPath; a vault may keep notes under .githooks/.
+    const hooksNote = '.githooks/README.md' as ReturnType<typeof at>
+    await docs.reconcile([at('a.md'), at('b.md'), hooksNote])
+    await docs.apply([{ kind: 'rename', from: at('b.md'), to: '.github/b.md' as ReturnType<typeof at> }])
+    expect(docs.docId('.githooks/README.md')).toBeUndefined()
+    expect(docs.docId('.github/b.md')).toBeUndefined()
+
+    const reopened = await DocIndex.open(store)
+    expect(reopened.docId('a.md')).toBe(docs.docId('a.md'))
+  })
+
   it('adds ids to a listing', () => {
     const files = [
       { path: 'a.md', size: 1, etag: 'x' },

@@ -72,6 +72,16 @@ export function blobEtag(bytes: Uint8Array): string {
   return createHash('sha1').update(`blob ${bytes.byteLength}\0`).update(bytes).digest('hex')
 }
 
+/** Whether a client could name this path. Paths read from git are not checked by `vaultPath`. */
+export function isAddressable(path: string): boolean {
+  try {
+    vaultPath(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function isNote(path: string): boolean {
   return path.toLowerCase().endsWith('.md')
 }

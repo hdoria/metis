@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { FileEntry } from '../../../packages/protocol/src/index.ts'
 import type { VaultChange } from './gitSync.ts'
-import { isNote, type VaultPath, vaultPath } from './paths.ts'
+import { isAddressable, isNote, type VaultPath, vaultPath } from './paths.ts'
 import type { BlobStore } from './store.ts'
 
 const INDEX_KEY = 'doc-index.json'
@@ -118,8 +118,14 @@ export class DocIndex {
     else this.move(change.from, change.to)
   }
 
+  // Only notes a client can name get a document. Anything else would be written to the index
+  // and then refused by parseIndex on the next start.
+  private holds(path: VaultPath): boolean {
+    return isNote(path) && isAddressable(path)
+  }
+
   private ensure(path: VaultPath): void {
-    if (!isNote(path) || this.docs.has(path)) return
+    if (!this.holds(path) || this.docs.has(path)) return
     this.docs.set(path, randomUUID())
     this.dirty = true
   }
@@ -131,7 +137,7 @@ export class DocIndex {
   private move(from: VaultPath, to: VaultPath): void {
     const docId = this.docs.get(from)
     this.forget(from)
-    if (docId && isNote(to)) {
+    if (docId && this.holds(to)) {
       this.docs.set(to, docId)
       this.dirty = true
     } else {
