@@ -79,19 +79,17 @@ function writeEdges(
 	{ graph, from, target }: EmphasisTransition,
 	{ amount }: TransitionFrame,
 ) {
-	graph.updateEachEdgeAttributes(
-		(edge, attributes, source, end) => {
-			return {
-				...attributes,
-				fade: lerp(
-					from.edges.get(edge) ?? 1,
-					target.edgeFade(source, end),
-					amount,
-				),
-			};
-		},
-		{ attributes: ["fade"] },
-	);
+	// One update per link, as for the notes: sigma applies a bulk link update only to links it has
+	// already drawn, and throws for any a sync added since its last render.
+	graph.forEachEdge((edge, _attributes, source, end) => {
+		graph.mergeEdgeAttributes(edge, {
+			fade: lerp(
+				from.edges.get(edge) ?? 1,
+				target.edgeFade(source, end),
+				amount,
+			),
+		});
+	});
 }
 
 /**

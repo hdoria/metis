@@ -13,6 +13,13 @@ async function showAllNotesAsGraph(page: Page): Promise<void> {
   await expect(page.getByTestId('graph-layout')).toBeVisible({ timeout: 5_000 })
 }
 
+/** Uncaught errors the page throws from now on, such as sigma failing to repaint a link. */
+function collectPageErrors(page: Page): string[] {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  return errors
+}
+
 /** The centre of a node, read back from its label chip (the chip hangs just under the node). */
 async function nodePoint(page: Page, title: string): Promise<{ x: number; y: number }> {
   const label = page.getByTestId('graph-label').filter({ hasText: title }).first()
@@ -60,6 +67,15 @@ test.describe('Graph layout', () => {
     if (!canvas) throw new Error('No graph canvas')
     await page.mouse.click(canvas.x + 8, canvas.y + 8)
     await expect(page.getByTestId('kanban-panel-close')).toHaveCount(0)
+  })
+
+  test('opens in All links without a page error while the first links are drawn', async ({ page }) => {
+    const errors = collectPageErrors(page)
+    await showAllNotesAsGraph(page)
+    await expect(page.getByTestId('graph-mode-links')).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByTestId('graph-layout')).toHaveAttribute('data-node-count', /[1-9]/)
+    await page.waitForTimeout(1_000)
+    expect(errors).toEqual([])
   })
 
   test('drags a node without opening it, then focuses a clicked node until Escape', async ({ page }) => {
@@ -131,8 +147,7 @@ test.describe('Graph map mode', () => {
   })
 
   test('switches to the Map, draws the group outlines and titles, and goes back without breaking the graph', async ({ page }) => {
-    const errors: string[] = []
-    page.on('pageerror', (error) => errors.push(error.message))
+    const errors = collectPageErrors(page)
     await showAllNotesAsGraph(page)
     await expect(page.getByTestId('graph-mode-links')).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByTestId('graph-map-hulls')).toHaveCount(0)
