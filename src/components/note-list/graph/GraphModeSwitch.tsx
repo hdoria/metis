@@ -9,17 +9,18 @@ interface GraphModeSwitchProps {
   onChange: (mode: GraphMode) => void
 }
 
-const MODES: readonly { mode: GraphMode; labelKey: 'graph.mode.map' | 'graph.mode.links'; testId: string }[] = [
+const MODES: readonly { mode: GraphMode; labelKey: 'graph.mode.map' | 'graph.mode.links' | 'graph.mode.timeline'; testId: string }[] = [
   { mode: 'map', labelKey: 'graph.mode.map', testId: 'graph-mode-map' },
   { mode: 'links', labelKey: 'graph.mode.links', testId: 'graph-mode-links' },
+  { mode: 'timeline', labelKey: 'graph.mode.timeline', testId: 'graph-mode-timeline' },
 ]
 
 const STEP_BY_KEY: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
 
 /**
- * Header switch between the grouped map and the plain graph of every link; saved with the view. A radio
- * group: only the selected option is in the tab order, and the arrow keys move the selection (and focus)
- * to the other option, wrapping around.
+ * Header switch between the grouped map, the plain graph of every link and the timeline; saved with the view.
+ * A radio group: only the selected option is in the tab order, and the arrow keys move the selection (and
+ * focus) to the next or previous option, wrapping around.
  */
 export function GraphModeSwitch({ mode, locale, onChange }: GraphModeSwitchProps) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([])

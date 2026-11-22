@@ -240,6 +240,30 @@ describe("graph collection layout", () => {
 			"map",
 		);
 	});
+	it("switches to the Timeline from the header, saves it with the view, and leaves the canvas behind", async () => {
+		render(<Harness />);
+		act(() =>
+			window.dispatchEvent(
+				new CustomEvent(SET_COLLECTION_LAYOUT_EVENT, { detail: "graph" }),
+			),
+		);
+		await screen.findByTestId("graph-canvas-stub");
+		expect(screen.getByTestId("graph-mode-timeline")).toHaveTextContent(
+			"Timeline",
+		);
+
+		fireEvent.click(screen.getByTestId("graph-mode-timeline"));
+		expect(await screen.findByTestId("graph-timeline-empty")).toBeInTheDocument();
+		expect(screen.queryByTestId("graph-canvas-stub")).not.toBeInTheDocument();
+		expect(savedLayouts().at(-1)).toEqual(
+			expect.objectContaining({
+				presentation: expect.objectContaining({ type: "graph", mode: "timeline" }),
+			}),
+		);
+		expect(trackEvent).toHaveBeenCalledWith("graph_filter_changed", {
+			filter: "mode",
+		});
+	});
 	it("restores saved graph filters when the list opens again", async () => {
 		invoke.mockResolvedValueOnce({
 			"builtin:all": {

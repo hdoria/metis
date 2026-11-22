@@ -18,6 +18,7 @@ These are the decisions Métis is built on. Each record says what I chose, why, 
 | [0012](0012-en-json-is-the-canonical-locale-keyset.md) | en.json is the canonical locale keyset | accepted |
 | [0013](0013-metis-keeps-its-own-palette.md) | Métis keeps its own palette and skips the upstream color system | accepted |
 | [0014](0014-graph-map-mode-groups-notes-by-community.md) | Graph Map mode groups notes by community | accepted |
+| [0015](0015-graph-timeline-mode-shows-dated-notes-over-time.md) | Graph Timeline mode shows dated notes over time | accepted |
 | [0301](0301-note-collection-layouts.md) | Note collections use registered layouts | accepted |
 | [0302](0302-kanban-layout-owns-the-workspace.md) | Non-list layouts own the workspace and declare their header controls | active |
 | [0303](0303-calendar-collection-layout.md) | Calendar collection layout and per-layout renderer bindings | active |

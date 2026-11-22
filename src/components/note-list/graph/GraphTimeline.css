@@ -1,0 +1,157 @@
+/* Timeline mode: lanes by topic on a time axis, drawn in SVG. The label column stays put while the chart scrolls sideways. */
+.graph-timeline {
+  flex-direction: column;
+}
+
+.graph-timeline__scroller {
+  min-height: 0;
+  flex: 1 1 0;
+  overflow: auto;
+  outline-offset: -2px;
+}
+
+.graph-timeline__head,
+.graph-timeline__body {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+}
+
+.graph-timeline__head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--background);
+}
+
+.graph-timeline__corner,
+.graph-timeline__labels {
+  position: sticky;
+  left: 0;
+  flex: none;
+  background: var(--background);
+}
+
+.graph-timeline__corner {
+  z-index: 4;
+}
+
+.graph-timeline__labels {
+  z-index: 2;
+}
+
+.graph-timeline__label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 16px;
+  box-sizing: border-box;
+  color: var(--foreground);
+  font-size: 12px;
+}
+
+.graph-timeline__label[data-odd="true"] {
+  background: color-mix(in srgb, var(--foreground) 4%, var(--background));
+}
+
+.graph-timeline__swatch {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+}
+
+.graph-timeline__lane-name {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.graph-timeline__lane-count {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.graph-timeline__axis,
+.graph-timeline__lanes {
+  display: block;
+  flex: none;
+}
+
+.graph-timeline__tick,
+.graph-timeline__gridline {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.graph-timeline__gridline {
+  stroke-dasharray: 2 4;
+}
+
+.graph-timeline__tick-label {
+  fill: var(--muted-foreground);
+  font-size: 11px;
+}
+
+.graph-timeline__stripe {
+  fill: transparent;
+}
+
+.graph-timeline__stripe[data-odd="true"] {
+  fill: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+
+.graph-timeline__dot {
+  cursor: pointer;
+  fill-opacity: 0.85;
+  stroke: none;
+}
+
+.graph-timeline__dot[data-kind="day"] {
+  fill-opacity: 0.5;
+}
+
+.graph-timeline__dot[data-kind="week"],
+.graph-timeline__dot[data-kind="month"] {
+  fill-opacity: 0.9;
+  stroke: var(--foreground);
+  stroke-width: 1;
+}
+
+.graph-timeline__dot:hover {
+  fill-opacity: 1;
+  stroke: var(--foreground);
+  stroke-width: 1.5;
+}
+
+.graph-timeline__dot[data-selected="true"] {
+  fill-opacity: 1;
+  stroke: var(--primary);
+  stroke-width: 2.5;
+}
+
+.graph-timeline__tooltip {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  max-width: 280px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 12px;
+  line-height: 16px;
+  pointer-events: none;
+}
+
+.graph-timeline__tooltip span {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
