@@ -115,7 +115,7 @@ function numbersFrom(source: UnknownRecord): Record<GraphNumberSetting, number> 
 }
 
 function graphModeFrom(value: unknown): GraphMode {
-	return value === "map" ? "map" : "links";
+	return value === "map" || value === "timeline" ? value : "links";
 }
 
 /** Reads graph settings defensively: anything unexpected falls back to the default. */

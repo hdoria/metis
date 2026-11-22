@@ -8,6 +8,8 @@ import { hasNoConnections, visibleGraph } from './graphModel'
 
 // sigma and graphology load with the first graph, so the other layouts never pay for them.
 const GraphCanvas = lazy(() => import('./GraphCanvas'))
+// The timeline is plain SVG, so it loads on its own and only in Timeline mode.
+const GraphTimeline = lazy(() => import('./GraphTimeline'))
 
 export type GraphLayoutProps = CollectionLayoutSharedProps & { graph: GraphLayoutBindings }
 
@@ -22,6 +24,13 @@ export function GraphLayout({ locale, typeEntryMap, selectedNotePath, onOpen, gr
   const { data } = graph
   const visible = useMemo(() => (data ? visibleGraph(data, settings) : null), [data, settings])
   if (!data || !visible) return null
+  if (settings.mode === 'timeline') {
+    return (
+      <Suspense fallback={null}>
+        <GraphTimeline data={data} settings={settings} graph={graph} selectedNotePath={selectedNotePath ?? null} locale={locale} onOpen={onOpen} />
+      </Suspense>
+    )
+  }
   if (hasNoConnections(data)) return <GraphEmptyState graph={graph} locale={locale} filtered={false} />
   if (visible.nodes.length === 0) return <GraphEmptyState graph={graph} locale={locale} filtered />
   return (

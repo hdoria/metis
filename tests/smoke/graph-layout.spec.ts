@@ -205,3 +205,49 @@ test.describe('Graph map mode', () => {
     await expect(page.getByTestId('graph-map-title-name').first()).toHaveText(automatic)
   })
 })
+
+/** More dated notes for the timeline: a session and a week, both linked to the cluster. */
+function addTimelineNotes(vaultDir: string): void {
+  addDatedNote(vaultDir)
+  fs.writeFileSync(path.join(vaultDir, 'note', '2026-10-02-kickoff.md'), '---\nIs A: Note\nRelated to:\n  - "[[Map Cluster 2]]"\n---\n\n# Kickoff session\n')
+  fs.writeFileSync(path.join(vaultDir, 'note', '2026-W44.md'), '---\nIs A: Note\nRelated to:\n  - "[[Map Cluster 1]]"\n---\n\n# Week 44\n')
+}
+
+test.describe('Graph timeline mode', () => {
+  useFixtureVault({
+    prepare: (vaultDir) => {
+      addLinkedCluster(vaultDir)
+      addTimelineNotes(vaultDir)
+    },
+    expectedReadyTitle: 'Map Cluster 1',
+  })
+
+  test('shows the dated notes in topic lanes and opens a clicked dot in the right panel', async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await showAllNotesAsGraph(page)
+    await page.getByTestId('graph-mode-timeline').click()
+    await expect(page.getByTestId('graph-mode-timeline')).toHaveAttribute('aria-checked', 'true')
+
+    const timeline = page.getByTestId('graph-timeline')
+    await expect(timeline).toBeVisible({ timeout: 5_000 })
+    await expect(timeline).toHaveAttribute('data-dot-count', '3')
+    await expect(page.getByTestId('graph-timeline-lane').first()).toBeVisible()
+    await expect(page.getByTestId('graph-canvas')).toHaveCount(0)
+    await expect(page.getByTestId('kanban-panel-close')).toHaveCount(0)
+
+    const kickoff = page.locator('[data-note-path$="2026-10-02-kickoff.md"]')
+    await kickoff.hover()
+    await expect(page.getByTestId('graph-timeline-tooltip')).toContainText('Kickoff session')
+    await kickoff.click()
+    await expect(page.getByTestId('kanban-panel-close')).toBeVisible()
+    await expect(page.locator('[data-note-path$="2026-10-02-kickoff.md"][data-selected="true"]')).toHaveCount(1)
+
+    await page.getByTestId('graph-timeline-lanes').click({ position: { x: 4, y: 4 } })
+    await expect(page.getByTestId('kanban-panel-close')).toHaveCount(0)
+
+    await page.getByTestId('graph-mode-links').click()
+    await expect(page.getByTestId('graph-canvas')).toBeVisible()
+    expect(errors).toEqual([])
+  })
+})

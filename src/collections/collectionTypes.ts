@@ -56,8 +56,11 @@ export interface CalendarCollectionPresentationConfig extends CalendarSettings {
 	showProperties?: boolean;
 }
 
-/** "links" draws every link as it is; "map" groups notes into communities (a Métis-only departure, ADR 0014). */
-export type GraphMode = "links" | "map";
+/**
+ * "links" draws every link as it is; "map" groups notes into communities (a Métis-only departure, ADR 0014);
+ * "timeline" lays the dated notes out over time, in a lane per topic.
+ */
+export type GraphMode = "links" | "map" | "timeline";
 
 /** The graph legend filters a list keeps, even while it shows another layout. */
 export interface GraphSettings {

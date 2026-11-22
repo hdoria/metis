@@ -44,9 +44,10 @@ describe("graphSettings", () => {
 		expect(graphSettingsFrom({ groupNames: [{ name: 1 }, null] }).groupNames).toEqual([]);
 	});
 
-	it("reads the view mode, falling back to links for anything but map", () => {
+	it("reads the view mode, falling back to links for anything but map and timeline", () => {
 		expect(DEFAULT_GRAPH_SETTINGS.mode).toBe("links");
 		expect(graphSettingsFrom({ mode: "map" }).mode).toBe("map");
+		expect(graphSettingsFrom({ mode: "timeline" }).mode).toBe("timeline");
 		expect(graphSettingsFrom({ mode: "links" }).mode).toBe("links");
 		expect(graphSettingsFrom({ mode: "cluster" }).mode).toBe("links");
 		expect(graphSettingsFrom({ mode: 3 }).mode).toBe("links");
