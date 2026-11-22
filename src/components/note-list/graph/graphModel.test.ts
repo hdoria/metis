@@ -130,6 +130,19 @@ describe('graphModel', () => {
     expect(visibleGraph(data, { ...ALL, showOrphans: false }).nodes.map((node) => node.entry.title)).not.toContain('Lonely')
   })
 
+  it('hides notes named after a date unless asked, before any edge or degree is counted', () => {
+    const daily = makeEntry({ path: '/v/2026-09-16.md', filename: '2026-09-16.md', title: 'Daily', isA: 'Journal', outgoingLinks: ['guide'] })
+    const everything = [...list, daily]
+    const data = buildGraphData(everything, everything)
+    expect(data.datedCount).toBe(1)
+    const hidden = visibleGraph(data, ALL)
+    expect(hidden.nodes.map((node) => node.entry.title)).not.toContain('Daily')
+    expect(hidden.nodes.find((node) => node.entry.title === 'Guide')?.degree).toBe(visibleGraph(buildGraphData(list, vault), ALL).nodes.find((node) => node.entry.title === 'Guide')?.degree)
+    const shown = visibleGraph(data, { ...ALL, showDatedNotes: true })
+    expect(shown.nodes.map((node) => node.entry.title)).toContain('Daily')
+    expect(shown.edges).toHaveLength(hidden.edges.length + 1)
+  })
+
   it('sizes nodes by connection count within bounds', () => {
     const nodes = visibleGraph(buildGraphData(list, vault), ALL).nodes
     expect(nodes.find((node) => node.entry.title === 'Launch Project')?.degree).toBe(3)

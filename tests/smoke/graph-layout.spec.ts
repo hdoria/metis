@@ -22,16 +22,27 @@ async function nodePoint(page: Page, title: string): Promise<{ x: number; y: num
   return { x: box.x + box.width / 2, y: box.y - 10 }
 }
 
-test.describe('Graph layout', () => {
+interface FixtureSetup {
+  prepare?: (vaultDir: string) => void
+  expectedReadyTitle?: string
+}
+
+/** Each test gets a fresh copy of the fixture vault, in Chromium only (the graph needs WebGL). */
+function useFixtureVault({ prepare, expectedReadyTitle }: FixtureSetup = {}) {
   test.beforeEach(async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'chromium', 'WebGL canvas checks run in Chromium')
     tempVaultDir = createFixtureVaultCopy()
-    await openFixtureVault(page, tempVaultDir)
+    prepare?.(tempVaultDir)
+    await openFixtureVault(page, tempVaultDir, { expectedReadyTitle })
   })
 
   test.afterEach(() => {
     removeFixtureVaultCopy(tempVaultDir)
   })
+}
+
+test.describe('Graph layout', () => {
+  useFixtureVault()
 
   test('draws the list as a graph and opens a clicked node in the right panel', async ({ page }) => {
     await showAllNotesAsGraph(page)
@@ -90,6 +101,15 @@ function addLinkedCluster(vaultDir: string): void {
   }
 }
 
+/** A journal-style note linked to the cluster; the graph hides it until Dated notes is switched on. */
+function addDatedNote(vaultDir: string): void {
+  fs.writeFileSync(path.join(vaultDir, 'note', '2026-09-16.md'), '---\nIs A: Note\nRelated to:\n  - "[[Map Cluster 1]]"\n---\n\n# Daily 2026-09-16\n')
+}
+
+async function nodeCount(page: Page): Promise<number> {
+  return Number(await page.getByTestId('graph-layout').getAttribute('data-node-count'))
+}
+
 async function paintedPixels(page: Page): Promise<number> {
   return page.getByTestId('graph-map-hulls').evaluate((canvas: HTMLCanvasElement) => {
     const context = canvas.getContext('2d')
@@ -102,15 +122,12 @@ async function paintedPixels(page: Page): Promise<number> {
 }
 
 test.describe('Graph map mode', () => {
-  test.beforeEach(async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'chromium', 'WebGL canvas checks run in Chromium')
-    tempVaultDir = createFixtureVaultCopy()
-    addLinkedCluster(tempVaultDir)
-    await openFixtureVault(page, tempVaultDir, { expectedReadyTitle: 'Map Cluster 1' })
-  })
-
-  test.afterEach(() => {
-    removeFixtureVaultCopy(tempVaultDir)
+  useFixtureVault({
+    prepare: (vaultDir) => {
+      addLinkedCluster(vaultDir)
+      addDatedNote(vaultDir)
+    },
+    expectedReadyTitle: 'Map Cluster 1',
   })
 
   test('switches to the Map, draws the group outlines and titles, and goes back without breaking the graph', async ({ page }) => {
@@ -133,5 +150,43 @@ test.describe('Graph map mode', () => {
     await page.waitForTimeout(1_000)
     await expect(page.getByTestId('graph-layout')).toHaveAttribute('data-node-count', /[1-9]/)
     expect(errors).toEqual([])
+  })
+
+  test('hides dated notes until the legend switch turns them on', async ({ page }) => {
+    await showAllNotesAsGraph(page)
+    await expect(page.getByTestId('graph-layout')).toHaveAttribute('data-node-count', /[1-9]/)
+    const hidden = await nodeCount(page)
+    await page.getByTestId('graph-filter-menu-button').click()
+    const toggle = page.getByTestId('graph-filter-dated-notes')
+    await expect(toggle).toHaveAttribute('aria-checked', 'false')
+    await toggle.click()
+    await expect(page.getByTestId('graph-layout')).toHaveAttribute('data-node-count', String(hidden + 1))
+  })
+
+  test('renames a group by clicking its title: Enter saves, Escape cancels, an empty name restores', async ({ page }) => {
+    await showAllNotesAsGraph(page)
+    await page.getByTestId('graph-mode-map').click()
+    const name = page.getByTestId('graph-map-title-name').first()
+    await expect(name).toBeVisible({ timeout: 5_000 })
+    const automatic = (await name.innerText()).trim()
+
+    await name.click()
+    await expect(page.getByTestId('graph-map-title-input')).toBeFocused()
+    await page.keyboard.type('Cursos de IA')
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('graph-map-title-name').first()).toHaveText(automatic)
+
+    await page.getByTestId('graph-map-title-name').first().click()
+    await page.keyboard.press('ControlOrMeta+A')
+    await page.keyboard.type('Cursos de IA')
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('graph-map-title-name').first()).toHaveText('Cursos de IA')
+    await expect(page.getByTestId('kanban-panel-close')).toHaveCount(0)
+
+    await page.getByTestId('graph-map-title-name').first().click()
+    await page.keyboard.press('ControlOrMeta+A')
+    await page.keyboard.press('Backspace')
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('graph-map-title-name').first()).toHaveText(automatic)
   })
 })

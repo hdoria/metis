@@ -69,11 +69,15 @@ export interface GraphSettings {
 	hiddenTypes: string[];
 	/** Notes without a visible edge. */
 	showOrphans: boolean;
+	/** Notes named after a date (journal, weekly and session notes). */
+	showDatedNotes: boolean;
 	showLabels: boolean;
 	/** Live filter: only notes matching this query stay on the graph. */
 	search: string;
 	/** Query → color rules; the first matching group colors a note, type colors otherwise. */
 	colorGroups: GraphColorGroup[];
+	/** Names the owner gave to Map groups, matched to a group by its best-connected notes. */
+	groupNames: GraphGroupName[];
 	/** Zoom (as a power of two around the default) below which labels fade out. */
 	textFadeThreshold: number;
 	nodeSizeScale: number;
@@ -83,6 +87,12 @@ export interface GraphSettings {
 	repelForce: number;
 	linkForce: number;
 	linkDistance: number;
+}
+
+/** A Map group the owner renamed; `members` are its best-connected note ids when it was renamed. */
+export interface GraphGroupName {
+	members: string[];
+	name: string;
 }
 
 /** A graph color group: notes matching `query` take the accent color `color` (a palette key). */

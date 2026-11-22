@@ -1,3 +1,4 @@
+import { groupNamesFrom } from "../components/note-list/graph/graphGroupNames";
 import type { GraphColorGroup, GraphMode, GraphSettings } from "./collectionTypes";
 
 type UnknownRecord = Record<string, unknown>;
@@ -55,12 +56,18 @@ export function graphNumberRange(key: GraphNumberSetting): GraphNumberRange {
 /** The legend filters alone: "Show everything" restores these and keeps forces, display and groups. */
 export const DEFAULT_GRAPH_FILTERS: Pick<
 	GraphSettings,
-	"showWikiLinks" | "hiddenRelationships" | "hiddenTypes" | "showOrphans" | "search"
+	| "showWikiLinks"
+	| "hiddenRelationships"
+	| "hiddenTypes"
+	| "showOrphans"
+	| "showDatedNotes"
+	| "search"
 > = {
 	showWikiLinks: true,
 	hiddenRelationships: [],
 	hiddenTypes: [],
 	showOrphans: true,
+	showDatedNotes: true,
 	search: "",
 };
 
@@ -119,9 +126,11 @@ export function graphSettingsFrom(source: UnknownRecord): GraphSettings {
 		hiddenRelationships: stringArray(source.hiddenRelationships),
 		hiddenTypes: stringArray(source.hiddenTypes),
 		showOrphans: source.showOrphans !== false,
+		showDatedNotes: source.showDatedNotes === true,
 		showLabels: source.showLabels !== false,
 		search: typeof source.search === "string" ? source.search : "",
 		colorGroups: colorGroupsFrom(source.colorGroups),
+		groupNames: groupNamesFrom(source.groupNames),
 		showArrows: source.showArrows === true,
 		...numbersFrom(source),
 	};

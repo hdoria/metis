@@ -21,6 +21,8 @@ export interface GraphFilterMenuProps {
 	relationshipKeys: string[];
 	typeKeys: string[];
 	typeEntryMap: Record<string, VaultEntry>;
+	/** Notes of the list named after a date, hidden by default. */
+	datedCount: number;
 	locale: AppLocale;
 	triggerClassName?: string;
 	onChange: (patch: Partial<GraphSettings>) => void;
@@ -31,6 +33,8 @@ interface FilterItemProps {
 	testId: string;
 	swatch?: ReactNode;
 	label: string;
+	/** Shown after the label, e.g. how many notes the row covers. */
+	count?: number;
 	onToggle: () => void;
 }
 
@@ -40,6 +44,7 @@ function FilterItem({
 	testId,
 	swatch,
 	label,
+	count,
 	onToggle,
 }: FilterItemProps) {
 	return (
@@ -51,6 +56,11 @@ function FilterItem({
 		>
 			{swatch}
 			<span className="truncate">{label}</span>
+			{count !== undefined && (
+				<span className="ml-auto pl-3 text-xs tabular-nums text-muted-foreground">
+					{count}
+				</span>
+			)}
 		</DropdownMenuCheckboxItem>
 	);
 }
@@ -166,7 +176,12 @@ function TypeFilters({
 	);
 }
 
-function DisplayFilters({ settings, locale, onChange }: GraphFilterMenuProps) {
+function DisplayFilters({
+	settings,
+	datedCount,
+	locale,
+	onChange,
+}: GraphFilterMenuProps) {
 	return (
 		<>
 			<SectionLabel>{translate(locale, "graph.filters.display")}</SectionLabel>
@@ -175,6 +190,13 @@ function DisplayFilters({ settings, locale, onChange }: GraphFilterMenuProps) {
 				testId="graph-filter-orphans"
 				label={translate(locale, "graph.filters.orphans")}
 				onToggle={() => onChange({ showOrphans: !settings.showOrphans })}
+			/>
+			<FilterItem
+				checked={settings.showDatedNotes}
+				testId="graph-filter-dated-notes"
+				label={translate(locale, "graph.filters.datedNotes")}
+				count={datedCount}
+				onToggle={() => onChange({ showDatedNotes: !settings.showDatedNotes })}
 			/>
 			<FilterItem
 				checked={settings.showLabels}
@@ -186,7 +208,7 @@ function DisplayFilters({ settings, locale, onChange }: GraphFilterMenuProps) {
 	);
 }
 
-/** The graph's legend and filters: edge kinds, relationship keys, types, orphans and labels. */
+/** The graph's legend and filters: edge kinds, relationship keys, types, orphans, dated notes and labels. */
 export function GraphFilterMenu(props: GraphFilterMenuProps) {
 	const label = translate(props.locale, "noteList.tooltip.graphFilters");
 	return (

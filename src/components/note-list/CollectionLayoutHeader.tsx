@@ -13,11 +13,12 @@ function graphHeaderControls(
 	typeEntryMap: NoteListModel["typeEntryMap"],
 ): GraphHeaderControls | undefined {
 	if (!layout.graphData) return undefined;
-	const { relationshipKeys, typeKeys } = layout.graphData;
+	const { relationshipKeys, typeKeys, datedCount } = layout.graphData;
 	return {
 		settings: layout.graph,
 		relationshipKeys,
 		typeKeys,
+		datedCount,
 		typeEntryMap,
 		onChange: layout.changeGraph,
 		onPreview: layout.previewGraph,

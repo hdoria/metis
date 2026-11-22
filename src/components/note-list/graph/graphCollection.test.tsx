@@ -4,6 +4,7 @@ import { SET_COLLECTION_LAYOUT_EVENT } from "../../../collections/collectionType
 import { presentationFromViewDefinition } from "../../../collections/presentationConfig";
 import type { SidebarSelection, ViewFile } from "../../../types";
 import { invoke, trackEvent } from "./graphCollectionDoubles";
+import { makeEntry } from "../../../test-utils/noteListTestUtils";
 import { project, person, guide, lonely, ENTRIES, openMenu, chooseMenuOption, savedLayouts, nodeTitles } from "./graphCollectionFixtures";
 import { Harness } from "./GraphCollectionHarness";
 
@@ -79,6 +80,36 @@ describe("graph collection layout", () => {
 		expect(trackEvent).toHaveBeenCalledWith("collection_layout_changed", {
 			layout: "graph",
 			collection: "filter",
+		});
+	});
+	it("hides dated notes by default, counts them in the legend, and shows them from the switch", async () => {
+		const daily = makeEntry({
+			path: "/vault/2026-09-16.md",
+			filename: "2026-09-16.md",
+			title: "Daily",
+			isA: "Journal",
+			outgoingLinks: ["guide"],
+		});
+		const entries = [...ENTRIES, daily];
+		render(<Harness visibleEntries={entries} allEntries={entries} />);
+		await chooseMenuOption("layout-menu-button", "layout-option-graph");
+		await screen.findByTestId("graph-canvas-stub");
+		expect(nodeTitles()).not.toContain("Daily");
+
+		openMenu("graph-filter-menu-button");
+		const toggle = await screen.findByTestId("graph-filter-dated-notes");
+		expect(toggle).toHaveTextContent("Dated notes (journal, sessions)");
+		expect(toggle).toHaveTextContent("1");
+		expect(toggle).toHaveAttribute("aria-checked", "false");
+		fireEvent.click(toggle);
+		await waitFor(() => expect(nodeTitles()).toContain("Daily"));
+		expect(savedLayouts().at(-1)).toEqual(
+			expect.objectContaining({
+				presentation: expect.objectContaining({ showDatedNotes: true }),
+			}),
+		);
+		expect(trackEvent).toHaveBeenCalledWith("graph_filter_changed", {
+			filter: "showDatedNotes",
 		});
 	});
 	it("applies and persists every legend filter", async () => {

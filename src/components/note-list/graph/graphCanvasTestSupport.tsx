@@ -36,6 +36,7 @@ export function renderCanvas(overrides: Partial<Parameters<typeof GraphCanvas>[0
     locale: 'en' as const,
     onOpen: vi.fn(),
     onBackgroundClick: vi.fn(),
+    onGroupNamesChange: vi.fn(),
     ...overrides,
   }
   return { props, ...render(<GraphCanvas {...props} />) }

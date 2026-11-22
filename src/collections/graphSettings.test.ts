@@ -14,6 +14,8 @@ describe("graphSettings", () => {
 	it("defaults every setting and serializes defaults like a read-back", () => {
 		expect(DEFAULT_GRAPH_SETTINGS).toMatchObject({
 			...DEFAULT_GRAPH_FILTERS,
+			showDatedNotes: false,
+			groupNames: [],
 			showLabels: true,
 			showArrows: false,
 			colorGroups: [],
@@ -26,6 +28,20 @@ describe("graphSettings", () => {
 		expect(JSON.stringify(graphSettingsFrom({}))).toBe(
 			JSON.stringify(DEFAULT_GRAPH_SETTINGS),
 		);
+	});
+
+	it("hides dated notes by default, and Show everything turns them back on", () => {
+		expect(DEFAULT_GRAPH_SETTINGS.showDatedNotes).toBe(false);
+		expect(DEFAULT_GRAPH_FILTERS.showDatedNotes).toBe(true);
+		expect(graphSettingsFrom({ showDatedNotes: true }).showDatedNotes).toBe(true);
+		expect(graphSettingsFrom({ showDatedNotes: "yes" }).showDatedNotes).toBe(false);
+	});
+
+	it("reads group names defensively", () => {
+		const names = [{ name: "AI courses", members: ["a.md", "b.md"] }];
+		expect(graphSettingsFrom({ groupNames: names }).groupNames).toEqual(names);
+		expect(graphSettingsFrom({ groupNames: "x" }).groupNames).toEqual([]);
+		expect(graphSettingsFrom({ groupNames: [{ name: 1 }, null] }).groupNames).toEqual([]);
 	});
 
 	it("reads the view mode, falling back to links for anything but map", () => {

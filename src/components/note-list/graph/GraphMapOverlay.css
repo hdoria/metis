@@ -50,3 +50,40 @@
   line-height: 14px;
   opacity: 0.7;
 }
+
+/* The name is the one part of the layer that takes the pointer: click it to rename the group. */
+.graph-map-title__name--editable {
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  cursor: text;
+  font-family: inherit;
+  pointer-events: auto;
+}
+
+.graph-map-title__name--editable:hover,
+.graph-map-title__name--editable:focus-visible {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  outline: none;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.graph-map-title__input {
+  width: 200px;
+  max-width: 100%;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 15px;
+  line-height: 20px;
+  outline: none;
+  pointer-events: auto;
+  text-align: center;
+  text-shadow: none;
+}

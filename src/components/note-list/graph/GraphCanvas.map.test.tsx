@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_GRAPH_SETTINGS } from '../../../collections/graphSettings'
 import { makeEntry } from '../../../test-utils/noteListTestUtils'
@@ -244,5 +244,72 @@ describe('GraphCanvas map mode', () => {
     renderer.graph.updateEachNodeAttributes((_node, attributes) => ({ ...attributes, x: Number(attributes.x) + 50 }), { attributes: ['x', 'y'] })
     act(() => renderer.emit('afterRender'))
     expect(read).toHaveBeenCalled()
+  })
+
+  describe('renaming a group', () => {
+    const renameButton = (name: string) => screen.getByLabelText(`Rename group: ${name}`)
+    const type = (value: string) => {
+      const input = screen.getByTestId('graph-map-title-input') as HTMLInputElement
+      fireEvent.change(input, { target: { value } })
+      return input
+    }
+
+    it('saves the typed name with the best-connected notes of the group on Enter', () => {
+      const { props } = renderCanvas({ visible: twoGroups(), settings: mapSettings })
+      fireEvent.click(renameButton('Alpha'))
+      expect(screen.getByTestId('graph-map-title-input')).toHaveFocus()
+      fireEvent.keyDown(type('AI courses'), { key: 'Enter' })
+      expect(props.onGroupNamesChange).toHaveBeenCalledTimes(1)
+      const [[saved]] = vi.mocked(props.onGroupNamesChange).mock.calls
+      expect(saved).toEqual([{ name: 'AI courses', members: expect.arrayContaining(['a1', 'a2']) }])
+      expect(saved?.[0]?.members).toHaveLength(6)
+      expect(screen.queryByTestId('graph-map-title-input')).not.toBeInTheDocument()
+    })
+
+    it('cancels on Escape, and on blur without a change', () => {
+      const { props } = renderCanvas({ visible: twoGroups(), settings: mapSettings })
+      fireEvent.click(renameButton('Alpha'))
+      fireEvent.keyDown(type('Nope'), { key: 'Escape' })
+      fireEvent.click(renameButton('Alpha'))
+      fireEvent.blur(screen.getByTestId('graph-map-title-input'))
+      expect(props.onGroupNamesChange).not.toHaveBeenCalled()
+      expect(renameButton('Alpha')).toBeInTheDocument()
+    })
+
+    it('saves an empty name as an empty rename, which restores the automatic one', () => {
+      const members = ['a0', 'a1', 'a2', 'a3', 'a4', 'a5']
+      const { props } = renderCanvas({ visible: twoGroups(), settings: { ...mapSettings, groupNames: [{ name: 'Mine', members }] } })
+      fireEvent.click(renameButton('Mine'))
+      fireEvent.keyDown(type('  '), { key: 'Enter' })
+      expect(props.onGroupNamesChange).toHaveBeenCalledWith([])
+    })
+
+    it('keeps the click and the keys to itself: the focus stays, no note opens, no background click', () => {
+      const { props } = renderCanvas({ visible: twoGroups(), settings: mapSettings, selectedNotePath: 'a2', panelOpen: true })
+      pressStage({ sigmaEvent: 'downNode', node: 'a2', release: { clientX: 10, clientY: 10 } })
+      expect(screen.getByTestId('graph-canvas')).toHaveAttribute('data-focused-node', 'a2')
+      expect(props.onOpen).toHaveBeenCalledTimes(1)
+      fireEvent.pointerDown(renameButton('Alpha'))
+      fireEvent.click(renameButton('Alpha'))
+      const input = screen.getByTestId('graph-map-title-input')
+      fireEvent.pointerDown(input)
+      fireEvent.click(input)
+      fireEvent.keyDown(input, { key: '-' })
+      fireEvent.keyDown(input, { key: 'Escape' })
+      expect(props.onBackgroundClick).not.toHaveBeenCalled()
+      expect(props.onOpen).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId('graph-canvas')).toHaveAttribute('data-focused-node', 'a2')
+    })
+
+    it('shows a saved name that matches a group, and renaming reruns neither the detection nor the layout', () => {
+      const { rerender, props } = renderCanvas({ visible: twoGroups(), settings: mapSettings })
+      const detections = vi.mocked(detectCommunities).mock.calls.length
+      const loads = layout.load.mock.calls.length
+      const members = ['b0', 'b1', 'b2', 'b3', 'b4', 'b5']
+      rerender(<GraphCanvas {...props} visible={twoGroups()} settings={{ ...mapSettings, groupNames: [{ name: 'Beta renamed', members }] }} />)
+      expect(screen.getAllByTestId('graph-map-title').map((title) => title.textContent).sort()).toEqual(['Alpha6 notes', 'Beta renamed6 notes'])
+      expect(vi.mocked(detectCommunities).mock.calls.length).toBe(detections)
+      expect(layout.load.mock.calls.length).toBe(loads)
+    })
   })
 })

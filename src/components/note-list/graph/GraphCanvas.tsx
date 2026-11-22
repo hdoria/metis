@@ -1,6 +1,6 @@
 import type Graph from 'graphology'
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
-import type { GraphSettings } from '../../../collections/collectionTypes'
+import type { GraphGroupName, GraphSettings } from '../../../collections/collectionTypes'
 import { type AppLocale, translate } from '../../../lib/i18n'
 import { trackEvent } from '../../../lib/telemetry'
 import type { VaultEntry } from '../../../types'
@@ -30,9 +30,10 @@ export interface GraphCanvasProps {
   locale: AppLocale
   onOpen: (entry: VaultEntry, event: MouseEvent) => void
   onBackgroundClick: () => void
+  onGroupNamesChange: (names: GraphGroupName[]) => void
 }
 
-type GraphOverlayProps = Pick<GraphCanvasProps, 'visible' | 'settings' | 'typeEntryMap' | 'selectedNotePath' | 'locale'> & {
+type GraphOverlayProps = Pick<GraphCanvasProps, 'visible' | 'settings' | 'typeEntryMap' | 'selectedNotePath' | 'locale' | 'onGroupNamesChange'> & {
   renderer: GraphRenderer
   emphasis: LabelEmphasis
   graph: Graph
@@ -72,10 +73,20 @@ function useFocusedNode(selectedNotePath: string | null, panelOpen: boolean) {
 }
 
 /** Labels and zoom controls, drawn over the WebGL canvas once the renderer exists. */
-function GraphOverlays({ renderer, visible, settings, typeEntryMap, selectedNotePath, locale, emphasis, graph, communities }: GraphOverlayProps) {
+function GraphOverlays({ renderer, visible, settings, typeEntryMap, selectedNotePath, locale, emphasis, graph, communities, onGroupNamesChange }: GraphOverlayProps) {
   return (
     <>
-      {communities && <GraphMapOverlay renderer={renderer} graph={graph} communities={communities} visible={visible} locale={locale} />}
+      {communities && (
+        <GraphMapOverlay
+          renderer={renderer}
+          graph={graph}
+          communities={communities}
+          visible={visible}
+          locale={locale}
+          groupNames={settings.groupNames}
+          onGroupNamesChange={onGroupNamesChange}
+        />
+      )}
       {settings.showLabels && (
         <GraphLabels
           renderer={renderer}
@@ -179,7 +190,7 @@ export default function GraphCanvas(props: GraphCanvasProps) {
       onKeyDown={canvasKeyHandler(renderer, leaveFocus)}
     >
       <div ref={stageRef} className="graph-stage" data-testid="graph-stage" />
-      {renderer && <GraphOverlays renderer={renderer} graph={graph} communities={communities} visible={visible} settings={settings} typeEntryMap={typeEntryMap} selectedNotePath={marked} locale={locale} emphasis={emphasis} />}
+      {renderer && <GraphOverlays renderer={renderer} graph={graph} communities={communities} visible={visible} settings={settings} typeEntryMap={typeEntryMap} selectedNotePath={marked} locale={locale} emphasis={emphasis} onGroupNamesChange={props.onGroupNamesChange} />}
     </div>
   )
 }

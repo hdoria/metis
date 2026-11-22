@@ -1,6 +1,7 @@
 import type { GraphSettings } from '../../../collections/collectionTypes'
 import type { VaultEntry } from '../../../types'
 import { resolveEntry } from '../../../utils/wikilink'
+import { isDatedEntry } from './graphDatedNotes'
 import { matchesGraphQuery, parseGraphQuery } from './graphQuery'
 
 /** Type key for notes without a type, used by the type filter. */
@@ -42,6 +43,8 @@ export interface GraphData {
   pairs: GraphPair[]
   relationshipKeys: string[]
   typeKeys: string[]
+  /** Notes of the list named after a date. */
+  datedCount: number
 }
 
 export interface GraphNodeModel {
@@ -158,6 +161,7 @@ export function buildGraphData(entries: VaultEntry[], allEntries: VaultEntry[]):
     pairs: [...collector.pairs.values()],
     relationshipKeys: sortedKeys(collector.relationshipKeys),
     typeKeys: sortedKeys(new Set(entries.map(graphTypeKey))),
+    datedCount: entries.filter(isDatedEntry).length,
   }
 }
 
@@ -193,10 +197,16 @@ function countDegrees(edges: readonly GraphEdgeModel[]): Map<string, number> {
   return degrees
 }
 
-/** Applies the legend filters: the search and hidden types drop their notes, then edges, then (optionally) orphans. */
+function isShown(entry: VaultEntry, settings: GraphSettings, terms: ReturnType<typeof parseGraphQuery>): boolean {
+  if (settings.hiddenTypes.includes(graphTypeKey(entry))) return false
+  if (!settings.showDatedNotes && isDatedEntry(entry)) return false
+  return matchesGraphQuery(entry, terms)
+}
+
+/** Applies the legend filters: the search, hidden types and dated notes drop their notes, then edges, then (optionally) orphans. */
 export function visibleGraph(data: GraphData, settings: GraphSettings): VisibleGraph {
   const terms = parseGraphQuery(settings.search)
-  const shown = data.entries.filter((entry) => !settings.hiddenTypes.includes(graphTypeKey(entry)) && matchesGraphQuery(entry, terms))
+  const shown = data.entries.filter((entry) => isShown(entry, settings, terms))
   const shownPaths = new Set(shown.map((entry) => entry.path))
   const edges: GraphEdgeModel[] = []
   for (const pair of data.pairs) {

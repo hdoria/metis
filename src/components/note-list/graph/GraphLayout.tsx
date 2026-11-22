@@ -43,6 +43,7 @@ export function GraphLayout({ locale, typeEntryMap, selectedNotePath, onOpen, gr
           locale={locale}
           onOpen={onOpen}
           onBackgroundClick={graph.onBackgroundClick}
+          onGroupNamesChange={(groupNames) => graph.onSettingsChange({ groupNames })}
         />
       </Suspense>
       </GraphCanvasBoundary>

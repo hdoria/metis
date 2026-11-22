@@ -1,13 +1,16 @@
 import './GraphMapOverlay.css'
 import type Graph from 'graphology'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useRef } from 'react'
+import type { GraphGroupName } from '../../../collections/collectionTypes'
 import { type AppLocale, translate } from '../../../lib/i18n'
 import type { GraphCommunities } from './graphCommunities'
+import { GraphGroupTitleName } from './GraphGroupTitleName'
 import { curveControl, type Point } from './graphMapGeometry'
 import { type GroupShape, GroupShapes } from './graphMapShapes'
 import type { VisibleGraph } from './graphModel'
 import { withAlpha } from './graphPalette'
 import type { GraphRenderer } from './graphRenderer'
+import { useGroupNames } from './useGroupNames'
 
 interface GraphMapOverlayProps {
   renderer: GraphRenderer
@@ -15,6 +18,9 @@ interface GraphMapOverlayProps {
   communities: GraphCommunities
   visible: VisibleGraph
   locale: AppLocale
+  /** The names the owner gave to groups, and how to save new ones. */
+  groupNames: GraphGroupName[]
+  onGroupNamesChange: (names: GraphGroupName[]) => void
 }
 
 const HULL_FILL_ALPHA = 0.07
@@ -137,15 +143,13 @@ function fitCanvas(canvas: HTMLCanvasElement, viewport: { width: number; height:
  * the note count above each group. The outlines are drawn on a 2D canvas under the WebGL canvas and the
  * titles are HTML above it, both placed after every sigma frame (no React render per frame), like the
  * labels. The outlines are computed in graph coordinates when notes move; each frame only converts their
- * corners to the screen. The layer ignores the pointer so wheel zoom and drag reach the canvas.
+ * corners to the screen. The layer ignores the pointer so wheel zoom and drag reach the canvas; only a
+ * group's name takes it, to be renamed.
  */
-export function GraphMapOverlay({ renderer, graph, communities, visible, locale }: GraphMapOverlayProps) {
+export function GraphMapOverlay({ renderer, graph, communities, visible, locale, groupNames, onGroupNamesChange }: GraphMapOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const titlesRef = useRef<HTMLDivElement>(null)
-  const titles = useMemo(() => {
-    const names = new Map(visible.nodes.map((node) => [node.id, node.entry.title]))
-    return communities.groups.map((group) => names.get(group.hubId) ?? group.title)
-  }, [communities, visible])
+  const { titles, rename } = useGroupNames({ communities, visible, saved: groupNames, onChange: onGroupNamesChange })
 
   useEffect(() => {
     const shapes = new GroupShapes(graph, communities)
@@ -177,10 +181,10 @@ export function GraphMapOverlay({ renderer, graph, communities, visible, locale 
   return (
     <>
       <canvas ref={canvasRef} className="graph-map-hulls" aria-hidden="true" data-testid="graph-map-hulls" />
-      <div ref={titlesRef} className="graph-map-titles" aria-hidden="true" data-testid="graph-map-titles">
+      <div ref={titlesRef} className="graph-map-titles" data-testid="graph-map-titles">
         {communities.groups.map((group, position) => (
           <div key={group.index} className="graph-map-title" data-testid="graph-map-title">
-            <span className="graph-map-title__name">{titles[position]}</span>
+            <GraphGroupTitleName name={titles[position] ?? group.title} locale={locale} onRename={({ name }) => rename({ position, name })} />
             <span className="graph-map-title__count">{translate(locale, 'graph.map.noteCount', { count: group.size })}</span>
           </div>
         ))}

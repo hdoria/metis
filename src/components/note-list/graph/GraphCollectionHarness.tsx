@@ -39,6 +39,7 @@ function graphControls(layout: HarnessLayout) {
 		settings: layout.graph,
 		relationshipKeys: graphData.relationshipKeys,
 		typeKeys: graphData.typeKeys,
+		datedCount: graphData.datedCount,
 		typeEntryMap: {},
 		onChange: layout.changeGraph,
 		onPreview: layout.previewGraph,
