@@ -100,6 +100,7 @@ export type LayoutRequirementConfig = Partial<
 export type CollectionLayoutControl =
 	| "groupBy"
 	| "dateProperty"
+	| "graphMode"
 	| "graphFilters"
 	| "graphSettings";
 
@@ -204,7 +205,7 @@ const registrations: CollectionLayoutRegistration[] = [
 		labelKey: "layout.graph",
 		descriptionKey: "command.view.showAsGraph",
 		icon: Graph,
-		controls: ["graphFilters", "graphSettings"],
+		controls: ["graphMode", "graphFilters", "graphSettings"],
 		requiredProperties: () => [],
 		render: (props) => (
 			<GraphLayout {...sharedLayoutProps(props)} graph={props.graph} />

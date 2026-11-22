@@ -56,8 +56,12 @@ export interface CalendarCollectionPresentationConfig extends CalendarSettings {
 	showProperties?: boolean;
 }
 
+/** "links" draws every link as it is; "map" groups notes into communities (a Métis-only departure, ADR 0014). */
+export type GraphMode = "links" | "map";
+
 /** The graph legend filters a list keeps, even while it shows another layout. */
 export interface GraphSettings {
+	mode: GraphMode;
 	showWikiLinks: boolean;
 	/** Relationship keys whose edges are left off the graph. */
 	hiddenRelationships: string[];

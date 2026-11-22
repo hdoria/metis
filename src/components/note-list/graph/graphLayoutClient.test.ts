@@ -1,5 +1,6 @@
 import Graph from 'graphology'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { GraphCommunities } from './graphCommunities'
 import { applyPositions, createLayoutController, snapshotGraph } from './graphLayoutClient'
 
 const forces = { centerForce: 0.5, repelForce: 10, linkForce: 1, linkDistance: 80 }
@@ -48,6 +49,24 @@ describe('graph layout client', () => {
     controller.setForces({ ...forces, linkDistance: 150 })
     await vi.advanceTimersByTimeAsync(10_000)
     expect(onFrame).toHaveBeenLastCalledWith(true)
+    controller.dispose()
+  })
+
+  it('pulls each note to the anchor of its group when the load carries communities', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
+    const graph = triangle()
+    const group = (index: number, hubId: string, size: number) => ({ index, nodeIds: [], hubId, title: hubId, size })
+    const communities: GraphCommunities = {
+      groupOf: new Map([['a', 0], ['b', 0], ['c', 1]]),
+      groups: [group(0, 'a', 2), group(1, 'c', 1)],
+      bundles: [],
+      anchors: new Map([[0, { x: -600, y: 0 }], [1, { x: 600, y: 0 }]]),
+    }
+    const controller = createLayoutController(graph, forces)
+    controller.load(1, communities)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(graph.getNodeAttribute('a', 'x')).toBeLessThan(-200)
+    expect(graph.getNodeAttribute('c', 'x')).toBeGreaterThan(200)
     controller.dispose()
   })
 })

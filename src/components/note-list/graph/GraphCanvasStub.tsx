@@ -12,6 +12,7 @@ export function GraphCanvasStub(props: GraphCanvasProps) {
 	}: GraphCanvasProps) => (
 		<div
 			data-testid="graph-canvas-stub"
+			data-mode={settings.mode}
 			data-labels={String(settings.showLabels)}
 			data-repel={settings.repelForce}
 			data-arrows={String(settings.showArrows)}

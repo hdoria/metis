@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { GraphColorGroup } from '../../../collections/collectionTypes'
 import type { VaultEntry } from '../../../types'
-import { getTypeColor } from '../../../utils/typeColors'
+import { ACCENT_COLOR_PICKER_KEYS, getTypeColor } from '../../../utils/typeColors'
 import { matchesGraphQuery, parseGraphQuery } from './graphQuery'
 
 /** WebGL needs concrete colors, so theme tokens are resolved once per theme into rgb(a) strings. */
@@ -13,6 +13,8 @@ export interface GraphPalette {
   accent: string
   /** The first matching color group's color, else the type color. */
   nodeColor: (entry: VaultEntry) => string
+  /** Map mode: the color of a group by its index; notes in no group (-1) are gray. */
+  groupColor: (index: number) => string
   /** Removes the color probe; node colors resolve lazily until then. */
   dispose: () => void
 }
@@ -81,6 +83,23 @@ function groupColorReader(groups: readonly GraphColorGroup[], resolve: ColorReso
   return (entry) => parsed.find((group) => matchesGraphQuery(entry, group.terms))?.color ?? null
 }
 
+/** Accent hues for groups, stepping by three so groups that are next in size land on different hues. */
+const GROUP_HUES = ACCENT_COLOR_PICKER_KEYS.filter((key) => key !== 'gray')
+const GROUP_HUE_STEP = 3
+/** Each lap through the hues moves the color toward the text color (darker on light themes, lighter on dark ones), so group 8 is not group 1 again. */
+const GROUP_LAP_SHIFT = 0.35
+
+function mapGroupColors(resolve: ColorResolver): (index: number) => string {
+  const text = withAlpha(resolve('var(--foreground)'), 1)
+  return (index) => {
+    if (index < 0) return withAlpha(resolve(getTypeColor(null, 'gray')), 1)
+    const key = GROUP_HUES.at((index * GROUP_HUE_STEP) % GROUP_HUES.length)
+    const color = withAlpha(resolve(getTypeColor(null, key)), 1)
+    const lap = Math.floor(index / GROUP_HUES.length)
+    return lap === 0 ? color : mixColors(color, text, Math.min(0.7, lap * GROUP_LAP_SHIFT))
+  }
+}
+
 export function readGraphPalette(host: HTMLElement, typeEntryMap: Record<string, VaultEntry>, groups: readonly GraphColorGroup[] = []): GraphPalette {
   const { resolve, dispose } = cssColorResolver(host)
   const edgeBase = resolve('var(--muted-foreground)')
@@ -102,6 +121,7 @@ export function readGraphPalette(host: HTMLElement, typeEntryMap: Record<string,
     transparent: 'rgba(0, 0, 0, 0)',
     accent: withAlpha(resolve('var(--primary)'), 1),
     nodeColor,
+    groupColor: mapGroupColors(resolve),
     dispose,
   }
 }

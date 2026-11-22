@@ -7,6 +7,8 @@ import { fitGraph } from './graphCamera'
 import { prefersReducedMotion } from './graphCanvasInput'
 import { emphasisTarget, neighbourhood, neighboursIn, strongNodes } from './graphEmphasis'
 import { EmphasisAnimator } from './graphEmphasisAnimator'
+import { type GraphCommunities } from './graphCommunities'
+import { applyMapAppearance } from './graphMapAppearance'
 import { createLayoutController, FIRST_LAYOUT_ALPHA, type LayoutController, RELAYOUT_ALPHA } from './graphLayoutClient'
 import type { VisibleGraph } from './graphModel'
 import { readGraphPalette } from './graphPalette'
@@ -90,7 +92,10 @@ export function useLiveLayout({ graph, renderer, forces }: LayoutSource) {
   const stopAutoFit = useCallback(() => {
     autoFitRef.current = false
   }, [])
-  return { layout, stopAutoFit }
+  const startAutoFit = useCallback(() => {
+    autoFitRef.current = true
+  }, [])
+  return { layout, stopAutoFit, startAutoFit }
 }
 
 interface GraphSyncSource {
@@ -99,24 +104,49 @@ interface GraphSyncSource {
   visible: VisibleGraph
   typeEntryMap: Record<string, VaultEntry>
   groups: GraphColorGroup[]
+  /** Map mode: the groups the notes are colored and laid out by; null shows every link as it is. */
+  communities: GraphCommunities | null
   theme: string
   layout: LayoutController | null
 }
 
+interface ReloadSource {
+  changed: boolean
+  loaded: boolean
+  before: GraphCommunities | null
+  after: GraphCommunities | null
+}
+
+/**
+ * The energy to reload the layout with, or null to leave it running. New groups pull the notes to new
+ * anchors, so they reload; switching Map on or off moves every note, so it gets a full layout, not a nudge.
+ */
+function reloadAlpha({ changed, loaded, before, after }: ReloadSource): number | null {
+  if (!loaded) return FIRST_LAYOUT_ALPHA
+  if (!changed && before === after) return null
+  const switched = (before === null) !== (after === null)
+  return switched ? FIRST_LAYOUT_ALPHA : RELAYOUT_ALPHA
+}
+
 /** Mirrors the visible notes into the graph and reheats the layout when notes or links come or go. */
-export function useGraphSync({ stageRef, graph, visible, typeEntryMap, groups, theme, layout }: GraphSyncSource) {
+export function useGraphSync({ stageRef, graph, visible, typeEntryMap, groups, communities, theme, layout }: GraphSyncSource) {
   const loaded = useRef(false)
+  const loadedCommunities = useRef<GraphCommunities | null>(null)
   const groupsKey = JSON.stringify(groups)
   useEffect(() => {
     const stage = stageRef.current
     if (!stage || !layout) return
     const palette = readGraphPalette(stage, typeEntryMap, JSON.parse(groupsKey) as GraphColorGroup[])
     const changed = syncGraph(graph, visible, palette)
+    if (communities) applyMapAppearance(graph, communities, palette)
     palette.dispose()
-    if (!changed && loaded.current) return
-    layout.load(loaded.current ? RELAYOUT_ALPHA : FIRST_LAYOUT_ALPHA)
+    const alpha = reloadAlpha({ changed, loaded: loaded.current, before: loadedCommunities.current, after: communities })
+    loadedCommunities.current = communities
+    if (alpha === null) return
+    if (communities) layout.load(alpha, communities)
+    else layout.load(alpha)
     loaded.current = true
-  }, [graph, groupsKey, layout, stageRef, theme, typeEntryMap, visible])
+  }, [communities, graph, groupsKey, layout, stageRef, theme, typeEntryMap, visible])
 }
 
 interface EmphasisSource {

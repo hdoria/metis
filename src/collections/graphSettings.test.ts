@@ -28,6 +28,14 @@ describe("graphSettings", () => {
 		);
 	});
 
+	it("reads the view mode, falling back to links for anything but map", () => {
+		expect(DEFAULT_GRAPH_SETTINGS.mode).toBe("links");
+		expect(graphSettingsFrom({ mode: "map" }).mode).toBe("map");
+		expect(graphSettingsFrom({ mode: "links" }).mode).toBe("links");
+		expect(graphSettingsFrom({ mode: "cluster" }).mode).toBe("links");
+		expect(graphSettingsFrom({ mode: 3 }).mode).toBe("links");
+	});
+
 	it("reads saved forces, display and search, clamping numbers into range", () => {
 		const settings = graphSettingsFrom({
 			repelForce: 99,

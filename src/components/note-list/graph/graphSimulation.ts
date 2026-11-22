@@ -17,6 +17,13 @@ export interface GraphLayoutSnapshot {
   edges: number[]
 }
 
+/** Map mode: the group of every note (snapshot order, -1 for none) and the anchor of every group. */
+export interface GraphClusters {
+  groups: number[]
+  /** x, y per group index, interleaved. */
+  anchors: number[]
+}
+
 type LayoutNode = SimulationNodeDatum & { id: string }
 type LayoutLink = SimulationLinkDatum<LayoutNode>
 
@@ -30,11 +37,17 @@ const VELOCITY_DECAY = 0.4
 const REPEL_SCALE = 30
 const CENTER_SCALE = 0.1
 const REPEL_DISTANCE_MAX = 2000
+/** How hard a note is pulled toward the anchor of its group, against CENTER_SCALE for the centre. */
+const CLUSTER_PULL = 0.25
+/** Links between two different groups keep this share of their strength. */
+const CROSS_GROUP_LINK_SCALE = 0.03
 
 /** d3's default link strength (1 / the smaller degree of the two ends), scaled by the Link force setting. */
-function linkStrength(forces: GraphForces, degrees: readonly number[]) {
+function linkStrength(forces: GraphForces, degrees: readonly number[], clusters: GraphClusters | null) {
   const degreeOf = (end: LayoutLink['source']) => degrees.at((end as LayoutNode).index ?? 0) ?? 1
-  return (link: LayoutLink) => forces.linkForce / Math.max(1, Math.min(degreeOf(link.source), degreeOf(link.target)))
+  const groupOf = (end: LayoutLink['source']) => clusters?.groups.at((end as LayoutNode).index ?? 0) ?? -1
+  const crossGroup = (link: LayoutLink) => groupOf(link.source) >= 0 && groupOf(link.target) >= 0 && groupOf(link.source) !== groupOf(link.target)
+  return (link: LayoutLink) => (forces.linkForce / Math.max(1, Math.min(degreeOf(link.source), degreeOf(link.target)))) * (crossGroup(link) ? CROSS_GROUP_LINK_SCALE : 1)
 }
 
 function isUsableEdge(source: number, target: number, nodeCount: number): boolean {
@@ -71,7 +84,10 @@ export class GraphSimulation {
   private readonly links: LayoutLink[]
   private readonly degrees: number[]
 
-  constructor(snapshot: GraphLayoutSnapshot, forces: GraphForces, alpha: number) {
+  private readonly clusters: GraphClusters | null
+
+  constructor(snapshot: GraphLayoutSnapshot, forces: GraphForces, alpha: number, clusters: GraphClusters | null = null) {
+    this.clusters = clusters
     this.nodes = snapshot.ids.map((id, index) => ({ id, x: snapshot.positions[index * 2] ?? 0, y: snapshot.positions[index * 2 + 1] ?? 0 }))
     this.links = edgeLinks(snapshot)
     this.degrees = nodeDegrees(this.nodes.length, this.links)
@@ -85,11 +101,22 @@ export class GraphSimulation {
 
   applyForces(forces: GraphForces) {
     const center = forces.centerForce * CENTER_SCALE
+    const { clusters } = this
     this.simulation
-      .force('link', forceLink<LayoutNode, LayoutLink>(this.links).distance(forces.linkDistance).strength(linkStrength(forces, this.degrees)))
+      .force('link', forceLink<LayoutNode, LayoutLink>(this.links).distance(forces.linkDistance).strength(linkStrength(forces, this.degrees, clusters)))
       .force('charge', forceManyBody<LayoutNode>().strength(-forces.repelForce * REPEL_SCALE).distanceMax(REPEL_DISTANCE_MAX))
-      .force('x', forceX<LayoutNode>(0).strength(center))
-      .force('y', forceY<LayoutNode>(0).strength(center))
+      .force('x', forceX<LayoutNode>((node) => this.anchorOf(node, 0)).strength((node) => (this.groupOf(node) >= 0 ? CLUSTER_PULL : center)))
+      .force('y', forceY<LayoutNode>((node) => this.anchorOf(node, 1)).strength((node) => (this.groupOf(node) >= 0 ? CLUSTER_PULL : center)))
+  }
+
+  private groupOf(node: LayoutNode): number {
+    return this.clusters?.groups.at(node.index ?? 0) ?? -1
+  }
+
+  /** Where a note is pulled to: its group's anchor in map mode, the origin otherwise. */
+  private anchorOf(node: LayoutNode, axis: 0 | 1): number {
+    const group = this.groupOf(node)
+    return group >= 0 ? this.clusters?.anchors.at(group * 2 + axis) ?? 0 : 0
   }
 
   /** Wakes the graph up with at least this much energy (moving a slider, a new note). */

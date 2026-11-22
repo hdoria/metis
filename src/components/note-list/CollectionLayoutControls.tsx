@@ -24,6 +24,7 @@ import {
 	GraphFilterMenu,
 	type GraphFilterMenuProps,
 } from "./graph/GraphFilterMenu";
+import { GraphModeSwitch } from "./graph/GraphModeSwitch";
 import {
 	GraphSettingsMenu,
 	type GraphSettingsMenuProps,
@@ -226,6 +227,13 @@ export function CollectionLayoutHeaderControls(
 					{...calendar}
 					locale={locale}
 					triggerClassName={triggerClassName}
+				/>
+			)}
+			{controls.includes("graphMode") && graph && (
+				<GraphModeSwitch
+					mode={graph.settings.mode}
+					locale={locale}
+					onChange={(mode) => graph.onChange({ mode })}
 				/>
 			)}
 			{controls.includes("graphFilters") && graph && (

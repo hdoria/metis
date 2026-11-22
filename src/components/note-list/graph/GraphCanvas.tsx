@@ -8,7 +8,11 @@ import { fitGraph, zoomGraph } from './graphCamera'
 import { displayOf, forcesOf, useGraphEmphasis, useGraphRenderer, useGraphSync, useLiveLayout } from './graphCanvasHooks'
 import { canvasKeyHandler, useCanvasClicks, useEscapeLeavesFocus, useHoveredNode, useNodeDrag, useRevealOpenNote } from './graphCanvasInput'
 import { neighboursIn } from './graphEmphasis'
+import type { GraphCommunities } from './graphCommunities'
 import { GraphLabels } from './GraphLabels'
+import { MAP_TEXT_FADE_SHIFT } from './graphMapAppearance'
+import { useCommunities, useRevealedMapEdges } from './graphMapHooks'
+import { GraphMapOverlay } from './GraphMapOverlay'
 import type { LabelEmphasis } from './graphLabelRanking'
 import type { VisibleGraph } from './graphModel'
 import { useThemeSignature } from './graphPalette'
@@ -31,6 +35,8 @@ export interface GraphCanvasProps {
 type GraphOverlayProps = Pick<GraphCanvasProps, 'visible' | 'settings' | 'typeEntryMap' | 'selectedNotePath' | 'locale'> & {
   renderer: GraphRenderer
   emphasis: LabelEmphasis
+  graph: Graph
+  communities: GraphCommunities | null
 }
 
 /**
@@ -66,9 +72,10 @@ function useFocusedNode(selectedNotePath: string | null, panelOpen: boolean) {
 }
 
 /** Labels and zoom controls, drawn over the WebGL canvas once the renderer exists. */
-function GraphOverlays({ renderer, visible, settings, typeEntryMap, selectedNotePath, locale, emphasis }: GraphOverlayProps) {
+function GraphOverlays({ renderer, visible, settings, typeEntryMap, selectedNotePath, locale, emphasis, graph, communities }: GraphOverlayProps) {
   return (
     <>
+      {communities && <GraphMapOverlay renderer={renderer} graph={graph} communities={communities} visible={visible} locale={locale} />}
       {settings.showLabels && (
         <GraphLabels
           renderer={renderer}
@@ -76,7 +83,7 @@ function GraphOverlays({ renderer, visible, settings, typeEntryMap, selectedNote
           typeEntryMap={typeEntryMap}
           selectedNotePath={selectedNotePath}
           emphasis={emphasis}
-          textFadeThreshold={settings.textFadeThreshold}
+          textFadeThreshold={settings.textFadeThreshold + (communities ? MAP_TEXT_FADE_SHIFT : 0)}
         />
       )}
       <GraphZoomControls
@@ -142,9 +149,12 @@ export default function GraphCanvas(props: GraphCanvasProps) {
   const [graph] = useState(createGraphModel)
   const theme = useThemeSignature()
   const renderer = useGraphRenderer(stageRef, graph, theme, displayOf(settings))
-  const { layout, stopAutoFit } = useLiveLayout({ graph, renderer, forces: forcesOf(settings) })
-  useGraphSync({ stageRef, graph, visible, typeEntryMap, groups: settings.colorGroups, theme, layout })
+  const { layout, stopAutoFit, startAutoFit } = useLiveLayout({ graph, renderer, forces: forcesOf(settings) })
+  const communities = useCommunities(visible, settings.mode === 'map')
+  useEffect(startAutoFit, [settings.mode, startAutoFit])
+  useGraphSync({ stageRef, graph, visible, typeEntryMap, groups: settings.colorGroups, communities, theme, layout })
   const { focused, marked, emphasis, clicks, leaveFocus } = useGraphFocus({ ...props, graph, renderer })
+  useRevealedMapEdges({ graph, communities, node: emphasis.hovered ?? focused, visible, typeEntryMap, theme, groups: settings.colorGroups })
   useOpenNoteHighlight(graph, renderer, marked, visible)
   const revealed = useMemo(() => (emphasis.focused ? [...emphasis.focused] : [marked ?? '']), [emphasis.focused, marked])
   useRevealOpenNote({ renderer, stageRef, revealed, panelOpen })
@@ -156,6 +166,7 @@ export default function GraphCanvas(props: GraphCanvasProps) {
       aria-label={translate(locale, 'graph.canvasLabel', { count: visible.nodes.length })}
       data-layout-panel-keep=""
       data-testid="graph-canvas"
+      data-mode={settings.mode}
       data-focused-node={focused ?? undefined}
       data-hovered-node={emphasis.hovered ?? undefined}
       onPointerDown={(event) => {
@@ -167,7 +178,7 @@ export default function GraphCanvas(props: GraphCanvasProps) {
       onKeyDown={canvasKeyHandler(renderer, leaveFocus)}
     >
       <div ref={stageRef} className="graph-stage" data-testid="graph-stage" />
-      {renderer && <GraphOverlays renderer={renderer} visible={visible} settings={settings} typeEntryMap={typeEntryMap} selectedNotePath={marked} locale={locale} emphasis={emphasis} />}
+      {renderer && <GraphOverlays renderer={renderer} graph={graph} communities={communities} visible={visible} settings={settings} typeEntryMap={typeEntryMap} selectedNotePath={marked} locale={locale} emphasis={emphasis} />}
     </div>
   )
 }

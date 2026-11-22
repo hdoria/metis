@@ -1,8 +1,8 @@
-import { type GraphForces, type GraphLayoutSnapshot, GraphSimulation } from './graphSimulation'
+import { type GraphClusters, type GraphForces, type GraphLayoutSnapshot, GraphSimulation } from './graphSimulation'
 
 /** Messages the canvas sends to the simulation (in a worker, or inline without workers). */
 export type SimulationCommand =
-  | { type: 'load'; snapshot: GraphLayoutSnapshot; forces: GraphForces; alpha: number }
+  | { type: 'load'; snapshot: GraphLayoutSnapshot; forces: GraphForces; alpha: number; clusters?: GraphClusters }
   | { type: 'hold'; id: string; x: number; y: number }
   | { type: 'release'; id: string }
   | { type: 'forces'; forces: GraphForces }
@@ -46,7 +46,7 @@ export class SimulationLoop {
   }
 
   handle(command: SimulationCommand) {
-    if (command.type === 'load') this.load(command.snapshot, command.forces, command.alpha)
+    if (command.type === 'load') this.load(command.snapshot, command.forces, command.alpha, command.clusters)
     else if (command.type === 'forces') this.reheatWith(command.forces)
     else if (command.type === 'hold') this.hold(command.id, command.x, command.y)
     else this.release(command.id)
@@ -59,8 +59,8 @@ export class SimulationLoop {
     this.simulation = null
   }
 
-  private load(snapshot: GraphLayoutSnapshot, forces: GraphForces, alpha: number) {
-    this.simulation = new GraphSimulation(snapshot, forces, alpha)
+  private load(snapshot: GraphLayoutSnapshot, forces: GraphForces, alpha: number, clusters?: GraphClusters) {
+    this.simulation = new GraphSimulation(snapshot, forces, alpha, clusters ?? null)
     this.index = new Map(snapshot.ids.map((id, position) => [id, position]))
     this.warmup = alpha > WARMUP_ALPHA
   }

@@ -1,4 +1,4 @@
-import type { GraphColorGroup, GraphSettings } from "./collectionTypes";
+import type { GraphColorGroup, GraphMode, GraphSettings } from "./collectionTypes";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -107,9 +107,14 @@ function numbersFrom(source: UnknownRecord): Record<GraphNumberSetting, number> 
 	) as Record<GraphNumberSetting, number>;
 }
 
+function graphModeFrom(value: unknown): GraphMode {
+	return value === "map" ? "map" : "links";
+}
+
 /** Reads graph settings defensively: anything unexpected falls back to the default. */
 export function graphSettingsFrom(source: UnknownRecord): GraphSettings {
 	return {
+		mode: graphModeFrom(source.mode),
 		showWikiLinks: source.showWikiLinks !== false,
 		hiddenRelationships: stringArray(source.hiddenRelationships),
 		hiddenTypes: stringArray(source.hiddenTypes),

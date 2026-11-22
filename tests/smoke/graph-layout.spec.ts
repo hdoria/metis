@@ -1,4 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
+import fs from 'fs'
+import path from 'path'
 import { createFixtureVaultCopy, openFixtureVault, removeFixtureVaultCopy } from '../helpers/fixtureVault'
 
 let tempVaultDir: string
@@ -74,5 +76,62 @@ test.describe('Graph layout', () => {
     await expect(canvas).toHaveAttribute('data-focused-node', /alpha-project\.md$/)
     await page.keyboard.press('Escape')
     await expect(canvas).not.toHaveAttribute('data-focused-node', /.+/)
+  })
+})
+
+const CLUSTER_SIZE = 8
+
+/** A group of notes that all link to each other, which Map mode names and outlines (it needs at least 5). */
+function addLinkedCluster(vaultDir: string): void {
+  const titles = Array.from({ length: CLUSTER_SIZE }, (_, index) => `Map Cluster ${index + 1}`)
+  for (const title of titles) {
+    const related = titles.filter((other) => other !== title).map((other) => `  - "[[${other}]]"`).join('\n')
+    fs.writeFileSync(path.join(vaultDir, 'note', `${title.toLowerCase().replace(/ /g, '-')}.md`), `---\nIs A: Note\nRelated to:\n${related}\n---\n\n# ${title}\n`)
+  }
+}
+
+async function paintedPixels(page: Page): Promise<number> {
+  return page.getByTestId('graph-map-hulls').evaluate((canvas: HTMLCanvasElement) => {
+    const context = canvas.getContext('2d')
+    if (!context || canvas.width === 0) return 0
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+    let painted = 0
+    for (let offset = 3; offset < data.length; offset += 4) if (data[offset] !== 0) painted += 1
+    return painted
+  })
+}
+
+test.describe('Graph map mode', () => {
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'chromium', 'WebGL canvas checks run in Chromium')
+    tempVaultDir = createFixtureVaultCopy()
+    addLinkedCluster(tempVaultDir)
+    await openFixtureVault(page, tempVaultDir, { expectedReadyTitle: 'Map Cluster 1' })
+  })
+
+  test.afterEach(() => {
+    removeFixtureVaultCopy(tempVaultDir)
+  })
+
+  test('switches to the Map, draws the group outlines and titles, and goes back without breaking the graph', async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await showAllNotesAsGraph(page)
+    await expect(page.getByTestId('graph-mode-links')).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByTestId('graph-map-hulls')).toHaveCount(0)
+
+    await page.getByTestId('graph-mode-map').click()
+    await expect(page.getByTestId('graph-mode-map')).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByTestId('graph-map-hulls')).toBeAttached()
+    await expect.poll(() => paintedPixels(page), { message: 'the outline canvas has drawn pixels', timeout: 5_000 }).toBeGreaterThan(0)
+    await expect(page.getByTestId('graph-map-title').first()).toBeAttached()
+    await page.waitForTimeout(1_500)
+    await expect(page.getByTestId('graph-canvas')).toBeVisible()
+
+    await page.getByTestId('graph-mode-links').click()
+    await expect(page.getByTestId('graph-map-hulls')).toHaveCount(0)
+    await page.waitForTimeout(1_000)
+    await expect(page.getByTestId('graph-layout')).toHaveAttribute('data-node-count', /[1-9]/)
+    expect(errors).toEqual([])
   })
 })

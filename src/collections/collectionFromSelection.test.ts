@@ -74,7 +74,7 @@ describe("collectionFromSelection", () => {
 			expect(getCollectionLayout("graph")).toMatchObject({
 				type: "graph",
 				labelKey: "layout.graph",
-				controls: ["graphFilters", "graphSettings"],
+				controls: ["graphMode", "graphFilters", "graphSettings"],
 			});
 			expect(getCollectionLayout("graph").requiredProperties({})).toEqual([]);
 		});

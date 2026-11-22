@@ -1,4 +1,5 @@
 import type Graph from 'graphology'
+import { clustersFor, type GraphCommunities } from './graphCommunities'
 import type { GraphForces, GraphLayoutSnapshot } from './graphSimulation'
 import { type SimulationCommand, type SimulationFrame, SimulationLoop } from './graphSimulationLoop'
 
@@ -8,8 +9,8 @@ export const RELAYOUT_ALPHA = 0.3
 
 /** The live layout of one canvas: the simulation runs elsewhere, positions land in the graph once per frame. */
 export interface LayoutController {
-  /** Restarts the simulation from the graph's current notes, links and positions. */
-  load: (alpha: number) => void
+  /** Restarts the simulation from the graph's current notes, links and positions; map mode passes its communities. */
+  load: (alpha: number, communities?: GraphCommunities | null) => void
   hold: (node: string, x: number, y: number) => void
   release: (node: string) => void
   setForces: (forces: GraphForces) => void
@@ -95,7 +96,10 @@ export function createLayoutController(graph: Graph, initialForces: GraphForces,
   const applier = frameApplier(graph, () => held, onFrame)
   const channel = workerChannel(applier.receive) ?? inlineChannel(applier.receive)
   return {
-    load: (alpha) => channel.send({ type: 'load', snapshot: snapshotGraph(graph), forces, alpha }),
+    load: (alpha, communities) => {
+      const snapshot = snapshotGraph(graph)
+      channel.send({ type: 'load', snapshot, forces, alpha, clusters: communities ? clustersFor(snapshot.ids, communities) : undefined })
+    },
     hold: (node, x, y) => {
       held = node
       channel.send({ type: 'hold', id: node, x, y })

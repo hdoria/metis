@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { makeEntry } from '../../../test-utils/noteListTestUtils'
 import { mixColors, readGraphPalette, rgbChannels, useThemeSignature, withAlpha } from './graphPalette'
 
@@ -51,6 +51,27 @@ describe('graphPalette', () => {
     palette.dispose()
     plain.dispose()
     host.remove()
+  })
+
+  it('gives each map group its own color, gray for notes in no group, and a shifted one after a full lap', () => {
+    const seen: string[] = []
+    const probed = vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
+      const requested = (element as HTMLElement).style.color
+      if (!seen.includes(requested)) seen.push(requested)
+      return { color: `rgb(${seen.indexOf(requested) * 20}, 100, 50)` } as CSSStyleDeclaration
+    })
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const palette = readGraphPalette(host, {})
+    const firstLap = Array.from({ length: 7 }, (_, index) => palette.groupColor(index))
+    expect(new Set(firstLap).size).toBe(7)
+    expect(palette.groupColor(0)).toMatch(/^rgba\(/)
+    expect(palette.groupColor(-1)).toBe(palette.groupColor(-5))
+    expect(firstLap).not.toContain(palette.groupColor(-1))
+    expect(palette.groupColor(7)).not.toBe(palette.groupColor(0))
+    palette.dispose()
+    host.remove()
+    probed.mockRestore()
   })
 
   it('reports a new signature when the theme changes', async () => {

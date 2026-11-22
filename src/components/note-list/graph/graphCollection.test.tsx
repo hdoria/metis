@@ -133,6 +133,67 @@ describe("graph collection layout", () => {
 			filter: "showWikiLinks",
 		});
 	});
+	it("switches between Map and All links from the header and saves the mode with the view", async () => {
+		render(<Harness />);
+		act(() =>
+			window.dispatchEvent(
+				new CustomEvent(SET_COLLECTION_LAYOUT_EVENT, { detail: "graph" }),
+			),
+		);
+		const canvas = await screen.findByTestId("graph-canvas-stub");
+		expect(canvas).toHaveAttribute("data-mode", "links");
+		expect(screen.getByTestId("graph-mode-links")).toHaveAttribute(
+			"aria-checked",
+			"true",
+		);
+		expect(screen.getByTestId("graph-mode-map")).toHaveTextContent("Map");
+		expect(screen.getByTestId("graph-mode-links")).toHaveTextContent(
+			"All links",
+		);
+
+		fireEvent.click(screen.getByTestId("graph-mode-map"));
+		await waitFor(() =>
+			expect(screen.getByTestId("graph-canvas-stub")).toHaveAttribute(
+				"data-mode",
+				"map",
+			),
+		);
+		expect(screen.getByTestId("graph-mode-map")).toHaveAttribute(
+			"aria-checked",
+			"true",
+		);
+		expect(savedLayouts().at(-1)).toEqual(
+			expect.objectContaining({
+				presentation: expect.objectContaining({ type: "graph", mode: "map" }),
+			}),
+		);
+		expect(trackEvent).toHaveBeenCalledWith("graph_filter_changed", {
+			filter: "mode",
+		});
+
+		fireEvent.click(screen.getByTestId("graph-mode-links"));
+		await waitFor(() =>
+			expect(screen.getByTestId("graph-canvas-stub")).toHaveAttribute(
+				"data-mode",
+				"links",
+			),
+		);
+		expect(savedLayouts().at(-1)).toEqual(
+			expect.objectContaining({
+				presentation: expect.objectContaining({ mode: "links" }),
+			}),
+		);
+	});
+	it("opens a view saved in Map mode as the map", async () => {
+		invoke.mockResolvedValueOnce({
+			"builtin:all": { type: "graph", mode: "map" },
+		});
+		render(<Harness />);
+		expect(await screen.findByTestId("graph-canvas-stub")).toHaveAttribute(
+			"data-mode",
+			"map",
+		);
+	});
 	it("restores saved graph filters when the list opens again", async () => {
 		invoke.mockResolvedValueOnce({
 			"builtin:all": {

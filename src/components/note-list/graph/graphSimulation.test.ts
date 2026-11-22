@@ -78,3 +78,42 @@ describe('GraphSimulation', () => {
     expect(simulation.isResting()).toBe(true)
   })
 })
+
+describe('GraphSimulation with clusters', () => {
+  /** Two chains of three, linked by one edge, in groups 0 and 1 with anchors far apart. */
+  const bridged: GraphLayoutSnapshot = {
+    ids: ['a', 'b', 'c', 'd', 'e', 'f'],
+    positions: [0, 0, 10, 0, 20, 0, 0, 10, 10, 10, 20, 10],
+    edges: [0, 1, 1, 2, 3, 4, 4, 5, 2, 3],
+  }
+  const clusters = { groups: [0, 0, 0, 1, 1, 1], anchors: [-400, 0, 400, 0] }
+
+  it('pulls every note to the anchor of its group', () => {
+    const simulation = new GraphSimulation(bridged, forces, 1, clusters)
+    runUntilRest(simulation)
+    const positions = simulation.positions()
+    const centre = (indexes: number[], axis: number) => indexes.reduce((sum, index) => sum + positions[index * 2 + axis], 0) / indexes.length
+    expect(centre([0, 1, 2], 0)).toBeLessThan(-150)
+    expect(centre([3, 4, 5], 0)).toBeGreaterThan(150)
+    expect(distance(positions, 0, 5)).toBeGreaterThan(400)
+  })
+
+  it('leaves notes without a group on the centre pull and does not change a run without clusters', () => {
+    const withNone = new GraphSimulation(bridged, forces, 1, { groups: [-1, -1, -1, -1, -1, -1], anchors: [] })
+    const without = new GraphSimulation(bridged, forces, 1)
+    for (let tick = 0; tick < 50; tick += 1) {
+      withNone.tick()
+      without.tick()
+    }
+    expect(withNone.positions()).toEqual(without.positions())
+  })
+
+  it('keeps the clusters when the forces change', () => {
+    const simulation = new GraphSimulation(bridged, forces, 1, clusters)
+    runUntilRest(simulation)
+    simulation.applyForces({ ...forces, linkDistance: 150 })
+    simulation.reheat(0.5)
+    runUntilRest(simulation)
+    expect(distance(simulation.positions(), 0, 5)).toBeGreaterThan(400)
+  })
+})
