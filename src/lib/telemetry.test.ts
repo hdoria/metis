@@ -111,6 +111,19 @@ describe('initSentry', () => {
     expect(sentryMocks.setTag).not.toHaveBeenCalledWith('platform', 'web')
   })
 
+  it('cuts the note window query from desktop events', () => {
+    const beforeSend = initSentryBeforeSend()
+    const event = {
+      request: { url: 'tauri://localhost/?window=note&path=%2FUsers%2Fsumi%2Fnota.md&title=Nota' },
+      breadcrumbs: [{ category: 'navigation', data: { to: 'tauri://localhost/?window=note&title=Nota' } }],
+    }
+
+    expect(beforeSend(event)).toEqual({
+      request: { url: 'tauri://localhost/' },
+      breadcrumbs: [{ category: 'navigation', data: { to: 'tauri://localhost/' } }],
+    })
+  })
+
   it('passes the configured environment to the SDK', () => {
     vi.stubEnv('VITE_SENTRY_DSN', 'https://public@example.ingest.sentry.io/123456')
     vi.stubEnv('VITE_SENTRY_ENVIRONMENT', 'verification')

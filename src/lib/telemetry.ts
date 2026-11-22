@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/react'
 import { resolveFrontendTelemetryConfig, type FrontendTelemetryConfig } from './telemetryConfig'
 import { WEB_PLATFORM_TAG, withWebPrivacy } from './webSentry'
+import { stripPostHogEventUrls, stripSentryEventUrls } from './telemetryUrls'
 import { redactPathText } from './sensitiveTextRedaction'
 import {
   hasActiveWhiteboardPlatformPermissionGuard,
@@ -258,6 +259,7 @@ function scrubSentryEvent(event: Sentry.ErrorEvent, hint?: Sentry.EventHint): Se
   scrubEventMessage(event)
   scrubExceptionValues(event)
   scrubBreadcrumbMessages(event)
+  stripSentryEventUrls(event)
 
   return event
 }
@@ -323,6 +325,7 @@ export async function initPostHog(anonymousId: AnonymousTelemetryId, releaseChan
     capture_pageview: false,
     persistence: 'memory',
     disable_session_recording: true,
+    before_send: stripPostHogEventUrls,
   })
   posthog.identify(anonymousId, releaseChannel ? { release_channel: releaseChannel } : undefined)
   posthogInstance = posthog

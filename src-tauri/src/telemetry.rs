@@ -7,10 +7,40 @@ use std::sync::Mutex;
 /// Global Sentry guard — must live for the duration of the app.
 static SENTRY_GUARD: Mutex<Option<sentry::ClientInitGuard>> = Mutex::new(None);
 
-/// Scrub absolute file paths from a string to prevent vault content leakage.
+/// Scrub absolute file paths from a string to prevent vault content leakage. Folder names can
+/// have spaces ("Meu Acervo"), so a space does not end a path; the redaction may swallow a few
+/// words after it, which is the safe side.
 fn scrub_paths(input: &str) -> String {
-    let re = Regex::new(r"(?:/[\w.-]+){2,}|[A-Z]:\\[\w\\.-]+").unwrap();
+    let re = Regex::new(r"(?:/[\w .-]+){2,}|[A-Z]:\\[\w\\. -]+").unwrap();
     re.replace_all(input, "<redacted-path>").to_string()
+}
+
+fn scrub_optional(text: &mut Option<String>) {
+    if let Some(value) = text {
+        *value = scrub_paths(value);
+    }
+}
+
+/// Paths reach a native event through the message, the log entry, the exception value (the panic
+/// integration puts the panic text there) and breadcrumb messages, so all of them are scrubbed.
+fn scrub_event(
+    mut event: sentry::protocol::Event<'static>,
+) -> Option<sentry::protocol::Event<'static>> {
+    scrub_optional(&mut event.message);
+    if let Some(entry) = event.logentry.as_mut() {
+        entry.message = scrub_paths(&entry.message);
+    }
+    event
+        .exception
+        .values
+        .iter_mut()
+        .for_each(|exception| scrub_optional(&mut exception.value));
+    event
+        .breadcrumbs
+        .values
+        .iter_mut()
+        .for_each(|breadcrumb| scrub_optional(&mut breadcrumb.message));
+    Some(event)
 }
 
 fn normalize_embedded_env(raw: Option<&str>) -> Option<String> {
@@ -115,12 +145,7 @@ pub fn init_sentry_from_settings() -> bool {
         release: sentry_release_for_build(option_env!("SENTRY_RELEASE"), build_version),
         environment: sentry_environment_for_build(option_env!("SENTRY_ENVIRONMENT")),
         send_default_pii: false,
-        before_send: Some(std::sync::Arc::new(|mut event| {
-            if let Some(ref mut msg) = event.message {
-                *msg = scrub_paths(msg);
-            }
-            Some(event)
-        })),
+        before_send: Some(std::sync::Arc::new(scrub_event)),
         ..Default::default()
     });
 
@@ -162,6 +187,41 @@ mod tests {
         assert_eq!(
             scrub_paths("Error at C:\\Users\\test\\doc.md"),
             "Error at <redacted-path>"
+        );
+    }
+
+    #[test]
+    fn test_scrub_paths_with_spaces() {
+        let scrubbed = scrub_paths("Error at /Users/sumi/Meu Acervo/projeto lins.md");
+        assert!(scrubbed.starts_with("Error at <redacted-path>"));
+        assert!(!scrubbed.contains("Acervo") && !scrubbed.contains("lins"));
+    }
+
+    #[test]
+    fn test_scrub_event_covers_panic_value_log_entry_and_breadcrumbs() {
+        use sentry::protocol::{Breadcrumb, Event, Exception, LogEntry};
+        let mut event = Event::default();
+        event.message = Some("failed on /Users/sumi/Acervo/a.md".into());
+        event.logentry = Some(LogEntry {
+            message: "read /Users/sumi/Acervo/b.md".into(),
+            params: vec![],
+        });
+        event.exception.values.push(Exception {
+            ty: "panic".into(),
+            value: Some("could not open /Users/sumi/Meu Acervo/c.md".into()),
+            ..Default::default()
+        });
+        event.breadcrumbs.values.push(Breadcrumb {
+            message: Some("saved /home/sumi/acervo/d.md".into()),
+            ..Default::default()
+        });
+
+        let scrubbed = scrub_event(event).expect("event is kept");
+        let text = format!("{scrubbed:?}");
+        assert!(!text.contains("sumi"), "a path survived: {text}");
+        assert_eq!(
+            scrubbed.exception.values[0].value.as_deref(),
+            Some("could not open <redacted-path>")
         );
     }
 
