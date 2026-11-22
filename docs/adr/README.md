@@ -16,3 +16,11 @@ These are the decisions Métis is built on. Each record says what I chose, why, 
 | [0010](0010-signed-desktop-updates-from-metisapp.md) | Signed desktop updates from metisapp.com.br | accepted |
 | [0011](0011-crash-reports-and-analytics-are-opt-in.md) | Crash reports and analytics are opt-in | accepted |
 | [0012](0012-en-json-is-the-canonical-locale-keyset.md) | en.json is the canonical locale keyset | accepted |
+| [0013](0013-metis-keeps-its-own-palette.md) | Métis keeps its own palette and skips the upstream color system | accepted |
+| [0301](0301-note-collection-layouts.md) | Note collections use registered layouts | accepted |
+| [0302](0302-kanban-layout-owns-the-workspace.md) | Non-list layouts own the workspace and declare their header controls | active |
+| [0303](0303-calendar-collection-layout.md) | Calendar collection layout and per-layout renderer bindings | active |
+| [0304](0304-graph-collection-layout-behind-a-flag.md) | Graph collection layout on sigma.js, released behind the graph_layout flag | active |
+| [0306](0306-live-graph-interaction-with-d3-force-in-a-worker.md) | Live graph interaction: d3-force in a worker, sigma node drag, animated emphasis and zoom-aware labels | active |
+
+Numbers 0001 to 0299 are decisions made for Métis. Numbers from 0301 come from upstream Tolaria and keep its numbering, so later ports line up; Métis never writes a new record in that range.

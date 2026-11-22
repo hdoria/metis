@@ -10,6 +10,10 @@ For Codacy configuration or coverage uploads, read docs/codacy.md. Preserve cove
 
 For macOS packaging or release automation, read docs/macos-release.md. Use the shared draft-only pipeline, preserve Sentry asset/symbol matching, and verify both the disk image and its mounted app. Keep public distribution pending the continued whiteboard license.
 
+## Architecture decisions
+
+Read `docs/adr/` before changing an area it covers. Write an ADR (`/create-adr`) in the same commit as a decision that is hard to reverse, would look strange without context, and had a real alternative: storage, sync, platform targets, major dependencies, privacy or security boundaries, deliberate departures from upstream Tolaria. Skip it for fixes, styling and refactors. Never rewrite an accepted ADR; supersede it. Métis numbers its own records below 0300; ported upstream ADRs keep their numbers from 0301.
+
 ## Identity and privacy
 
 Use Métis in display text and metis in machine identifiers. Keep configuration in io.github.hdoria.metis. Never read another application's secrets or modify its settings. Test only disposable vaults. Preserve LICENSE and dependency licenses. Keep applicable component notices in site/landing/public/creditos.html, and include that page in distribution resources.

@@ -7,10 +7,10 @@ Write an ADR when a change sets a rule future code has to follow: where data is 
 1. Find the next number:
 
    ```bash
-   ls docs/adr | grep -oE '^[0-9]{4}' | sort -n | tail -1
+   ls docs/adr | grep -oE '^0[0-2][0-9]{2}' | sort -n | tail -1
    ```
 
-   Add one and pad to four digits. With no records, start at `0001`.
+   Add one and pad to four digits. Métis records use 0001 to 0299; 0301 and up are ADRs ported from upstream Tolaria with their original numbers, so never pick a number from that range.
 
 2. Create `docs/adr/NNNN-kebab-title.md`:
 
