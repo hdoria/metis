@@ -1,0 +1,32 @@
+# Based on PopcodeMobile/coding-standards/.editorconfig, adapted for Métis.
+# Editors, IDEs and coding agents agree on line endings and indentation before any tool runs.
+# TypeScript, JavaScript, CSS and JSON leave indent_style unset: files ported from upstream Tolaria
+# use tabs and the rest use two spaces, and an editor must not convert either (see AGENTS.md,
+# "Divergences from the Popcode standard").
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+[*.{js,jsx,mjs,cjs,ts,tsx,css,json,jsonc}]
+indent_style = unset
+indent_size = 2
+
+[*.rs]
+indent_size = 4
+
+[*.{yml,yaml}]
+indent_size = 2
+
+[*.{md,markdown}]
+# Markdown uses trailing spaces for hard line breaks
+trim_trailing_whitespace = false
+
+[Makefile]
+indent_style = tab

@@ -1,0 +1,124 @@
+#!/usr/bin/env sh
+# Copied from PopcodeMobile/coding-standards commits/commit-msg.sh: Conventional Commits check, no runtime.
+# Runs through core.hooksPath=.githooks (set up by pnpm codescene:setup). Keep in sync with the standard.
+
+msg_file="$1"
+# CR de fim de linha (CRLF) nao conta, como no parser do commitlint.
+header=$(head -n 1 "$msg_file" | tr -d '\r')
+
+# Excecoes por formato, exercitadas contra o commitlint real. Um prefixo
+# como "Revertendo" ou "Mergear" nao identifica uma mensagem automatica.
+automatic='^(Merge (branch|tag|remote-tracking branch) .+|Merge pull request( #[0-9]+ from .+)?|Merge .+ into .+|Merged (in .+|.+ (in|into) .+|PR .+: .+)|[Rr]evert .+|[Rr]eapply .+|(amend|fixup|squash)! .+)$'
+if printf '%s\n' "$header" | grep -qE "$automatic"; then
+  exit 0
+fi
+
+pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9_.-]+\))?!?: .+'
+
+if ! printf '%s' "$header" | grep -qE "$pattern"; then
+  echo "Mensagem de commit fora do padrao Conventional Commits."
+  echo ""
+  echo "  Formato: <tipo>(<escopo opcional>): <descricao>"
+  echo "  Tipos:   feat fix docs style refactor perf test build ci chore revert"
+  echo "  Exemplo: fix(auth): trata 401 sem derrubar a sessao"
+  echo ""
+  echo "  Recebido: $header"
+  exit 1
+fi
+
+# UTF-16 alinha a contagem com String.length usada pelo commitlint (inclui emoji).
+# Limite 72, o padrao da casa (decisao Hugo Doria, 2026-09-24, revogada em 2026-10-16).
+# Mude junto: commits/commitlint.config.cjs, commits/README.md e ai/*/AGENTS.md.
+header_max=72
+header_units=$(printf '%s' "$header" | iconv -f UTF-8 -t UTF-16LE | wc -c)
+header_length=$((header_units / 2))
+if [ "$header_length" -gt "$header_max" ]; then
+  echo "Cabecalho do commit tem $header_length unidades UTF-16. O limite e $header_max."
+  echo "  Recebido: $header"
+  exit 1
+fi
+
+subject=${header#*: }
+if ! printf '%s' "$subject" | grep -q '[^[:space:]]'; then
+  echo "A descricao do commit nao pode ficar vazia."
+  exit 1
+fi
+if printf '%s' "$header" | grep -q '[[:space:]]$'; then
+  echo "O cabecalho nao pode terminar com espaco."
+  exit 1
+fi
+case "$subject" in
+  *.) echo "A descricao do commit nao pode terminar com ponto."; exit 1 ;;
+esac
+
+# subject-case do commitlint preserva nomes entre aspas e nao verifica caixa
+# quando a descricao comeca por digito ou simbolo. Imperativo exige revisao.
+# Variantes latinas explicitas mantem portugues correto tambem com LC_ALL=C
+# e implementacoes BusyBox/mawk sem conversao Unicode em tolower().
+latin_upper='À|Á|Â|Ã|Ä|Å|Æ|Ç|È|É|Ê|Ë|Ì|Í|Î|Ï|Ð|Ñ|Ò|Ó|Ô|Õ|Ö|Ø|Ù|Ú|Û|Ü|Ý|Þ'
+latin_lower='à|á|â|ã|ä|å|æ|ç|è|é|ê|ë|ì|í|î|ï|ð|ñ|ò|ó|ô|õ|ö|ø|ù|ú|û|ü|ý|þ|ÿ'
+if printf '%s' "$subject" | grep -qE "^([[:alpha:]]|$latin_upper|$latin_lower)"; then
+  unquoted=$(printf '%s\n' "$subject" | awk '{
+    gsub(/`[^`]*`|"[^"]*"|\047[^\047]*\047/, "")
+    print
+  }')
+  if printf '%s' "$unquoted" | grep -qE "[[:upper:]]|$latin_upper"; then
+    echo "A descricao deve usar minusculas fora de nomes entre aspas."
+    exit 1
+  fi
+fi
+
+# Corpo e rodape, com a regra do commitlint: linha em branco depois do cabecalho
+# (body-leading-blank), linha em branco antes do rodape (footer-leading-blank) e no
+# maximo 100 unidades UTF-16 por linha (body/footer-max-line-length). Linha com URL
+# (\bhttps?://, como no commitlint) fica fora do limite. O limite de 72
+# vale so para o cabecalho. Comentarios do git (#) e o diff do commit -v nao contam.
+# Rodape, como no parser do commitlint: a primeira linha "Token: valor" (token sem
+# espaco, ou BREAKING CHANGE) ou "palavra #ref".
+body_max=100
+footer_start='^(BREAKING CHANGE|[A-Za-z0-9_-]+): |^[A-Za-z0-9_-]+ #[^[:space:]]'
+# No hook, o git ainda nao tirou os comentarios (#) e o diff do commit -v: eles nao
+# contam. Num commit ja gravado (faixa de push ou PR), "#" e conteudo: com
+# COMMIT_MSG_KEEP_COMMENTS=1 a linha e medida, como no commitlint --from/--to.
+if [ "${COMMIT_MSG_KEEP_COMMENTS:-}" = 1 ]; then
+  body=$(sed -n '2,$p' "$msg_file" | tr -d '\r')
+else
+  body=$(sed -n '2,$p' "$msg_file" | tr -d '\r' | sed '/^# -\{24\} >8 -\{24\}$/,$d' | grep -v '^#')
+fi
+if [ -n "$(printf '%s' "$body" | tr -d '[:space:]')" ]; then
+  if [ -n "$(printf '%s\n' "$body" | head -n 1)" ]; then
+    echo "Deixe uma linha em branco entre o cabecalho e o corpo."
+    exit 1
+  fi
+  line_number=1
+  long_line=
+  footer_seen=
+  previous=
+  while IFS= read -r line; do
+    line_number=$((line_number + 1))
+    if [ -z "$footer_seen" ] && [ "$line_number" -gt 2 ] && printf '%s\n' "$line" | grep -qE "$footer_start"; then
+      footer_seen=1
+      if [ -n "$previous" ]; then
+        echo "Deixe uma linha em branco antes do rodape (linha $line_number: $line)."
+        exit 1
+      fi
+    fi
+    previous=$line
+    if printf '%s' "$line" | grep -qE '(^|[^[:alnum:]_])https?://[^[:space:]]'; then
+      continue
+    fi
+    line_units=$(printf '%s' "$line" | iconv -f UTF-8 -t UTF-16LE | wc -c)
+    if [ $((line_units / 2)) -gt "$body_max" ]; then
+      long_line="$line_number:$((line_units / 2))"
+      break
+    fi
+  done <<EOF
+$body
+EOF
+  if [ -n "$long_line" ]; then
+    echo "A linha ${long_line%%:*} do commit tem ${long_line#*:} unidades UTF-16. O limite do corpo e $body_max; quebre a linha."
+    exit 1
+  fi
+fi
+
+exit 0
