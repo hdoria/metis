@@ -56,7 +56,7 @@ export default function PrivacyPage() {
           <h3>Relatórios de erro e de uso</h3>
           <p>Vêm desligados. No computador, o app pergunta no primeiro uso se você quer enviar. No celular, você liga nas configurações. Se você aceitar, os relatórios de erro vão pro Sentry e as estatísticas de uso podem ir pro PostHog.</p>
           <p>Os relatórios de erro levam um identificador aleatório criado no seu aparelho, a versão do app, o sistema operacional, a arquitetura e, no app de computador, o nome do computador. As estatísticas de uso levam o mesmo identificador, o canal de versão, qual recurso você usou e dados do navegador interno do app, como tamanho de tela e fuso horário. Dois eventos levam o apelido do acervo ou, se você não deu apelido, o nome da pasta.</p>
-          <p>O texto das notas não vai junto. O Métis tenta apagar caminhos de arquivos das mensagens de erro antes do envio, mas um relatório ou evento enviado de uma nota aberta em janela separada pode levar o endereço dessa janela, com o caminho e o título da nota. Se isso te incomoda, deixe os dois desligados.</p>
+          <p>O texto das notas não vai junto. Antes do envio, o Métis apaga os caminhos de arquivos que encontra nas mensagens de erro e tira do endereço das janelas o caminho e o título da nota aberta.</p>
           <p>O serviço que recebe o envio vê o endereço IP de onde ele saiu, como em qualquer conexão. Você desliga os dois em Configurações, na seção Telemetria.</p>
 
           <h3>Inteligência artificial</h3>
