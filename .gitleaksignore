@@ -1,0 +1,5 @@
+# False positives only. A real secret is revoked and removed, never listed here (docs/ci.md).
+# minified TenTap editor bundle; the match is a function name
+apps/mobile/src/components/workspace/MobileWysiwygTentapEditorHtml.ts:generic-api-key:2
+# example token for the local dev server
+apps/server/README.md:curl-auth-header:85
