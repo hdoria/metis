@@ -39,6 +39,8 @@ interface FrameSource {
   written: WeakMap<LabelChip, ChipState | null>
   order: readonly string[]
   forced: ReadonlySet<string>
+  /** Best-connected notes that keep their label at any zoom (All links only). */
+  landmarks: ReadonlySet<string>
 }
 
 /** Labels hang below the node, so a node this far outside the canvas can't have a visible label. */
@@ -59,7 +61,7 @@ interface CandidateContext extends FrameSource {
 
 /** The node's label candidate this frame, or null when it has no chip, isn't drawn, or is far off-screen. */
 function candidateFor(context: CandidateContext, id: string): LabelCandidate | null {
-  const { renderer, chips, forced } = context
+  const { renderer, chips, forced, landmarks } = context
   const graph = renderer.getGraph()
   const chip = chips.get(id)
   const display = graph.hasNode(id) ? renderer.getNodeDisplayData(id) : undefined
@@ -67,14 +69,14 @@ function candidateFor(context: CandidateContext, id: string): LabelCandidate | n
   const point = renderer.graphToViewport(graph.getNodeAttributes(id) as { x: number; y: number })
   const isForced = forced.has(id)
   if (!isForced && !isNearViewport(point, context.viewport)) return null
-  return { id, x: point.x, y: point.y, radius: display.size / context.zoomScale, width: labelWidth(chip), forced: isForced }
+  return { id, x: point.x, y: point.y, radius: display.size / context.zoomScale, width: labelWidth(chip), forced: isForced, landmark: landmarks.has(id) }
 }
 
-/** Candidates in priority order; zoomed out past the fade only the forced ones (which come first) are needed. */
+/** Candidates in priority order; zoomed out past the fade only the forced ones and landmarks are needed. */
 function frameCandidates(source: FrameSource, forcedOnly: boolean): LabelCandidate[] {
-  const { renderer, order, forced } = source
+  const { renderer, order, forced, landmarks } = source
   const context = { ...source, viewport: renderer.getDimensions(), zoomScale: renderer.getSetting('zoomToSizeRatioFunction')(renderer.getCamera().ratio) }
-  const ids = forcedOnly ? order.filter((id) => forced.has(id)) : order
+  const ids = forcedOnly ? order.filter((id) => forced.has(id) || landmarks.has(id)) : order
   return ids.map((id) => candidateFor(context, id)).filter((candidate): candidate is LabelCandidate => candidate !== null)
 }
 
@@ -115,12 +117,12 @@ function measureChips(chips: Map<string, LabelChip>) {
 }
 
 export function placeFrame(source: PlaceSource) {
-  const { renderer, chips, forced, written } = source
+  const { renderer, chips, forced, landmarks, written } = source
   measureChips(chips)
   const opacity = labelZoomOpacity(renderer.getCamera().ratio, source.threshold)
   const candidates = frameCandidates(source, opacity === 0)
   const placed = placeLabels(candidates, candidates, { viewport: renderer.getDimensions(), allowUnforced: opacity > 0, sides: source.sides })
-  for (const [id, chip] of chips) writeChip(chip, placed.get(id), forced.has(id) ? 1 : opacity, written)
+  for (const [id, chip] of chips) writeChip(chip, placed.get(id), forced.has(id) || landmarks.has(id) ? 1 : opacity, written)
 }
 
 /** Hover grows a chip and dims the others through CSS transitions; set once per emphasis change, not per frame. */

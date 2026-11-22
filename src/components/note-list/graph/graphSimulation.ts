@@ -37,6 +37,8 @@ const VELOCITY_DECAY = 0.4
 const REPEL_SCALE = 30
 const CENTER_SCALE = 0.1
 const REPEL_DISTANCE_MAX = 2000
+/** All links repels harder as the vault grows: a graph of this many notes or fewer keeps the base repulsion. */
+const REPEL_REFERENCE_NODES = 150
 /** How hard a note is pulled toward the anchor of its group, against CENTER_SCALE for the centre. */
 const CLUSTER_PULL = 0.25
 /** Links between two different groups keep this share of their strength. */
@@ -48,6 +50,11 @@ function linkStrength(forces: GraphForces, degrees: readonly number[], clusters:
   const groupOf = (end: LayoutLink['source']) => clusters?.groups.at((end as LayoutNode).index ?? 0) ?? -1
   const crossGroup = (link: LayoutLink) => groupOf(link.source) >= 0 && groupOf(link.target) >= 0 && groupOf(link.source) !== groupOf(link.target)
   return (link: LayoutLink) => (forces.linkForce / Math.max(1, Math.min(degreeOf(link.source), degreeOf(link.target)))) * (crossGroup(link) ? CROSS_GROUP_LINK_SCALE : 1)
+}
+
+/** Many-body repulsion multiplier: Map mode keeps the base strength, All links grows with the square root of the note count. */
+export function repulsionScale(nodes: readonly unknown[], clusters: GraphClusters | null): number {
+  return clusters ? 1 : Math.max(1, Math.sqrt(nodes.length / REPEL_REFERENCE_NODES))
 }
 
 function isUsableEdge(source: number, target: number, nodeCount: number): boolean {
@@ -104,7 +111,7 @@ export class GraphSimulation {
     const { clusters } = this
     this.simulation
       .force('link', forceLink<LayoutNode, LayoutLink>(this.links).distance(forces.linkDistance).strength(linkStrength(forces, this.degrees, clusters)))
-      .force('charge', forceManyBody<LayoutNode>().strength(-forces.repelForce * REPEL_SCALE).distanceMax(REPEL_DISTANCE_MAX))
+      .force('charge', forceManyBody<LayoutNode>().strength(-forces.repelForce * REPEL_SCALE * repulsionScale(this.nodes, clusters)).distanceMax(REPEL_DISTANCE_MAX))
       .force('x', forceX<LayoutNode>((node) => this.anchorOf(node, 0)).strength((node) => (this.groupOf(node) >= 0 ? CLUSTER_PULL : center)))
       .force('y', forceY<LayoutNode>((node) => this.anchorOf(node, 1)).strength((node) => (this.groupOf(node) >= 0 ? CLUSTER_PULL : center)))
   }

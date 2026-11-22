@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_GRAPH_SETTINGS } from '../../../collections/graphSettings'
-import { DRAG_ALPHA_TARGET, type GraphForces, type GraphLayoutSnapshot, GraphSimulation } from './graphSimulation'
+import { DRAG_ALPHA_TARGET, type GraphForces, type GraphLayoutSnapshot, GraphSimulation, repulsionScale } from './graphSimulation'
 
 const forces: GraphForces = {
   centerForce: DEFAULT_GRAPH_SETTINGS.centerForce,
@@ -115,5 +115,40 @@ describe('GraphSimulation with clusters', () => {
     simulation.reheat(0.5)
     runUntilRest(simulation)
     expect(distance(simulation.positions(), 0, 5)).toBeGreaterThan(400)
+  })
+
+  describe('repulsion by size', () => {
+    function ring(count: number): GraphLayoutSnapshot {
+      const positions = Array.from({ length: count }, (_, index) => [Math.cos(index) * 20, Math.sin(index) * 20]).flat()
+      return { ids: Array.from({ length: count }, (_, index) => `n${index}`), positions, edges: [] }
+    }
+
+    function spread(simulation: GraphSimulation): number {
+      for (let tick = 0; tick < 30; tick += 1) simulation.tick()
+      const positions = simulation.positions()
+      const radii = Array.from({ length: positions.length / 2 }, (_, index) => Math.hypot(positions[index * 2], positions[index * 2 + 1]))
+      return radii.reduce((sum, radius) => sum + radius, 0) / radii.length
+    }
+
+    const notes = (count: number) => Array.from({ length: count })
+
+    it('grows with the note count in All links, from 1x at 150 notes or fewer', () => {
+      expect(repulsionScale(notes(40), null)).toBe(1)
+      expect(repulsionScale(notes(150), null)).toBe(1)
+      expect(repulsionScale(notes(1480), null)).toBeCloseTo(3.14, 1)
+      expect(repulsionScale(notes(1480), null)).toBeGreaterThan(repulsionScale(notes(600), null))
+    })
+
+    it('spreads a large All links graph further than the same graph in Map mode, which keeps the base repulsion', () => {
+      const snapshot = ring(600)
+      const allLinks = spread(new GraphSimulation(snapshot, forces, 1))
+      const map = spread(new GraphSimulation(snapshot, forces, 1, { groups: Array(600).fill(-1), anchors: [] }))
+      expect(allLinks).toBeGreaterThan(map * 1.2)
+    })
+
+    it('leaves a small graph exactly as before in both modes', () => {
+      const small = (clusters: ConstructorParameters<typeof GraphSimulation>[3]) => spread(new GraphSimulation(snapshot, forces, 1, clusters))
+      expect(small(null)).toBeCloseTo(small({ groups: [-1, -1, -1, -1], anchors: [] }), 6)
+    })
   })
 })

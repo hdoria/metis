@@ -5,7 +5,7 @@ import { NoteTitleIcon } from '../../NoteTitleIcon'
 import { getTypeIcon } from '../../note-item/typeIcon'
 import { chipMap, type ChipState, type LabelChip, labelOrder, markEmphasis, type PlaceSource, placeFrame } from './graphLabelFrame'
 import type { LabelSide } from './graphLabelPlacement'
-import { forcedLabels, LABEL_DOM_LIMIT, type LabelEmphasis, labelledNodes, rankLabels } from './graphLabelRanking'
+import { forcedLabels, LABEL_DOM_LIMIT, type LabelEmphasis, labelledNodes, landmarkLabels, rankLabels } from './graphLabelRanking'
 import type { GraphNodeModel } from './graphModel'
 import type { GraphRenderer } from './graphRenderer'
 
@@ -16,6 +16,8 @@ interface GraphLabelsProps {
   selectedNotePath: string | null
   emphasis: LabelEmphasis
   textFadeThreshold: number
+  /** All links: the best-connected notes keep a label at every zoom. */
+  landmarks: boolean
 }
 
 interface TypeGlyph {
@@ -38,14 +40,15 @@ const LabelIcon = memo(function LabelIcon({ icon, glyph }: { icon: string | null
 /**
  * Title chips under the nodes, placed after every sigma frame by moving the DOM directly (no React render
  * per frame). Labels fade out as the camera zooms out past the threshold, except the hovered, open and
- * focused notes. The layer ignores the pointer so wheel zoom and drag reach the canvas.
+ * focused notes and, in All links, the landmarks. The layer ignores the pointer so wheel zoom and drag reach the canvas.
  */
-export function GraphLabels({ renderer, nodes, typeEntryMap, selectedNotePath, emphasis, textFadeThreshold }: GraphLabelsProps) {
+export function GraphLabels({ renderer, nodes, typeEntryMap, selectedNotePath, emphasis, textFadeThreshold, landmarks }: GraphLabelsProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const writtenRef = useRef(new WeakMap<LabelChip, ChipState | null>())
   const sidesRef = useRef(new Map<string, LabelSide>())
   const ranked = useMemo(() => rankLabels(nodes), [nodes])
   const forced = useMemo(() => forcedLabels(emphasis, selectedNotePath), [emphasis, selectedNotePath])
+  const landmarkIds = useMemo(() => new Set(landmarkLabels(ranked, forced, landmarks)), [ranked, forced, landmarks])
   const forcedKey = ranked.length > LABEL_DOM_LIMIT ? forced.join('\n') : ''
   // Past the DOM limit the chip list follows the forced notes; below it, hovering never re-renders the chips.
   const labelled = useMemo(() => labelledNodes(ranked, new Set(forcedKey.split('\n'))), [ranked, forcedKey])
@@ -54,7 +57,7 @@ export function GraphLabels({ renderer, nodes, typeEntryMap, selectedNotePath, e
     const container = containerRef.current
     if (!container) return
     const chips = chipMap(container)
-    const source: PlaceSource = { renderer, chips, written: writtenRef.current, order: labelOrder(ranked, forced), forced: new Set(forced), threshold: textFadeThreshold, sides: sidesRef.current }
+    const source: PlaceSource = { renderer, chips, written: writtenRef.current, order: labelOrder(ranked, forced), forced: new Set(forced), landmarks: landmarkIds, threshold: textFadeThreshold, sides: sidesRef.current }
     markEmphasis(chips, emphasis)
     const place = () => placeFrame(source)
     place()
@@ -62,7 +65,7 @@ export function GraphLabels({ renderer, nodes, typeEntryMap, selectedNotePath, e
     return () => {
       renderer.off('afterRender', place)
     }
-  }, [emphasis, forced, labelled, ranked, renderer, textFadeThreshold])
+  }, [emphasis, forced, labelled, landmarkIds, ranked, renderer, textFadeThreshold])
 
   // Hover and focus changes re-place the chips without re-rendering a thousand of them.
   const chips = useMemo(() => labelled.map(({ id, entry }) => (

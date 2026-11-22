@@ -84,6 +84,7 @@ function GraphOverlays({ renderer, visible, settings, typeEntryMap, selectedNote
           selectedNotePath={selectedNotePath}
           emphasis={emphasis}
           textFadeThreshold={settings.textFadeThreshold + (communities ? MAP_TEXT_FADE_SHIFT : 0)}
+          landmarks={settings.mode !== 'map'}
         />
       )}
       <GraphZoomControls

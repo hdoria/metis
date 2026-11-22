@@ -1,3 +1,4 @@
+import { DEFAULT_GRAPH_SETTINGS } from '../../../collections/graphSettings'
 import { act, fireEvent, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import GraphCanvas from './GraphCanvas'
@@ -51,7 +52,7 @@ describe('GraphCanvas interaction', () => {
   })
 
   it('fades everything outside the focused neighbourhood and keeps its labels at any zoom', async () => {
-    renderCanvas({ selectedNotePath: ada.path, panelOpen: true })
+    renderCanvas({ selectedNotePath: ada.path, panelOpen: true, settings: { ...DEFAULT_GRAPH_SETTINGS, mode: 'map' } })
     pressStage({ sigmaEvent: 'downNode', node: ada.path, release: { clientX: 10, clientY: 10 } })
     await nextFrames()
     const { graph } = lastRenderer()

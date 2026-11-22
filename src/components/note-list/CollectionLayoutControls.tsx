@@ -207,6 +207,13 @@ export function CollectionLayoutHeaderControls(
 	const { controls } = getCollectionLayout(layout);
 	return (
 		<>
+			{controls.includes("graphMode") && graph && (
+				<GraphModeSwitch
+					mode={graph.settings.mode}
+					locale={locale}
+					onChange={(mode) => graph.onChange({ mode })}
+				/>
+			)}
 			<LayoutMenu
 				layout={layout}
 				locale={locale}
@@ -227,13 +234,6 @@ export function CollectionLayoutHeaderControls(
 					{...calendar}
 					locale={locale}
 					triggerClassName={triggerClassName}
-				/>
-			)}
-			{controls.includes("graphMode") && graph && (
-				<GraphModeSwitch
-					mode={graph.settings.mode}
-					locale={locale}
-					onChange={(mode) => graph.onChange({ mode })}
 				/>
 			)}
 			{controls.includes("graphFilters") && graph && (

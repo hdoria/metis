@@ -4,6 +4,8 @@ import { DEFAULT_GRAPH_SETTINGS } from '../../../collections/graphSettings'
 import GraphCanvas from './GraphCanvas'
 import { lastRenderer, resetGraphCanvasDoubles } from './graphCanvasDoubles'
 import { ada, label, launch, loner, placeNodes, renderCanvas } from './graphCanvasTestSupport'
+import { makeEntry } from '../../../test-utils/noteListTestUtils'
+import type { GraphNodeModel, VisibleGraph } from './graphModel'
 
 vi.mock('../../../lib/telemetry', async () => (await import('./graphCanvasDoubles')).telemetryModule)
 vi.mock('./graphLayoutClient', async () => (await import('./graphCanvasDoubles')).layoutClientModule)
@@ -46,7 +48,7 @@ describe('GraphCanvas labels', () => {
   })
 
   it('drops unforced labels when zoomed out past the fade threshold, keeping the open note', () => {
-    renderCanvas({ selectedNotePath: ada.path })
+    renderCanvas({ selectedNotePath: ada.path, settings: { ...DEFAULT_GRAPH_SETTINGS, mode: 'map' } })
     lastRenderer().camera.ratio = 40
     placeNodes({ [launch.path]: { x: 100, y: 50 }, [ada.path]: { x: 300, y: 50 }, [loner.path]: { x: 500, y: 50 } })
     expect(label('Launch').style.display).toBe('none')
@@ -59,5 +61,35 @@ describe('GraphCanvas labels', () => {
     for (const chip of screen.getAllByTestId('graph-label')) chip.dataset.width = '80'
     placeNodes({ [launch.path]: { x: 100, y: 50 }, [ada.path]: { x: 110, y: 52 }, [loner.path]: { x: 600, y: 300 } })
     expect([label('Launch').style.display, label('Ada').style.display].sort()).toEqual(['', 'none'])
+  })
+
+  describe('landmarks', () => {
+    const count = 30
+    const notes: GraphNodeModel[] = Array.from({ length: count }, (_, index) => {
+      const entry = makeEntry({ path: `/v/n${index}.md`, title: `Note ${String(index).padStart(2, '0')}` })
+      return { id: entry.path, entry, typeKey: '', degree: count - index, size: 5 }
+    })
+    const spread = Object.fromEntries(notes.map(({ id }, index) => [id, { x: 40 + (index % 10) * 120, y: 40 + Math.floor(index / 10) * 120 }]))
+    const visibleNotes: VisibleGraph = { nodes: notes, edges: [] }
+
+    function zoomedOut(mode: 'links' | 'map') {
+      renderCanvas({ visible: visibleNotes, settings: { ...DEFAULT_GRAPH_SETTINGS, mode } })
+      lastRenderer().camera.ratio = 40
+      placeNodes(spread)
+    }
+
+    it('keeps the best-connected labels at every zoom in All links, and fades the rest', () => {
+      zoomedOut('links')
+      expect(label('Note 00').style.display).toBe('')
+      expect(label('Note 00').style.opacity).toBe('1')
+      expect(label('Note 24').style.display).toBe('')
+      expect(label('Note 25').style.display).toBe('none')
+      expect(label('Note 29').style.display).toBe('none')
+    })
+
+    it('has no landmarks in Map mode', () => {
+      zoomedOut('map')
+      expect(label('Note 00').style.display).toBe('none')
+    })
   })
 })

@@ -29,3 +29,13 @@ export function forcedLabels(emphasis: LabelEmphasis, selectedNotePath: string |
   const forced = [emphasis.hovered, selectedNotePath, ...(emphasis.focused ?? [])].filter((id): id is string => Boolean(id))
   return [...new Set(forced)]
 }
+
+/** All links keeps this many best-connected visible notes labelled at every zoom, space permitting. */
+export const LANDMARK_COUNT = 25
+
+/** The best-connected notes (the first of the ranking), minus the forced ones. Map mode has none: its group titles serve. */
+export function landmarkLabels(ranked: readonly GraphNodeModel[], forced: readonly string[], enabled: boolean): string[] {
+  if (!enabled) return []
+  const skip = new Set(forced)
+  return ranked.map((node) => node.id).filter((id) => !skip.has(id)).slice(0, LANDMARK_COUNT)
+}

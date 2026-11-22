@@ -58,4 +58,11 @@ describe('graph label placement', () => {
     expect(labelBoxFor(anchor, 'left').right).toBe(100 - 6 - LABEL_GAP_PX)
     expect(labelBoxFor(anchor, 'right').top).toBe(100 - LABEL_HEIGHT_PX / 2)
   })
+
+  it('shows a landmark zoomed out when it has room, hides it when crowded, and keeps ordinary labels hidden', () => {
+    const landmark = (id: string, x: number, y: number): LabelCandidate => ({ ...candidate(id, x, y), landmark: true })
+    const discs = [{ id: 'crowd', x: 500, y: 320, radius: 6 }]
+    const placed = placeLabels([landmark('a', 100, 100), landmark('b', 500, 300), candidate('c', 300, 100)], discs, frame(false))
+    expect([...placed.keys()]).toEqual(['a'])
+  })
 })

@@ -9,6 +9,8 @@ export interface LabelCandidate {
   width: number
   /** Hovered, open and focused notes keep their label at any zoom and in any crowd. */
   forced: boolean
+  /** A landmark shows at any zoom like a forced label, but still needs room: unplaced, it stays hidden. */
+  landmark?: boolean
 }
 
 export interface NodeDisc {
@@ -117,7 +119,7 @@ class ObstacleGrid {
 /** One frame's placement inputs. `sides` remembers each forced label's side between frames, so it doesn't flip. */
 export interface PlacementFrame {
   viewport: Viewport
-  /** False when zoomed out past the fade: only forced labels show. */
+  /** False when zoomed out past the fade: only forced labels and landmarks show. */
   allowUnforced: boolean
   sides: Map<string, LabelSide>
 }
@@ -147,7 +149,7 @@ function obstacleGrid(discs: readonly NodeDisc[], viewport: Viewport): ObstacleG
 
 function candidateBox(candidate: LabelCandidate, grid: ObstacleGrid, frame: PlacementFrame): LabelBox | undefined {
   if (candidate.forced) return forcedBox(candidate, grid, frame.sides)
-  if (!frame.allowUnforced) return undefined
+  if (!frame.allowUnforced && !candidate.landmark) return undefined
   return unforcedBox(candidate, grid)
 }
 

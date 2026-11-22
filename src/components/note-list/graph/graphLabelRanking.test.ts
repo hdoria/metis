@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeEntry } from '../../../test-utils/noteListTestUtils'
-import { forcedLabels, LABEL_DOM_LIMIT, labelledNodes, rankLabels } from './graphLabelRanking'
+import { forcedLabels, LABEL_DOM_LIMIT, labelledNodes, landmarkLabels, LANDMARK_COUNT, rankLabels } from './graphLabelRanking'
 import type { GraphNodeModel } from './graphModel'
 
 function node(index: number, degree: number): GraphNodeModel {
@@ -29,5 +29,13 @@ describe('graph label eligibility', () => {
   it('orders forced labels hovered, open, then focused, without repeats', () => {
     expect(forcedLabels({ hovered: 'b', focused: new Set(['a', 'b', 'c']), strong: null }, 'a')).toEqual(['b', 'a', 'c'])
     expect(forcedLabels({ hovered: null, focused: null, strong: null }, null)).toEqual([])
+  })
+
+  it('picks the best-connected notes as landmarks, skipping forced ones, and none outside All links', () => {
+    const ranked = rankLabels(Array.from({ length: 40 }, (_, index) => node(index, 100 - index)))
+    const landmarks = landmarkLabels(ranked, ['/v/1.md'], true)
+    expect(landmarks).toHaveLength(LANDMARK_COUNT)
+    expect(landmarks.slice(0, 3)).toEqual(['/v/0.md', '/v/2.md', '/v/3.md'])
+    expect(landmarkLabels(ranked, [], false)).toEqual([])
   })
 })

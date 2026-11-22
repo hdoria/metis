@@ -133,6 +133,21 @@ describe("graph collection layout", () => {
 			filter: "showWikiLinks",
 		});
 	});
+	it("puts the Map and All links switch before the layout button so the icon buttons sit together", async () => {
+		render(<Harness />);
+		act(() =>
+			window.dispatchEvent(
+				new CustomEvent(SET_COLLECTION_LAYOUT_EVENT, { detail: "graph" }),
+			),
+		);
+		await screen.findByTestId("graph-canvas-stub");
+		const modeSwitch = screen.getByTestId("graph-mode-links");
+		const layoutButton = screen.getByTestId("layout-menu-button");
+		expect(
+			modeSwitch.compareDocumentPosition(layoutButton) &
+				Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+	});
 	it("switches between Map and All links from the header and saves the mode with the view", async () => {
 		render(<Harness />);
 		act(() =>
