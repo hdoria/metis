@@ -22,10 +22,10 @@ describe('mobile property display', () => {
       kind: 'number',
       text: '13',
     })
-    expect(mobilePropertyDisplay('Brand color', '#155DFF')).toMatchObject({
-      colorValue: '#155DFF',
+    expect(mobilePropertyDisplay('Brand color', '#17463F')).toMatchObject({
+      colorValue: '#17463F',
       kind: 'color',
-      text: '#155DFF',
+      text: '#17463F',
     })
     expect(mobilePropertyDisplay('Areas', ['Design', 'AI'])).toMatchObject({
       kind: 'list',
