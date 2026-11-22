@@ -1,5 +1,7 @@
 import type Graph from 'graphology'
 import { vi } from 'vitest'
+import type { GraphCommunities } from './graphCommunities'
+import { CommunityTracker } from './graphCommunityTracker'
 
 /** Test doubles for GraphCanvas tests: WebGL is not available in JSDOM, and the live layout runs elsewhere. */
 type Handler = (payload: { node: string }) => void
@@ -16,7 +18,25 @@ export interface FakeRenderer {
 
 export const renderers: FakeRenderer[] = []
 export const layout = { load: vi.fn(), hold: vi.fn(), release: vi.fn(), setForces: vi.fn(), dispose: vi.fn() }
-export const createLayoutController = vi.fn<(graph: unknown, forces: unknown, onFrame: (resting: boolean) => void) => typeof layout>(() => layout)
+type CommunitiesListener = (communities: GraphCommunities) => void
+
+/** What the layout worker does on a map load: detect (or reuse the last detection) and report a new one. */
+function detectOnMapLoad(graph: Graph, onCommunities: CommunitiesListener) {
+  const tracker = new CommunityTracker()
+  return (_alpha: number, options?: { map?: boolean }) => {
+    if (!options?.map) return
+    const ids = graph.nodes()
+    const position = new Map(ids.map((id, index) => [id, index]))
+    const edges = graph.mapEdges((_edge, _attributes, source, target) => [position.get(source) ?? -1, position.get(target) ?? -1]).flat()
+    const { communities, detected } = tracker.track({ ids, titles: ids.map((id) => String(graph.getNodeAttribute(id, 'label'))), edges })
+    if (detected) onCommunities(communities)
+  }
+}
+
+export const createLayoutController = vi.fn<(graph: Graph, forces: unknown, onFrame: (resting: boolean) => void, onCommunities: CommunitiesListener) => typeof layout>((graph, _forces, _onFrame, onCommunities) => {
+  layout.load.mockImplementation(detectOnMapLoad(graph, onCommunities))
+  return layout
+})
 export const zoomGraph = vi.fn()
 export const fitGraph = vi.fn()
 export const revealNodes = vi.fn()

@@ -49,26 +49,47 @@ function seededRandom(seed: number): () => number {
   }
 }
 
+/** The notes of a graph in any order and its links as pairs of positions in `ids`, the shape a layout snapshot has. */
+export interface GraphTopology {
+  ids: readonly string[]
+  /** The title of each note, in `ids` order; names a group after its hub. */
+  titles: readonly string[]
+  /** Flat pairs of positions in `ids`. */
+  edges: readonly number[]
+}
+
+export function topologyOf(visible: VisibleGraph): GraphTopology {
+  const position = new Map(visible.nodes.map((node, index) => [node.id, index]))
+  const edges: number[] = []
+  for (const { source, target } of visible.edges) edges.push(position.get(source) ?? -1, position.get(target) ?? -1)
+  return { ids: visible.nodes.map((node) => node.id), titles: visible.nodes.map((node) => node.entry.title), edges }
+}
+
 /** Notes and links in a canonical order, so the same notes give the same groups whatever order they were listed in. */
-interface CanonicalGraph {
+export interface CanonicalGraph {
   ids: string[]
+  /** The title of each note, in `ids` order. */
+  titles: string[]
   /** Sorted, de-duplicated links as `from * ids.length + to` over the ranks of the sorted ids. */
   pairs: number[]
 }
 
-function canonicalOf(visible: VisibleGraph): CanonicalGraph {
-  const ids = visible.nodes.map((node) => node.id).sort()
-  const rank = new Map(ids.map((id, position) => [id, position]))
+export function canonicalOf({ ids, titles, edges }: GraphTopology): CanonicalGraph {
+  const order = ids.map((_id, position) => position).sort((left, right) => ((ids[left] ?? '') < (ids[right] ?? '') ? -1 : 1))
+  const rank = new Array<number>(ids.length)
+  order.forEach((position, sorted) => {
+    rank[position] = sorted
+  })
   const all: number[] = []
-  for (const { source, target } of visible.edges) {
-    const from = rank.get(source)
-    const to = rank.get(target)
+  for (let at = 0; at < edges.length; at += 2) {
+    const from = rank[edges[at] ?? -1]
+    const to = rank[edges[at + 1] ?? -1]
     if (from === undefined || to === undefined || from === to) continue
     all.push(Math.min(from, to) * ids.length + Math.max(from, to))
   }
   all.sort((left, right) => left - right)
   const pairs = all.filter((pair, position) => pair !== all[position - 1])
-  return { ids, pairs }
+  return { ids: order.map((position) => ids[position] ?? ''), titles: order.map((position) => titles[position] ?? ''), pairs }
 }
 
 function louvainGraph({ ids, pairs }: CanonicalGraph): Graph {
@@ -89,7 +110,11 @@ function foldHash(lanes: [number, number], value: number) {
  * are not in it, so saving a note or moving a slider leaves it alone and the groups stay as they were.
  */
 export function structureKey(visible: VisibleGraph): string {
-  const { ids, pairs } = canonicalOf(visible)
+  return keyOf(canonicalOf(topologyOf(visible)))
+}
+
+/** The key of a graph already in canonical order. */
+export function keyOf({ ids, pairs }: CanonicalGraph): string {
   const lanes: [number, number] = [0xdeadbeef, 0x41c6ce57]
   for (const id of ids) {
     for (let position = 0; position < id.length; position += 1) foldHash(lanes, id.charCodeAt(position))
@@ -106,7 +131,7 @@ function bestConnected(graph: Graph, ids: readonly string[]): string {
 
 type FoundGroup = Omit<GraphGroup, 'slot'>
 
-function namedGroups(graph: Graph, visible: VisibleGraph): FoundGroup[] {
+function namedGroups(graph: Graph, canonical: CanonicalGraph): FoundGroup[] {
   const members = new Map<number, string[]>()
   const communities = louvain(graph, { resolution: 1, rng: seededRandom(LOUVAIN_SEED) })
   for (const id of graph.nodes()) {
@@ -114,7 +139,7 @@ function namedGroups(graph: Graph, visible: VisibleGraph): FoundGroup[] {
     if (list) list.push(id)
     else members.set(communities[id] ?? 0, [id])
   }
-  const titles = new Map(visible.nodes.map((node) => [node.id, node.entry.title]))
+  const titles = new Map(canonical.ids.map((id, position) => [id, canonical.titles[position] ?? id]))
   return [...members.values()]
     .filter((list) => list.length >= MIN_GROUP_SIZE)
     .map((nodeIds) => ({ nodeIds, hubId: bestConnected(graph, nodeIds) }))
@@ -241,19 +266,24 @@ function slotsFor(groups: readonly FoundGroup[], matches: ReadonlyMap<number, nu
  * `previous` result, groups that continue it keep their color slot and start their anchors where they were.
  */
 export function detectCommunities(visible: VisibleGraph, previous: GraphCommunities | null = null): GraphCommunities {
-  const graph = louvainGraph(canonicalOf(visible))
-  const found = namedGroups(graph, visible)
+  return detectIn(canonicalOf(topologyOf(visible)), previous)
+}
+
+/** `detectCommunities` for a graph already in canonical order; the layout worker calls it with a layout snapshot. */
+export function detectIn(canonical: CanonicalGraph, previous: GraphCommunities | null = null): GraphCommunities {
+  const graph = louvainGraph(canonical)
+  const found = namedGroups(graph, canonical)
   const matches = matchPrevious(found, previous)
   const slots = slotsFor(found, matches, previous)
   const groups: GraphGroup[] = found.map((group, position) => ({ ...group, slot: slots[position] ?? group.index }))
-  const groupOf = groupOfNotes(visible, groups)
+  const groupOf = groupOfNotes(canonical.ids, groups)
   const bundles = bundlesOf(graph, groupOf)
   return { groupOf, groups, bundles, anchors: anchorsOf(found, bundles, seedsFrom(matches, previous)) }
 }
 
-/** Every visible note's group index, NO_GROUP for notes outside the named groups. */
-function groupOfNotes(visible: VisibleGraph, groups: readonly GraphGroup[]): Map<string, number> {
-  const groupOf = new Map<string, number>(visible.nodes.map((node) => [node.id, NO_GROUP]))
+/** Every note's group index, NO_GROUP for notes outside the named groups. */
+function groupOfNotes(ids: readonly string[], groups: readonly GraphGroup[]): Map<string, number> {
+  const groupOf = new Map<string, number>(ids.map((id) => [id, NO_GROUP]))
   for (const group of groups) for (const id of group.nodeIds) groupOf.set(id, group.index)
   return groupOf
 }

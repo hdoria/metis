@@ -64,25 +64,33 @@ interface LayoutSource {
   graph: Graph
   renderer: GraphRenderer | null
   forces: GraphForces
+  /** Map mode: a detection the layout worker finished. */
+  onCommunities: (communities: GraphCommunities) => void
 }
 
 /**
  * The live layout for the canvas lifetime. While the first layout settles the camera keeps the whole graph
  * in view, until the user takes over (any press or wheel on the canvas) or the graph comes to rest.
  */
-export function useLiveLayout({ graph, renderer, forces }: LayoutSource) {
+export function useLiveLayout({ graph, renderer, forces, onCommunities }: LayoutSource) {
   const autoFitRef = useRef(true)
   const rendererRef = useLatestRef(renderer)
   const [layout, setLayout] = useState<LayoutController | null>(null)
   const forcesRef = useRef(forces)
+  const communitiesRef = useLatestRef(onCommunities)
   useEffect(() => {
-    const controller = createLayoutController(graph, forcesRef.current, (resting) => {
-      if (autoFitRef.current && rendererRef.current) fitGraph(rendererRef.current, true)
-      if (resting) autoFitRef.current = false
-    })
+    const controller = createLayoutController(
+      graph,
+      forcesRef.current,
+      (resting) => {
+        if (autoFitRef.current && rendererRef.current) fitGraph(rendererRef.current, true)
+        if (resting) autoFitRef.current = false
+      },
+      (communities) => communitiesRef.current(communities),
+    )
     setLayout(controller)
     return () => controller.dispose()
-  }, [graph, rendererRef])
+  }, [communitiesRef, graph, rendererRef])
   const forcesKey = JSON.stringify(forces)
   useEffect(() => {
     if (forcesKey === JSON.stringify(forcesRef.current)) return
@@ -104,7 +112,9 @@ interface GraphSyncSource {
   visible: VisibleGraph
   typeEntryMap: Record<string, VaultEntry>
   groups: GraphColorGroup[]
-  /** Map mode: the groups the notes are colored and laid out by; null shows every link as it is. */
+  /** Map mode: the layout groups the notes and the colors follow once the groups are known. */
+  map: boolean
+  /** The groups to color by; null while Map mode waits for its first detection, and in All links. */
   communities: GraphCommunities | null
   theme: string
   layout: LayoutController | null
@@ -113,25 +123,24 @@ interface GraphSyncSource {
 interface ReloadSource {
   changed: boolean
   loaded: boolean
-  before: GraphCommunities | null
-  after: GraphCommunities | null
+  mapBefore: boolean
+  mapAfter: boolean
 }
 
 /**
- * The energy to reload the layout with, or null to leave it running. New groups pull the notes to new
- * anchors, so they reload; switching Map on or off moves every note, so it gets a full layout, not a nudge.
+ * The energy to reload the layout with, or null to leave it running. Notes or links that came or went
+ * reload it (in Map mode the worker detects the groups first); switching Map on or off moves every note,
+ * so it gets a full layout, not a nudge. A detection arriving later only recolors.
  */
-function reloadAlpha({ changed, loaded, before, after }: ReloadSource): number | null {
-  if (!loaded) return FIRST_LAYOUT_ALPHA
-  if (!changed && before === after) return null
-  const switched = (before === null) !== (after === null)
-  return switched ? FIRST_LAYOUT_ALPHA : RELAYOUT_ALPHA
+function reloadAlpha({ changed, loaded, mapBefore, mapAfter }: ReloadSource): number | null {
+  if (!loaded || mapBefore !== mapAfter) return FIRST_LAYOUT_ALPHA
+  return changed ? RELAYOUT_ALPHA : null
 }
 
 /** Mirrors the visible notes into the graph and reheats the layout when notes or links come or go. */
-export function useGraphSync({ stageRef, graph, visible, typeEntryMap, groups, communities, theme, layout }: GraphSyncSource) {
+export function useGraphSync({ stageRef, graph, visible, typeEntryMap, groups, map, communities, theme, layout }: GraphSyncSource) {
   const loaded = useRef(false)
-  const loadedCommunities = useRef<GraphCommunities | null>(null)
+  const loadedMap = useRef(false)
   const groupsKey = JSON.stringify(groups)
   useEffect(() => {
     const stage = stageRef.current
@@ -140,13 +149,13 @@ export function useGraphSync({ stageRef, graph, visible, typeEntryMap, groups, c
     const changed = syncGraph(graph, visible, palette)
     if (communities) applyMapAppearance(graph, communities, palette)
     palette.dispose()
-    const alpha = reloadAlpha({ changed, loaded: loaded.current, before: loadedCommunities.current, after: communities })
-    loadedCommunities.current = communities
+    const alpha = reloadAlpha({ changed, loaded: loaded.current, mapBefore: loadedMap.current, mapAfter: map })
+    loadedMap.current = map
     if (alpha === null) return
-    if (communities) layout.load(alpha, communities)
+    if (map) layout.load(alpha, { map })
     else layout.load(alpha)
     loaded.current = true
-  }, [communities, graph, groupsKey, layout, stageRef, theme, typeEntryMap, visible])
+  }, [communities, graph, groupsKey, layout, map, stageRef, theme, typeEntryMap, visible])
 }
 
 interface EmphasisSource {

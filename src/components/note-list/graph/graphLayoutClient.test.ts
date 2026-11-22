@@ -15,6 +15,18 @@ function triangle(): Graph {
   return graph
 }
 
+/** Two five-note groups, joined by one link. */
+function twoCliques(): Graph {
+  const graph = new Graph({ type: 'undirected' })
+  const ids = ['a', 'b'].flatMap((prefix) => [0, 1, 2, 3, 4].map((index) => `${prefix}${index}`))
+  ids.forEach((id, position) => graph.addNode(id, { label: `Note ${id}`, x: position, y: 0 }))
+  for (const prefix of ['a', 'b']) {
+    for (let left = 0; left < 5; left += 1) for (let right = left + 1; right < 5; right += 1) graph.addEdge(`${prefix}${left}`, `${prefix}${right}`)
+  }
+  graph.addEdge('a1', 'b1')
+  return graph
+}
+
 describe('graph layout client', () => {
   afterEach(() => {
     vi.useRealTimers()
@@ -52,21 +64,25 @@ describe('graph layout client', () => {
     controller.dispose()
   })
 
-  it('pulls each note to the anchor of its group when the load carries communities', async () => {
+  it('detects the groups where the layout runs, reports each detection once, and pulls the groups apart', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
-    const graph = triangle()
-    const group = (index: number, hubId: string, size: number) => ({ index, nodeIds: [], hubId, title: hubId, size })
-    const communities: GraphCommunities = {
-      groupOf: new Map([['a', 0], ['b', 0], ['c', 1]]),
-      groups: [group(0, 'a', 2), group(1, 'c', 1)],
-      bundles: [],
-      anchors: new Map([[0, { x: -600, y: 0 }], [1, { x: 600, y: 0 }]]),
-    }
-    const controller = createLayoutController(graph, forces)
-    controller.load(1, communities)
+    const graph = twoCliques()
+    const onCommunities = vi.fn()
+    const controller = createLayoutController(graph, forces, undefined, onCommunities)
+    controller.load(1, { map: true })
+    expect(onCommunities).toHaveBeenCalledTimes(1)
+    const [communities] = onCommunities.mock.calls[0] as [GraphCommunities]
+    expect(communities.groups.map((group) => group.title).sort()).toEqual(['Note a1', 'Note b1'])
     await vi.advanceTimersByTimeAsync(10_000)
-    expect(graph.getNodeAttribute('a', 'x')).toBeLessThan(-200)
-    expect(graph.getNodeAttribute('c', 'x')).toBeGreaterThan(200)
+    const centre = (prefix: string) => [0, 1, 2, 3, 4].reduce((total, index) => total + Number(graph.getNodeAttribute(`${prefix}${index}`, 'x')), 0) / 5
+    expect(Math.abs(centre('a') - centre('b'))).toBeGreaterThan(150)
+    controller.load(0.3, { map: true })
+    controller.load(1)
+    controller.load(1, { map: true })
+    expect(onCommunities).toHaveBeenCalledTimes(1)
+    graph.addNode('lonely', { label: 'Lonely', x: 0, y: 0 })
+    controller.load(0.3, { map: true })
+    expect(onCommunities).toHaveBeenCalledTimes(2)
     controller.dispose()
   })
 })

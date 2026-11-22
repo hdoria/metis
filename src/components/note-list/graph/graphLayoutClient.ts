@@ -1,7 +1,7 @@
 import type Graph from 'graphology'
-import { clustersFor, type GraphCommunities } from './graphCommunities'
+import type { GraphCommunities } from './graphCommunities'
 import type { GraphForces, GraphLayoutSnapshot } from './graphSimulation'
-import { type SimulationCommand, type SimulationFrame, SimulationLoop } from './graphSimulationLoop'
+import { type CommunitiesMessage, type SimulationCommand, type SimulationFrame, SimulationLoop } from './graphSimulationLoop'
 
 /** Energy for the very first layout and for a graph whose notes or links changed afterwards. */
 export const FIRST_LAYOUT_ALPHA = 1
@@ -9,8 +9,11 @@ export const RELAYOUT_ALPHA = 0.3
 
 /** The live layout of one canvas: the simulation runs elsewhere, positions land in the graph once per frame. */
 export interface LayoutController {
-  /** Restarts the simulation from the graph's current notes, links and positions; map mode passes its communities. */
-  load: (alpha: number, communities?: GraphCommunities | null) => void
+  /**
+   * Restarts the simulation from the graph's current notes, links and positions. In map mode the groups are
+   * detected where the simulation runs (not on this thread) and arrive through `onCommunities`.
+   */
+  load: (alpha: number, options?: { map?: boolean }) => void
   hold: (node: string, x: number, y: number) => void
   release: (node: string) => void
   setForces: (forces: GraphForces) => void
@@ -44,22 +47,34 @@ export function applyPositions(graph: Graph, frame: SimulationFrame, held: strin
   }, { attributes: ['x', 'y'] })
 }
 
-function workerChannel(receive: (frame: SimulationFrame) => void): SimulationChannel | null {
+interface ChannelListeners {
+  frame: (frame: SimulationFrame) => void
+  communities: (communities: GraphCommunities) => void
+}
+
+function workerChannel({ frame, communities }: ChannelListeners): SimulationChannel | null {
   if (typeof Worker === 'undefined') return null
   const worker = new Worker(new URL('./graphLayout.worker.ts', import.meta.url), { type: 'module' })
-  worker.onmessage = (event: MessageEvent<SimulationFrame>) => receive(event.data)
+  worker.onmessage = (event: MessageEvent<SimulationFrame | CommunitiesMessage>) => {
+    if ('communities' in event.data) communities(event.data.communities)
+    else frame(event.data)
+  }
   return { send: (command) => worker.postMessage(command), close: () => worker.terminate() }
 }
 
 /** Without workers (tests, very old webviews) the same loop runs on the main thread in timer slices. */
-function inlineChannel(receive: (frame: SimulationFrame) => void): SimulationChannel {
-  const loop = new SimulationLoop(receive, {
-    later: (step, delayMs) => {
-      const timer = setTimeout(step, delayMs)
-      return () => clearTimeout(timer)
+function inlineChannel({ frame, communities }: ChannelListeners): SimulationChannel {
+  const loop = new SimulationLoop(
+    frame,
+    {
+      later: (step, delayMs) => {
+        const timer = setTimeout(step, delayMs)
+        return () => clearTimeout(timer)
+      },
+      now: () => performance.now(),
     },
-    now: () => performance.now(),
-  })
+    communities,
+  )
   return { send: (command) => loop.handle(command), close: () => loop.dispose() }
 }
 
@@ -90,15 +105,26 @@ function frameApplier(graph: Graph, held: () => string | null, onFrame: LayoutFr
   }
 }
 
-export function createLayoutController(graph: Graph, initialForces: GraphForces, onFrame: LayoutFrameListener = () => undefined): LayoutController {
+/** The title of each note in snapshot order; Map mode names a group after its hub note's title. */
+function titlesOf(graph: Graph, ids: readonly string[]): string[] {
+  return ids.map((id) => String(graph.getNodeAttribute(id, 'label') ?? id))
+}
+
+export function createLayoutController(
+  graph: Graph,
+  initialForces: GraphForces,
+  onFrame: LayoutFrameListener = () => undefined,
+  onCommunities: (communities: GraphCommunities) => void = () => undefined,
+): LayoutController {
   let held: string | null = null
   let forces = initialForces
   const applier = frameApplier(graph, () => held, onFrame)
-  const channel = workerChannel(applier.receive) ?? inlineChannel(applier.receive)
+  const listeners = { frame: applier.receive, communities: onCommunities }
+  const channel = workerChannel(listeners) ?? inlineChannel(listeners)
   return {
-    load: (alpha, communities) => {
+    load: (alpha, options) => {
       const snapshot = snapshotGraph(graph)
-      channel.send({ type: 'load', snapshot, forces, alpha, clusters: communities ? clustersFor(snapshot.ids, communities) : undefined })
+      channel.send({ type: 'load', snapshot, forces, alpha, map: options?.map ? { titles: titlesOf(graph, snapshot.ids) } : undefined })
     },
     hold: (node, x, y) => {
       held = node

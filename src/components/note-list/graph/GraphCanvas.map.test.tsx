@@ -5,7 +5,7 @@ import { makeEntry } from '../../../test-utils/noteListTestUtils'
 import GraphCanvas from './GraphCanvas'
 import { lastRenderer, layout, resetGraphCanvasDoubles } from './graphCanvasDoubles'
 import { pressStage, renderCanvas } from './graphCanvasTestSupport'
-import { detectCommunities } from './graphCommunities'
+import { detectIn } from './graphCommunities'
 import type { GraphEdgeModel, GraphNodeModel, VisibleGraph } from './graphModel'
 import { withAlpha } from './graphPalette'
 
@@ -15,7 +15,7 @@ vi.mock('./graphCamera', async () => (await import('./graphCanvasDoubles')).came
 vi.mock('./graphRenderer', async () => (await import('./graphCanvasDoubles')).rendererModule)
 vi.mock('./graphCommunities', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./graphCommunities')>()
-  return { ...actual, detectCommunities: vi.fn(actual.detectCommunities) }
+  return { ...actual, detectIn: vi.fn(actual.detectIn) }
 })
 
 const labelThresholds = vi.hoisted(() => [] as number[])
@@ -73,7 +73,7 @@ const drawing = {
 describe('GraphCanvas map mode', () => {
   beforeEach(() => {
     resetGraphCanvasDoubles()
-    vi.mocked(detectCommunities).mockClear()
+    vi.mocked(detectIn).mockClear()
     labelThresholds.length = 0
     for (const method of Object.values(drawing)) if (vi.isMockFunction(method)) method.mockClear()
     distinctColorsPerVariable()
@@ -87,12 +87,11 @@ describe('GraphCanvas map mode', () => {
     expect(screen.queryByTestId('graph-map-hulls')).not.toBeInTheDocument()
   })
 
-  it('lays the layout out by group, colors notes by group and hides the links between groups', () => {
+  it('asks the layout to group the notes, colors them by group and hides the links between groups', () => {
     renderCanvas({ visible: twoGroups(), settings: mapSettings })
     const { graph } = lastRenderer()
-    const [alpha, communities] = layout.load.mock.calls.at(-1) as [number, { groups: unknown[] }]
-    expect(alpha).toBe(1)
-    expect(communities.groups).toHaveLength(2)
+    expect(layout.load).toHaveBeenCalledTimes(1)
+    expect(layout.load).toHaveBeenLastCalledWith(1, { map: true })
     expect(graph.getNodeAttribute('a2', 'color')).toBe(graph.getNodeAttribute('a3', 'color'))
     expect(graph.getNodeAttribute('a2', 'color')).not.toBe(graph.getNodeAttribute('b2', 'color'))
     expect(graph.getEdgeAttribute('a1\nb1', 'color')).toBe('rgba(0, 0, 0, 0)')
@@ -117,6 +116,8 @@ describe('GraphCanvas map mode', () => {
 
   it('outlines each group and joins two groups by a curve even when a single link connects them', () => {
     renderCanvas({ visible: twoGroups(1), settings: mapSettings })
+    drawing.fill.mockClear()
+    drawing.quadraticCurveTo.mockClear()
     act(() => lastRenderer().emit('afterRender'))
     expect(drawing.fill).toHaveBeenCalledTimes(2)
     expect(drawing.quadraticCurveTo).toHaveBeenCalledTimes(1)
@@ -128,7 +129,7 @@ describe('GraphCanvas map mode', () => {
     layout.load.mockClear()
     rerender(<GraphCanvas {...props} settings={mapSettings} />)
     expect(layout.load).toHaveBeenCalledTimes(1)
-    expect(layout.load).toHaveBeenLastCalledWith(1, expect.objectContaining({ groups: expect.any(Array) }))
+    expect(layout.load).toHaveBeenLastCalledWith(1, { map: true })
     expect(screen.getAllByTestId('graph-map-title')).toHaveLength(2)
 
     layout.load.mockClear()
@@ -141,7 +142,7 @@ describe('GraphCanvas map mode', () => {
 
   it('does not detect again or reload the layout when the same notes and links come back as new objects', () => {
     const { rerender, props } = renderCanvas({ visible: twoGroups(), settings: mapSettings })
-    const detected = vi.mocked(detectCommunities)
+    const detected = vi.mocked(detectIn)
     expect(detected).toHaveBeenCalledTimes(1)
     layout.load.mockClear()
     rerender(<GraphCanvas {...props} visible={twoGroups()} />)
@@ -152,8 +153,9 @@ describe('GraphCanvas map mode', () => {
 
   it('detects again, matching the previous groups, when a note arrives', () => {
     const { rerender, props } = renderCanvas({ visible: twoGroups(), settings: mapSettings })
-    const detected = vi.mocked(detectCommunities)
-    const [firstGroups] = layout.load.mock.calls.at(-1)?.slice(1) as [{ groups: { slot: number }[] }]
+    const detected = vi.mocked(detectIn)
+    const colors = () => ['a2', 'b2'].map((id) => lastRenderer().graph.getNodeAttribute(id, 'color'))
+    const firstColors = colors()
     const grown = twoGroups()
     grown.nodes.push(note('a6', 'Note a6'))
     for (const other of ['a0', 'a1', 'a2', 'a3', 'a4', 'a5']) grown.edges.push(link('a6', other))
@@ -161,9 +163,8 @@ describe('GraphCanvas map mode', () => {
     rerender(<GraphCanvas {...props} visible={grown} />)
     expect(detected).toHaveBeenCalledTimes(2)
     expect(detected.mock.calls.at(-1)?.[1]).not.toBeNull()
-    const [alpha, communities] = layout.load.mock.calls.at(-1) as [number, { groups: { slot: number; size: number }[] }]
-    expect(alpha).toBe(0.3)
-    expect(communities.groups.map((group) => group.slot).sort()).toEqual(firstGroups.groups.map((group) => group.slot).sort())
+    expect(layout.load).toHaveBeenLastCalledWith(0.3, { map: true })
+    expect(colors()).toEqual(firstColors)
   })
 
   it('shows the links of a hovered note to other groups while it is hovered, and hides them again', async () => {
@@ -299,12 +300,12 @@ describe('GraphCanvas map mode', () => {
 
     it('shows a saved name that matches a group, and renaming reruns neither the detection nor the layout', () => {
       const { rerender, props } = renderCanvas({ visible: twoGroups(), settings: mapSettings })
-      const detections = vi.mocked(detectCommunities).mock.calls.length
+      const detections = vi.mocked(detectIn).mock.calls.length
       const loads = layout.load.mock.calls.length
       const members = ['b0', 'b1', 'b2', 'b3', 'b4', 'b5']
       rerender(<GraphCanvas {...props} visible={twoGroups()} settings={{ ...mapSettings, groupNames: [{ name: 'Beta renamed', members }] }} />)
       expect(screen.getAllByTestId('graph-map-title').map((title) => title.textContent).sort()).toEqual(['Alpha6 notes', 'Beta renamed6 notes'])
-      expect(vi.mocked(detectCommunities).mock.calls.length).toBe(detections)
+      expect(vi.mocked(detectIn).mock.calls.length).toBe(detections)
       expect(layout.load.mock.calls.length).toBe(loads)
     })
   })

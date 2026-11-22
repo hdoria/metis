@@ -1,28 +1,21 @@
 import type Graph from 'graphology'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { GraphColorGroup } from '../../../collections/collectionTypes'
 import type { VaultEntry } from '../../../types'
-import { detectCommunities, type GraphCommunities, structureKey } from './graphCommunities'
+import type { GraphCommunities } from './graphCommunities'
 import { revealEdgesAt } from './graphMapAppearance'
 import type { VisibleGraph } from './graphModel'
 
 /**
- * The groups of the visible notes in Map mode, null in All links. They are detected again only when the
- * notes or the links between them change (the structure key), not on a note save or a settings change, so
- * the layout is not reloaded and the groups do not shuffle. A new detection matches the previous one so
- * groups keep their colors and places; the previous result survives a switch to All links and back.
+ * The groups of the visible notes in Map mode, null in All links and until the first detection arrives. The
+ * layout worker detects them (only when the notes or the links between them change, not on a note save or a
+ * settings change) and posts each result through `receive`, so the main thread never waits for one. A
+ * detection that is still running leaves the previous groups on screen. The previous result survives a
+ * switch to All links and back.
  */
-export function useCommunities(visible: VisibleGraph, enabled: boolean): GraphCommunities | null {
-  const key = useMemo(() => (enabled ? structureKey(visible) : null), [enabled, visible])
-  const previous = useRef<GraphCommunities | null>(null)
-  return useMemo(() => {
-    if (key === null) return null
-    const found = detectCommunities(visible, previous.current)
-    previous.current = found
-    return found
-    // `visible` is read only when its structure changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
+export function useCommunities(enabled: boolean) {
+  const [found, receive] = useState<GraphCommunities | null>(null)
+  return { communities: enabled ? found : null, receive }
 }
 
 interface RevealSource {

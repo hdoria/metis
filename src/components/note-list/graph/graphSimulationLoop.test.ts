@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { GraphCommunities } from './graphCommunities'
 import type { GraphForces } from './graphSimulation'
 import { type SimulationFrame, SimulationLoop, type SimulationScheduler } from './graphSimulationLoop'
 
@@ -78,5 +79,32 @@ describe('SimulationLoop', () => {
     expect(frames).toHaveLength(1)
     loop.dispose()
     expect(queue).toHaveLength(0)
+  })
+
+  it('detects the groups of a map load before it simulates, posts each new detection once', () => {
+    const ids = ['a', 'b'].flatMap((prefix) => [0, 1, 2, 3, 4].map((index) => `${prefix}${index}`))
+    const edges = [0, 1, 2, 3, 4].flatMap((left) => [0, 1, 2, 3, 4].filter((right) => right > left).flatMap((right) => [left, right, left + 5, right + 5]))
+    const grouped = { ids, positions: ids.flatMap((_id, index) => [index, 0]), edges: [...edges, 1, 6] }
+    const map = { titles: ids.map((id) => `Note ${id}`) }
+    const posted: string[] = []
+    const detections: GraphCommunities[] = []
+    const { scheduler, runNext } = manualScheduler()
+    const loop = new SimulationLoop(
+      () => posted.push('frame'),
+      scheduler,
+      (communities) => {
+        posted.push('communities')
+        detections.push(communities)
+      },
+    )
+    loop.handle({ type: 'load', snapshot: grouped, forces, alpha: 1, map })
+    runAll(runNext)
+    expect(posted[0]).toBe('communities')
+    expect(posted.filter((message) => message === 'communities')).toHaveLength(1)
+    expect(detections[0]?.groups).toHaveLength(2)
+    loop.handle({ type: 'load', snapshot: grouped, forces, alpha: 0.3, map })
+    loop.handle({ type: 'load', snapshot: grouped, forces, alpha: 1 })
+    runAll(runNext)
+    expect(detections).toHaveLength(1)
   })
 })

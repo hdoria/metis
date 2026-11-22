@@ -1,8 +1,16 @@
+import { clustersFor, type GraphCommunities } from './graphCommunities'
+import { CommunityTracker } from './graphCommunityTracker'
 import { type GraphClusters, type GraphForces, type GraphLayoutSnapshot, GraphSimulation } from './graphSimulation'
+
+/** Map mode: the loaded notes are grouped (detected here, off the main thread) and laid out by group. */
+export interface MapLoad {
+  /** The title of each note in snapshot order, which names the groups. */
+  titles: string[]
+}
 
 /** Messages the canvas sends to the simulation (in a worker, or inline without workers). */
 export type SimulationCommand =
-  | { type: 'load'; snapshot: GraphLayoutSnapshot; forces: GraphForces; alpha: number; clusters?: GraphClusters }
+  | { type: 'load'; snapshot: GraphLayoutSnapshot; forces: GraphForces; alpha: number; map?: MapLoad }
   | { type: 'hold'; id: string; x: number; y: number }
   | { type: 'release'; id: string }
   | { type: 'forces'; forces: GraphForces }
@@ -12,6 +20,11 @@ export interface SimulationFrame {
   ids: string[]
   positions: number[]
   resting: boolean
+}
+
+/** A new detection coming back from the simulation, posted once per detection and never for a load that reuses the last one. */
+export interface CommunitiesMessage {
+  communities: GraphCommunities
 }
 
 export interface SimulationScheduler {
@@ -37,16 +50,19 @@ export class SimulationLoop {
   private index = new Map<string, number>()
   private cancel: (() => void) | null = null
   private warmup = false
+  private readonly tracker = new CommunityTracker()
   private readonly post: (frame: SimulationFrame) => void
   private readonly scheduler: SimulationScheduler
+  private readonly postCommunities: (communities: GraphCommunities) => void
 
-  constructor(post: (frame: SimulationFrame) => void, scheduler: SimulationScheduler) {
+  constructor(post: (frame: SimulationFrame) => void, scheduler: SimulationScheduler, postCommunities: (communities: GraphCommunities) => void = () => undefined) {
     this.post = post
     this.scheduler = scheduler
+    this.postCommunities = postCommunities
   }
 
   handle(command: SimulationCommand) {
-    if (command.type === 'load') this.load(command.snapshot, command.forces, command.alpha, command.clusters)
+    if (command.type === 'load') this.load(command)
     else if (command.type === 'forces') this.reheatWith(command.forces)
     else if (command.type === 'hold') this.hold(command.id, command.x, command.y)
     else this.release(command.id)
@@ -59,10 +75,18 @@ export class SimulationLoop {
     this.simulation = null
   }
 
-  private load(snapshot: GraphLayoutSnapshot, forces: GraphForces, alpha: number, clusters?: GraphClusters) {
-    this.simulation = new GraphSimulation(snapshot, forces, alpha, clusters ?? null)
+  private load({ snapshot, forces, alpha, map }: Extract<SimulationCommand, { type: 'load' }>) {
+    const clusters = map ? this.group(snapshot, map) : null
+    this.simulation = new GraphSimulation(snapshot, forces, alpha, clusters)
     this.index = new Map(snapshot.ids.map((id, position) => [id, position]))
     this.warmup = alpha > WARMUP_ALPHA
+  }
+
+  /** Detects the groups unless the notes and links are the last ones seen, and tells the canvas about a new detection. */
+  private group(snapshot: GraphLayoutSnapshot, { titles }: MapLoad): GraphClusters {
+    const { communities, detected } = this.tracker.track({ ids: snapshot.ids, titles, edges: snapshot.edges })
+    if (detected) this.postCommunities(communities)
+    return clustersFor(snapshot.ids, communities)
   }
 
   private reheatWith(forces: GraphForces) {
