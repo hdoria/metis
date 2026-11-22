@@ -14,6 +14,7 @@ Run these from the repository root.
 |---|---|
 | `pnpm build:web` | Builds the shell into `apps/web/dist` |
 | `pnpm preview:web` | Serves that directory on `127.0.0.1:4173` |
+| `pnpm web:local [-- --vault <git repo>]` | Builds, starts a local server and serves the web on it in one step. With `--vault` it serves a bare snapshot of that repository's committed state, so browser edits never reach the repository or its remote; without it, a seeded throwaway vault. Each vault gets its own port and its own browser cache. Add `--skip-build` to reuse the last build |
 | `pnpm playwright:web` | Browser checks: Chromium, WebKit, iPhone 15, iPad Pro 11 in both orientations, plus the collaboration lane (build first) |
 | `pnpm bench:web` | Big-vault bench against a 6,000-note vault and its budgets (build first, see [docs/PERFORMANCE.md](../../docs/PERFORMANCE.md)) |
 | `pnpm test:web-config` | Node tests for the helpers in this directory: preview options, bench budgets, icon chunk, service worker, app-shell preload, Sentry build and source-map upload, convergence report |
