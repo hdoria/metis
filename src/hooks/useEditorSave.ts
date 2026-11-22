@@ -176,6 +176,16 @@ function matchesPendingContent(
   return matchesPendingPath(pending, path, resolvePath) && pending.content === content
 }
 
+/** The same text for the same note as the draft already pending: a repeat, not an edit. */
+function isRepeatedDelivery(
+  pending: PendingContent | null,
+  path: string,
+  content: string,
+  resolvePath?: EditorSaveConfig['resolvePath'],
+): boolean {
+  return matchesPendingContent(pending, path, content, resolvePath)
+}
+
 function matchesPendingSnapshot(
   pending: PendingContent,
   snapshot: PendingContent,
@@ -595,6 +605,9 @@ function useContentChangeCommand(options: {
     const currentPath = resolveBufferedPath(path, resolvePath)
     if (!canWritePathToVault(currentPath, persistenceScopeRef.current ?? '')) return
     const previous = pendingContentRef.current
+    // An editor can deliver the same buffer twice (a save flush, then its own debounce). That is not an edit:
+    // counting it would void a recovery the user is confirming and rearm a save that already failed.
+    if (isRepeatedDelivery(previous, currentPath, content, resolvePath)) return
     const base = previous && matchesPendingPath(previous, currentPath, resolvePath) ? previous.base : getDocumentBase?.(currentPath)
     recordDocumentEdit(base)
     const pending = { path: currentPath, content, base }

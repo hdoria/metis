@@ -971,6 +971,31 @@ describe('useEditorSave', () => {
       expect(result.current.hasPendingForPath(path)).toBe(false)
     })
 
+    it('keeps a prepared recovery valid when the editor delivers the same draft again', async () => {
+      const { result } = renderNativeSave()
+      act(() => result.current.handleContentChange(path, 'draft'))
+      base.rejected = true
+      native.mockResolvedValueOnce('from disk')
+      const confirm = await result.current.prepareDraftRecovery({
+        path, vaultPath: '/vault', flushBuffers: vi.fn(), isActive: () => true,
+      })
+      act(() => result.current.handleContentChange(path, 'draft'))
+      await expect(confirm!()).resolves.toBe(true)
+      expect(result.current.hasPendingForPath(path)).toBe(false)
+    })
+
+    it('still drops a prepared recovery when the draft really changes', async () => {
+      const { result } = renderNativeSave()
+      act(() => result.current.handleContentChange(path, 'draft'))
+      base.rejected = true
+      const confirm = await result.current.prepareDraftRecovery({
+        path, vaultPath: '/vault', flushBuffers: vi.fn(), isActive: () => true,
+      })
+      act(() => result.current.handleContentChange(path, 'newer draft'))
+      await expect(confirm!()).resolves.toBe(false)
+      expect(result.current.hasPendingForPath(path)).toBe(true)
+    })
+
     it('cancels the retry while confirmed recovery is reading the disk', async () => {
       let finish!: (value: string) => void
       native.mockRejectedValueOnce('busy')
