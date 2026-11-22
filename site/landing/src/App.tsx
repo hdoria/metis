@@ -1,6 +1,7 @@
 import { ArrowDownIcon, ArrowRightIcon, ArrowUpRightIcon, BracketsCurlyIcon, CheckIcon, CodeIcon, FilePdfIcon, FileTextIcon, FolderOpenIcon, GithubLogoIcon, GitBranchIcon, HardDrivesIcon, TrayIcon, LinkIcon, PencilSimpleIcon, PlusIcon, TerminalWindowIcon } from '@phosphor-icons/react'
 import { FAQS, LINKS } from './content'
 import FeatureWorkbench from './FeatureWorkbench'
+import SiteFooter from './SiteFooter'
 
 const asset = (path: string) => `${import.meta.env.BASE_URL}${path}`
 
@@ -97,7 +98,7 @@ export default function App() {
         </section>
         <section className="faq-section page-width" aria-labelledby="faq-title"><div><p className="eyebrow">Pra começar</p><h2 id="faq-title">Algumas<br />respostas.</h2><a className="text-link" href={LINKS.issues}>Converse com a gente no GitHub<ArrowUpRightIcon size={17} aria-hidden="true" /></a></div><div className="faq-list">{FAQS.map((item) => <details key={item.question}><summary>{item.question}<PlusIcon size={20} aria-hidden="true" /></summary><p>{item.answer}</p></details>)}</div></section>
       </main>
-      <footer className="site-footer"><div className="page-width footer-content"><a className="wordmark" href="#main"><img src={asset('metis-icon.png')} width="36" height="36" alt="" />Métis</a><p>Seu conhecimento, com você.</p><nav aria-label="Rodapé"><a href={LINKS.docs}>Documentação</a><a href={LINKS.issues}>Contribua</a><a href={LINKS.credits}>Créditos e licenças</a></nav></div></footer>
+      <SiteFooter homeHref="#main" />
     </>
   )
 }

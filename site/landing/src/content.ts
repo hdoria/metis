@@ -6,7 +6,10 @@ export const LINKS = {
   ai: 'https://github.com/hdoria/metis/blob/main/site/concepts/ai.md',
   license: 'https://github.com/hdoria/metis/blob/main/LICENSE',
   credits: `${import.meta.env.BASE_URL}creditos.html`,
+  privacy: `${import.meta.env.BASE_URL}privacidade/`,
 }
+
+export const PRIVACY_CONTACT = 'privacidade@metisapp.com.br'
 
 export const MOBILE_SCREENSHOTS: string[] = []
 

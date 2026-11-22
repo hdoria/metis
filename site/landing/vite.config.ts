@@ -42,7 +42,18 @@ export default defineConfig(async ({ mode }) => {
         "@": resolve(import.meta.dirname, "./src"),
       },
     },
-    build: { outDir: resolve(import.meta.dirname, isPreview ? "../public" : "dist"), emptyOutDir: true, chunkSizeWarningLimit: 800 },
+    build: {
+      outDir: resolve(import.meta.dirname, isPreview ? "../public" : "dist"),
+      emptyOutDir: true,
+      chunkSizeWarningLimit: 800,
+      // Second page: /privacidade/ is a real file, so it loads without a host rewrite.
+      rollupOptions: {
+        input: {
+          main: resolve(import.meta.dirname, "index.html"),
+          privacidade: resolve(import.meta.dirname, "privacidade/index.html"),
+        },
+      },
+    },
     server: { proxy: isPreview ? { "/api": "http://localhost:8787" } : undefined },
   }
 })
