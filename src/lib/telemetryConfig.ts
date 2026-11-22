@@ -165,8 +165,23 @@ function normalizePostHogHost({ value }: TelemetryValueInput): string | null {
   return isHttpUrl({ value: normalized }) ? normalized : null
 }
 
+// Each key is read by name so Vite inlines only these values. Reading `import.meta.env` as a whole
+// object makes Vite embed every VITE_* variable in the build environment, including ones that belong
+// to other projects in the developer's shell.
+function buildTimeTelemetryEnv(): TelemetryEnv {
+  return {
+    VITE_METIS_WEB_BUILD: import.meta.env.VITE_METIS_WEB_BUILD,
+    VITE_SENTRY_DSN: import.meta.env.VITE_SENTRY_DSN,
+    VITE_SENTRY_RELEASE: import.meta.env.VITE_SENTRY_RELEASE,
+    VITE_SENTRY_ENVIRONMENT: import.meta.env.VITE_SENTRY_ENVIRONMENT,
+    PROD: import.meta.env.PROD,
+    VITE_POSTHOG_KEY: import.meta.env.VITE_POSTHOG_KEY,
+    VITE_POSTHOG_HOST: import.meta.env.VITE_POSTHOG_HOST,
+  }
+}
+
 export function resolveFrontendTelemetryConfig(
-  env: TelemetryEnv = import.meta.env as TelemetryEnv,
+  env: TelemetryEnv = buildTimeTelemetryEnv(),
 ): FrontendTelemetryConfig {
   const platform: TelemetryPlatform = env.VITE_METIS_WEB_BUILD === 'true' ? 'web' : 'desktop'
   const sentryDsn = normalizeSentryDsn({
