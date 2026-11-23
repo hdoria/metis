@@ -322,7 +322,7 @@ describe("useUpdater", () => {
 		expect(result.current.status).toEqual({ state: "checking" });
 
 		await act(async () => {
-			await vi.advanceTimersByTimeAsync(10_000);
+			await vi.advanceTimersByTimeAsync(120_000);
 			await checkPromise;
 		});
 
