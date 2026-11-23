@@ -39,18 +39,60 @@ type ModuleInfo = {
 };
 
 const modules = new Map<string, ModuleInfo>();
+const UI_THREAD_ESCAPES = new Set(["runOnJS", "scheduleOnRN"]);
 
-function loadModule(fileName: string): ModuleInfo | undefined {
-	if (modules.has(fileName)) return modules.get(fileName);
-	let text: string;
+function readSibling(fileName: string): string | undefined {
 	try {
-		text = readFileSync(
+		return readFileSync(
 			fileURLToPath(new URL(`./${fileName}`, import.meta.url)),
 			"utf8",
 		);
 	} catch {
 		return undefined;
 	}
+}
+
+function isFunctionValue(node: ts.Node | undefined): node is FunctionLike {
+	return (
+		!!node && (ts.isArrowFunction(node) || ts.isFunctionExpression(node))
+	);
+}
+
+function declaredFunction(node: ts.Node): [string, FunctionLike] | undefined {
+	if (ts.isFunctionDeclaration(node) && node.name) return [node.name.text, node];
+	if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name)) {
+		return undefined;
+	}
+	return isFunctionValue(node.initializer)
+		? [node.name.text, node.initializer]
+		: undefined;
+}
+
+function siblingNamedImports(node: ts.Node): ts.NamedImports | undefined {
+	if (!ts.isImportDeclaration(node)) return undefined;
+	const specifier = node.moduleSpecifier;
+	if (!ts.isStringLiteral(specifier) || !specifier.text.startsWith("./")) {
+		return undefined;
+	}
+	const bindings = node.importClause?.namedBindings;
+	return bindings && ts.isNamedImports(bindings) ? bindings : undefined;
+}
+
+function recordImports(node: ts.Node, imports: ModuleInfo["imports"]) {
+	const bindings = siblingNamedImports(node);
+	if (!bindings) return;
+	const module = (
+		(node as ts.ImportDeclaration).moduleSpecifier as ts.StringLiteral
+	).text.slice(2);
+	for (const element of bindings.elements) {
+		imports.set(element.name.text, {
+			module,
+			name: (element.propertyName ?? element.name).text,
+		});
+	}
+}
+
+function parseModule(fileName: string, text: string): ModuleInfo {
 	const source = ts.createSourceFile(
 		fileName,
 		text,
@@ -59,66 +101,68 @@ function loadModule(fileName: string): ModuleInfo | undefined {
 		fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
 	);
 	const functions = new Map<string, FunctionLike>();
-	const imports = new Map<string, { module: string; name: string }>();
+	const imports: ModuleInfo["imports"] = new Map();
 	const visit = (node: ts.Node) => {
-		if (ts.isFunctionDeclaration(node) && node.name) {
-			functions.set(node.name.text, node);
-		}
-		if (
-			ts.isVariableDeclaration(node) &&
-			ts.isIdentifier(node.name) &&
-			node.initializer &&
-			(ts.isArrowFunction(node.initializer) ||
-				ts.isFunctionExpression(node.initializer))
-		) {
-			functions.set(node.name.text, node.initializer);
-		}
-		if (
-			ts.isImportDeclaration(node) &&
-			ts.isStringLiteral(node.moduleSpecifier) &&
-			node.moduleSpecifier.text.startsWith("./")
-		) {
-			const bindings = node.importClause?.namedBindings;
-			if (bindings && ts.isNamedImports(bindings)) {
-				for (const element of bindings.elements) {
-					imports.set(element.name.text, {
-						module: node.moduleSpecifier.text.slice(2),
-						name: (element.propertyName ?? element.name).text,
-					});
-				}
-			}
-		}
+		const declared = declaredFunction(node);
+		if (declared) functions.set(...declared);
+		recordImports(node, imports);
 		ts.forEachChild(node, visit);
 	};
 	visit(source);
-	const info = { source, functions, imports };
+	return { source, functions, imports };
+}
+
+function loadModule(fileName: string): ModuleInfo | undefined {
+	if (modules.has(fileName)) return modules.get(fileName);
+	const text = readSibling(fileName);
+	if (text === undefined) return undefined;
+	const info = parseModule(fileName, text);
 	modules.set(fileName, info);
 	return info;
 }
 
+function firstStatement(fn: FunctionLike): ts.Statement | undefined {
+	return fn.body && ts.isBlock(fn.body) ? fn.body.statements[0] : undefined;
+}
+
 function isWorklet(fn: FunctionLike) {
-	const body = fn.body;
-	if (!body || !ts.isBlock(body)) return false;
-	const first = body.statements[0];
-	return (
-		!!first &&
-		ts.isExpressionStatement(first) &&
-		ts.isStringLiteral(first.expression) &&
-		first.expression.text === "worklet"
-	);
+	const first = firstStatement(fn);
+	if (!first || !ts.isExpressionStatement(first)) return false;
+	const { expression } = first;
+	return ts.isStringLiteral(expression) && expression.text === "worklet";
+}
+
+function importedFunction(module: string, name: string) {
+	for (const extension of [".ts", ".tsx"]) {
+		const target = loadModule(`${module}${extension}`);
+		const fn = target?.functions.get(name);
+		if (fn && target) return { fn, where: target.source.fileName };
+	}
+	return undefined;
 }
 
 function resolveFunction(info: ModuleInfo, name: string) {
 	const local = info.functions.get(name);
 	if (local) return { fn: local, where: info.source.fileName };
 	const imported = info.imports.get(name);
-	if (!imported) return undefined;
-	for (const extension of [".ts", ".tsx"]) {
-		const target = loadModule(`${imported.module}${extension}`);
-		const fn = target?.functions.get(imported.name);
-		if (fn) return { fn, where: target?.source.fileName ?? "" };
+	return imported ? importedFunction(imported.module, imported.name) : undefined;
+}
+
+/** A hook call (`useAnimatedStyle(fn)`) or gesture callback (`.onUpdate(fn)`) whose callback runs on the UI thread. */
+function isUiThreadCall(callee: ts.Expression): boolean {
+	if (ts.isIdentifier(callee)) return workletHooks.has(callee.text);
+	return (
+		ts.isPropertyAccessExpression(callee) &&
+		gestureCallbacks.has(callee.name.text)
+	);
+}
+
+function uiThreadCallback(node: ts.Node): FunctionLike | undefined {
+	if (!ts.isCallExpression(node) || !isUiThreadCall(node.expression)) {
+		return undefined;
 	}
-	return undefined;
+	const first = node.arguments[0];
+	return isFunctionValue(first) ? first : undefined;
 }
 
 function workletRoots(info: ModuleInfo) {
@@ -127,62 +171,59 @@ function workletRoots(info: ModuleInfo) {
 		if (ts.isFunctionLike(node) && isWorklet(node as FunctionLike)) {
 			roots.push(node as FunctionLike);
 		}
-		if (ts.isCallExpression(node)) {
-			const callee = node.expression;
-			const name = ts.isIdentifier(callee)
-				? callee.text
-				: ts.isPropertyAccessExpression(callee)
-					? callee.name.text
-					: "";
-			const isRoot = ts.isIdentifier(callee)
-				? workletHooks.has(name)
-				: gestureCallbacks.has(name);
-			const first = node.arguments[0];
-			if (
-				isRoot &&
-				first &&
-				(ts.isArrowFunction(first) || ts.isFunctionExpression(first))
-			) {
-				roots.push(first);
-			}
-		}
+		const callback = uiThreadCallback(node);
+		if (callback) roots.push(callback);
 		ts.forEachChild(node, visit);
 	};
 	visit(info.source);
 	return roots;
 }
 
-function nonWorkletCalls(fileName: string) {
-	const info = loadModule(fileName);
-	if (!info) throw new Error(`Missing ${fileName}`);
-	const problems = new Set<string>();
-	const checked = new Set<FunctionLike>();
-	const walk = (fn: FunctionLike, owner: ModuleInfo) => {
-		if (checked.has(fn)) return;
-		checked.add(fn);
+/** The name of a plain call made from UI-thread code, unless it hands work back to JS. */
+function checkedCallName(node: ts.Node): string | undefined {
+	if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) {
+		return undefined;
+	}
+	const name = node.expression.text;
+	return UI_THREAD_ESCAPES.has(name) ? undefined : name;
+}
+
+class WorkletWalk {
+	readonly problems = new Set<string>();
+	private readonly checked = new Set<FunctionLike>();
+
+	walk(fn: FunctionLike, owner: ModuleInfo) {
+		if (this.checked.has(fn)) return;
+		this.checked.add(fn);
 		const visit = (node: ts.Node) => {
-			if (
-				ts.isCallExpression(node) &&
-				ts.isIdentifier(node.expression) &&
-				node.expression.text !== "runOnJS" &&
-				node.expression.text !== "scheduleOnRN"
-			) {
-				const resolved = resolveFunction(owner, node.expression.text);
-				if (resolved && !isWorklet(resolved.fn)) {
-					problems.add(`${node.expression.text} (${resolved.where})`);
-				} else if (resolved) {
-					const target = loadModule(resolved.where);
-					if (target) walk(resolved.fn, target);
-				}
-			}
+			this.checkCall(node, owner);
 			if (ts.isParameter(node) && node.initializer) visit(node.initializer);
 			ts.forEachChild(node, visit);
 		};
 		fn.parameters.forEach(visit);
 		if (fn.body) visit(fn.body);
-	};
-	for (const root of workletRoots(info)) walk(root, info);
-	return [...problems].sort();
+	}
+
+	private checkCall(node: ts.Node, owner: ModuleInfo) {
+		const name = checkedCallName(node);
+		if (!name) return;
+		const resolved = resolveFunction(owner, name);
+		if (!resolved) return;
+		if (!isWorklet(resolved.fn)) {
+			this.problems.add(`${name} (${resolved.where})`);
+			return;
+		}
+		const target = loadModule(resolved.where);
+		if (target) this.walk(resolved.fn, target);
+	}
+}
+
+function nonWorkletCalls(fileName: string) {
+	const info = loadModule(fileName);
+	if (!info) throw new Error(`Missing ${fileName}`);
+	const walk = new WorkletWalk();
+	for (const root of workletRoots(info)) walk.walk(root, info);
+	return [...walk.problems].sort();
 }
 
 describe("note swipe worklets", () => {

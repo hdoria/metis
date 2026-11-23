@@ -1,4 +1,8 @@
-import { Gesture } from "react-native-gesture-handler";
+import {
+	Gesture,
+	type GestureStateManager,
+	type TouchData,
+} from "react-native-gesture-handler";
 import {
 	cancelAnimation,
 	runOnJS,
@@ -50,46 +54,14 @@ type PanOptions = {
 };
 
 export function createTabletPanGesture(options: PanOptions) {
-	const { compactTablet, motion, session, width } = options;
-	const minimumLeft = tabletLeftPanelStageOffset("editor", compactTablet);
+	const { session } = options;
 	return Gesture.Pan()
 		.maxPointers(1)
 		.manualActivation(true)
-		.onTouchesDown((event) => {
-			const touch = event.allTouches[0];
-			if (!touch) return;
-			options.epoch.value += 1;
-			session.value = {
-				x: touch.x,
-				y: touch.y,
-				left: motion.left.value,
-				properties: motion.properties.value,
-				mode: "wait",
-			};
-		})
-		.onTouchesMove((event, manager) => {
-			if (session.value.mode !== "wait") return;
-			const touch = event.allTouches[0];
-			if (!touch) return;
-			const intent = tabletPanelGestureIntent(
-				{
-					width,
-					minimumLeft,
-					left: motion.left.value,
-					properties: motion.properties.value,
-					topInset: options.topInset,
-				},
-				{
-					x: session.value.x,
-					y: session.value.y,
-					dx: touch.x - session.value.x,
-					dy: touch.y - session.value.y,
-				},
-			);
-			session.value = { ...session.value, mode: intent };
-			if (intent === "fail") manager.fail();
-			else if (intent !== "wait") manager.activate();
-		})
+		.onTouchesDown((event) => startTabletPan(options, event.allTouches[0]))
+		.onTouchesMove((event, manager) =>
+			classifyTabletPan(options, event.allTouches[0], manager),
+		)
 		.onStart(() => beginTabletPan(options))
 		.onUpdate((event) => updateTabletPan(options, event.translationX))
 		.onEnd((event) => settleTabletPan(options, event.velocityX / 1000))
@@ -97,6 +69,50 @@ export function createTabletPanGesture(options: PanOptions) {
 			if (!success && isActivePan(session.value.mode))
 				settleTabletPan(options, 0);
 		});
+}
+
+function startTabletPan(
+	{ epoch, motion, session }: PanOptions,
+	touch: TouchData | undefined,
+) {
+	"worklet";
+	if (!touch) return;
+	epoch.value += 1;
+	session.value = {
+		x: touch.x,
+		y: touch.y,
+		left: motion.left.value,
+		properties: motion.properties.value,
+		mode: "wait",
+	};
+}
+
+function classifyTabletPan(
+	options: PanOptions,
+	touch: TouchData | undefined,
+	manager: GestureStateManager,
+) {
+	"worklet";
+	const { compactTablet, motion, session } = options;
+	if (session.value.mode !== "wait" || !touch) return;
+	const intent = tabletPanelGestureIntent(
+		{
+			width: options.width,
+			minimumLeft: tabletLeftPanelStageOffset("editor", compactTablet),
+			left: motion.left.value,
+			properties: motion.properties.value,
+			topInset: options.topInset,
+		},
+		{
+			x: session.value.x,
+			y: session.value.y,
+			dx: touch.x - session.value.x,
+			dy: touch.y - session.value.y,
+		},
+	);
+	session.value = { ...session.value, mode: intent };
+	if (intent === "fail") manager.fail();
+	else if (intent !== "wait") manager.activate();
 }
 
 function isActivePan(mode: TabletDragIntent) {
@@ -165,17 +181,21 @@ function settledLeftOffset(options: PanOptions, visible: boolean) {
 	return motion.restoreLeft.value;
 }
 
+function settledPropertiesVisible(options: PanOptions, velocity: number) {
+	"worklet";
+	const { motion, session } = options;
+	const half = mobileInspectorWidth / 2;
+	if (session.value.mode === "properties")
+		return motion.properties.value + velocity * 200 < half;
+	return !options.propertiesReplaceSidebar && motion.properties.value < half;
+}
+
 function settleTabletPan(options: PanOptions, velocity: number) {
 	"worklet";
 	const { motion, compactTablet, session, onSettle } = options;
 	if (!isActivePan(session.value.mode)) return;
 	const panelWidth = mobileInspectorWidth;
-	const projectedProperties = motion.properties.value + velocity * 200;
-	const visible =
-		session.value.mode === "properties"
-			? projectedProperties < panelWidth / 2
-			: !options.propertiesReplaceSidebar &&
-				motion.properties.value < panelWidth / 2;
+	const visible = settledPropertiesVisible(options, velocity);
 	const targetLeft = settledLeftOffset(options, visible);
 	const stage = tabletLeftPanelStageAfterDrag({
 		compactTablet,
