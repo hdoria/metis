@@ -2,7 +2,7 @@
 
 The server hosts one vault and serves it over the [Métis remote protocol](../../docs/web/protocol.md). It keeps the vault as a git working clone, so the files on its disk are the same Markdown you would have locally, and the git remote stays the single place both the desktop app and the server push to.
 
-Every save is a commit. The server pulls from the remote, writes the file and commits, then pushes on a 2 second debounce, so a burst of saves leaves the clone one push behind at most. A write based on a revision that has moved on is saved as a conflict copy, so nothing is overwritten quietly.
+Every save is one git commit, flushed to disk before the save is answered. The commit reaches the vault's git remote in the background, within a few seconds, and a push that fails is retried until it lands, so a slow or unreachable GitHub never holds or fails a save (ADR 0308). A write that is based on an outdated revision is saved as a conflict copy; nothing is overwritten silently.
 
 A note can also be opened as a live Yjs document under `/v1/collab/docs/<docId>`. The server writes the document back to its Markdown file on a cadence, leaving untouched lines byte-identical, and a commit that arrives from git is either merged into the open document or forked into a conflict copy.
 
@@ -83,8 +83,10 @@ METIS_SERVER_TOKEN=local-dev-token-0123456789 \
   METIS_SERVER_DATA_DIR=/tmp/metis-data pnpm run server
 
 curl -H 'Authorization: Bearer local-dev-token-0123456789' http://127.0.0.1:8787/v1/files
-pnpm server:bench /tmp/test-vault.git 100       # latency of 100 saves, written to that remote
-pnpm run server:collab-bench /tmp/test-vault.git 30   # commit cadence under collaborative editing
+pnpm server:bench /tmp/test-vault.git 100   # latency of 100 saves; writes to that remote
+pnpm run server:collab-bench /tmp/test-vault.git 30   # commit cadence of collaborative editing
+BENCH_FETCH_DELAY_MS=500 BENCH_PUSH_DELAY_MS=1500 pnpm run server:save-bench /tmp/test-vault.git main 30 5
+  # save acknowledgement p95, time until each commit is on the remote, saves while it is unreachable
 ```
 
 The seed script takes a filler-note count as its second argument and refuses a target that already exists. Point none of this at a vault you care about.
