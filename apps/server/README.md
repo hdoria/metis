@@ -2,7 +2,7 @@
 
 The server hosts one vault and serves it over the [Métis remote protocol](../../docs/web/protocol.md). It keeps the vault as a git working clone, so the files on its disk are the same Markdown you would have locally, and the git remote stays the single place both the desktop app and the server push to.
 
-Every save is one git commit, flushed to disk before the save is answered. The commit reaches the vault's git remote in the background, within a few seconds, and a push that fails is retried until it lands, so a slow or unreachable GitHub never holds or fails a save (ADR 0308). A write that is based on an outdated revision is saved as a conflict copy; nothing is overwritten silently.
+Every save is one git commit, flushed to disk before the save is answered. The commit reaches the vault's git remote in the background, within a few seconds, and a push that fails is retried until it lands, so a slow or unreachable GitHub never holds or fails a save (ADR 0309). A write that is based on an outdated revision is saved as a conflict copy; nothing is overwritten silently.
 
 A note can also be opened as a live Yjs document under `/v1/collab/docs/<docId>`. The server writes the document back to its Markdown file on a cadence, leaving untouched lines byte-identical, and a commit that arrives from git is either merged into the open document or forked into a conflict copy.
 
