@@ -77,7 +77,7 @@ export default defineConfig({
         METIS_VAULT_REMOTE_URL: `${remoteDir}/remote.git`,
         METIS_COLLAB_IDLE_MS: '500',
         // No pull on a timer: remote-conflict-copy.spec.ts needs the server to see
-        // a desktop push only when it writes the web edit, as a 30 s fetch could pull it first.
+        // a desktop push only when it pushes the web edit, as a 30 s fetch could pull it first.
         METIS_VAULT_FETCH_INTERVAL_MS: '0',
       },
     },
