@@ -1,58 +1,96 @@
-import { describe, expect, it } from 'vitest'
-import { normalizeVaultEntries, normalizeViewFiles } from './vaultMetadataNormalization'
+import { describe, expect, it } from "vitest";
+import {
+	normalizeVaultEntries,
+	normalizeViewFiles,
+} from "./vaultMetadataNormalization";
 
-describe('normalizeVaultEntries', () => {
-  it('repairs missing string metadata when the entry path is present', () => {
-    const entries = normalizeVaultEntries([
-      {
-        path: '/vault/alpha-project.md',
-        filename: undefined,
-        title: undefined,
-        aliases: undefined,
-      },
-    ], '/vault')
+describe("normalizeVaultEntries", () => {
+	it("preserves an empty status string for Kanban no-value groups", () => {
+		const entries = normalizeVaultEntries(
+			[
+				{
+					path: "/vault/empty-status.md",
+					filename: "empty-status.md",
+					title: "Empty status",
+					status: "",
+				},
+			],
+			"/vault",
+		);
 
-    expect(entries).toHaveLength(1)
-    expect(entries[0]).toMatchObject({
-      path: '/vault/alpha-project.md',
-      filename: 'alpha-project.md',
-      title: 'alpha-project',
-      aliases: [],
-    })
-  })
+		expect(entries[0]?.status).toBe("");
+	});
 
-  it('drops malformed reload entries that do not include a usable path', () => {
-    const entries = normalizeVaultEntries([
-      { path: '/vault/valid.md', filename: 'valid.md', title: 'Valid' },
-      { filename: 'missing-path.md', title: 'Missing Path' },
-      { path: '', filename: 'empty-path.md', title: 'Empty Path' },
-      { path: 42, filename: 'numeric-path.md', title: 'Numeric Path' },
-      null,
-    ], '/vault')
+	it("repairs missing string metadata when the entry path is present", () => {
+		const entries = normalizeVaultEntries(
+			[
+				{
+					path: "/vault/alpha-project.md",
+					filename: undefined,
+					title: undefined,
+					aliases: undefined,
+				},
+			],
+			"/vault",
+		);
 
-    expect(entries).toHaveLength(1)
-    expect(entries[0]).toMatchObject({
-      path: '/vault/valid.md',
-      filename: 'valid.md',
-      title: 'Valid',
-    })
-  })
-})
+		expect(entries).toHaveLength(1);
+		expect(entries[0]).toMatchObject({
+			path: "/vault/alpha-project.md",
+			filename: "alpha-project.md",
+			title: "alpha-project",
+			aliases: [],
+		});
+	});
 
-describe('normalizeViewFiles', () => {
-  it('keeps the native revision and the original future layout for display', () => {
-    const presentation = { type: 'timeline', timeline: { field: 'Date' } }
-    const revision = '3'.repeat(64)
-    expect(normalizeViewFiles([{
-      filename: 'future.yml',
-      revision,
-      sourceVaultPath: '/owning-vault',
-      definition: { name: 'Future', presentation },
-    }])).toEqual([{
-      filename: 'future.yml',
-      revision,
-      sourceVaultPath: '/owning-vault',
-      definition: { name: 'Future', icon: null, color: null, sort: null, filters: { all: [] }, presentation },
-    }])
-  })
-})
+	it("drops malformed reload entries that do not include a usable path", () => {
+		const entries = normalizeVaultEntries(
+			[
+				{ path: "/vault/valid.md", filename: "valid.md", title: "Valid" },
+				{ filename: "missing-path.md", title: "Missing Path" },
+				{ path: "", filename: "empty-path.md", title: "Empty Path" },
+				{ path: 42, filename: "numeric-path.md", title: "Numeric Path" },
+				null,
+			],
+			"/vault",
+		);
+
+		expect(entries).toHaveLength(1);
+		expect(entries[0]).toMatchObject({
+			path: "/vault/valid.md",
+			filename: "valid.md",
+			title: "Valid",
+		});
+	});
+});
+
+describe("normalizeViewFiles", () => {
+	it("keeps the native revision and the original future layout for display", () => {
+		const presentation = { type: "timeline", timeline: { field: "Date" } };
+		const revision = "3".repeat(64);
+		expect(
+			normalizeViewFiles([
+				{
+					filename: "future.yml",
+					revision,
+					sourceVaultPath: "/owning-vault",
+					definition: { name: "Future", presentation },
+				},
+			]),
+		).toEqual([
+			{
+				filename: "future.yml",
+				revision,
+				sourceVaultPath: "/owning-vault",
+				definition: {
+					name: "Future",
+					icon: null,
+					color: null,
+					sort: null,
+					filters: { all: [] },
+					presentation,
+				},
+			},
+		]);
+	});
+});

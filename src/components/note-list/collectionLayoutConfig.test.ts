@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ViewDefinition, ViewFile } from "../../types";
 import {
+	availableGroupProperties,
 	isWritableGroupKey,
 	type LayoutPersistenceTarget,
 	persistedViewLayout,
@@ -8,8 +9,15 @@ import {
 	readStoredLayout,
 } from "./collectionLayoutConfig";
 import { DEFAULT_GRAPH_SETTINGS } from "../../collections/graphSettings";
+import { makeEntry } from "../../test-utils/noteListTestUtils";
 
 describe("collectionLayoutConfig", () => {
+	it("keeps status available when its value is the empty string", () => {
+		expect(availableGroupProperties([makeEntry({ status: "" })])).toContain(
+			"status",
+		);
+	});
+
 	it("only writes Kanban drops to single-line keys the board notes already carry", () => {
 		expect(isWritableGroupKey("status", ["status", "owner"])).toBe(true);
 		expect(isWritableGroupKey("priority", ["status"])).toBe(false);
@@ -165,10 +173,18 @@ describe("collectionLayoutConfig", () => {
 				sort: null,
 				filters: { all: [] },
 				listPropertiesDisplay: ["client"],
-				presentation: { type: "calendar", properties: ["owner"], dateProperty: "due" },
+				presentation: {
+					type: "calendar",
+					properties: ["owner"],
+					dateProperty: "due",
+				},
 			},
 		};
-		const target = (view: ViewFile, type: "list" | "calendar", onUpdate = vi.fn()): LayoutPersistenceTarget => ({
+		const target = (
+			view: ViewFile,
+			type: "list" | "calendar",
+			onUpdate = vi.fn(),
+		): LayoutPersistenceTarget => ({
 			selection: { kind: "view", filename: view.filename },
 			views: [view],
 			presentation: { type } as LayoutPersistenceTarget["presentation"],
@@ -177,15 +193,31 @@ describe("collectionLayoutConfig", () => {
 		const onUpdate = vi.fn();
 		const settings = persistedViewLayout(target(calendarView, "calendar"));
 		expect(settings?.properties).toEqual(["owner"]);
-		persistLayoutSettings(target(calendarView, "list", onUpdate), { ...settings!, layout: "list" });
-		const presentation = onUpdate.mock.calls[0][1].presentation as NonNullable<ViewDefinition["presentation"]>;
-		expect(presentation).toMatchObject({ type: "list", properties: ["client"], calendarProperties: ["owner"] });
+		persistLayoutSettings(target(calendarView, "list", onUpdate), {
+			...settings!,
+			layout: "list",
+		});
+		const presentation = onUpdate.mock.calls[0][1].presentation as NonNullable<
+			ViewDefinition["presentation"]
+		>;
+		expect(presentation).toMatchObject({
+			type: "list",
+			properties: ["client"],
+			calendarProperties: ["owner"],
+		});
 
-		const listView = { ...calendarView, definition: { ...calendarView.definition, presentation } };
-		expect(persistedViewLayout(target(listView, "list"))?.properties).toEqual(["owner"]);
+		const listView = {
+			...calendarView,
+			definition: { ...calendarView.definition, presentation },
+		};
+		expect(persistedViewLayout(target(listView, "list"))?.properties).toEqual([
+			"owner",
+		]);
 	});
 	it("keeps hand-written graph values the user did not change", () => {
-		const colorGroups = [{ query: "type:Person", color: "blue", name: "People" }];
+		const colorGroups = [
+			{ query: "type:Person", color: "blue", name: "People" },
+		];
 		const graphView: ViewFile = {
 			filename: "map.yml",
 			definition: {
@@ -194,20 +226,37 @@ describe("collectionLayoutConfig", () => {
 				color: null,
 				sort: null,
 				filters: { all: [] },
-				presentation: { type: "graph", colorGroups, linkDistance: 5000, showArrows: false } as NonNullable<ViewDefinition["presentation"]>,
+				presentation: {
+					type: "graph",
+					colorGroups,
+					linkDistance: 5000,
+					showArrows: false,
+				} as NonNullable<ViewDefinition["presentation"]>,
 			},
 		};
 		const onUpdate = vi.fn();
 		const target: LayoutPersistenceTarget = {
 			selection: { kind: "view", filename: graphView.filename },
 			views: [graphView],
-			presentation: { type: "graph" } as LayoutPersistenceTarget["presentation"],
+			presentation: {
+				type: "graph",
+			} as LayoutPersistenceTarget["presentation"],
 			onUpdateViewDefinition: onUpdate,
 		};
 		const settings = persistedViewLayout(target)!;
-		persistLayoutSettings(target, { ...settings, graph: { ...settings.graph, showArrows: true } });
-		const presentation = onUpdate.mock.calls[0][1].presentation as Record<string, unknown>;
-		expect(presentation).toMatchObject({ type: "graph", showArrows: true, linkDistance: 5000 });
+		persistLayoutSettings(target, {
+			...settings,
+			graph: { ...settings.graph, showArrows: true },
+		});
+		const presentation = onUpdate.mock.calls[0][1].presentation as Record<
+			string,
+			unknown
+		>;
+		expect(presentation).toMatchObject({
+			type: "graph",
+			showArrows: true,
+			linkDistance: 5000,
+		});
 		expect(presentation.colorGroups).toBe(colorGroups);
 	});
 });
