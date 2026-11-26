@@ -15,6 +15,7 @@ import { RUNTIME_STYLE_NONCE } from "../lib/runtimeStyleNonce";
 import { markStartupPhase } from "../lib/startupPerformance";
 import type { NoteStatus, VaultEntry } from "../types";
 import { installRichEditorMarkdownSerializer } from "../utils/richEditorMarkdown";
+import { installRichEditorSafeTablePaste } from "../utils/richEditorSafeTablePaste";
 import { renderCollabCursor } from "./collabCursor";
 import {
 	type CollabEditorBinding,
@@ -281,6 +282,7 @@ export function useEditorSetup(options: EditorSetupParams) {
 	});
 	applyBlockNoteLocale(editor, options.locale);
 	installRichEditorMarkdownSerializer(editor);
+	installRichEditorSafeTablePaste(editor);
 	useEffect(() => {
 		installRichEditorDispatchPerformanceProbe(
 			editor,
