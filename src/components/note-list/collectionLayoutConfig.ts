@@ -30,7 +30,6 @@ export interface LayoutSettings {
 	layout: CollectionPresentationType;
 	groupBy: string;
 	properties: string[];
-	showProperties: boolean;
 	columnOrder: string[];
 	collapsedColumns: string[];
 	hiddenColumns: string[];
@@ -119,6 +118,8 @@ function mergedViewPresentation(
 ): ViewPresentation {
 	const merged = { ...existing, ...next } as ViewPresentation;
 	keepUntouchedGraphValues(merged, existing);
+	// The removed "hide all properties" toggle left this flag behind; drop it so the View file recovers.
+	delete merged.showProperties;
 	if (
 		next?.type !== COLLECTION_PRESENTATION_KANBAN &&
 		existing?.type === COLLECTION_PRESENTATION_KANBAN
@@ -183,7 +184,6 @@ function storedLayoutRecord(settings: LayoutSettings) {
 	return {
 		type: settings.layout,
 		groupBy: settings.groupBy,
-		showProperties: settings.showProperties,
 		...kanbanColumnSettings(settings),
 		...storedCalendarSettings(settings),
 		...storedGraphSettings(settings),
@@ -224,7 +224,6 @@ function viewPresentationFor(
 		return {
 			type: COLLECTION_PRESENTATION_KANBAN,
 			groupBy: settings.groupBy,
-			showProperties: settings.showProperties,
 			...kanbanColumnSettings(settings),
 		};
 	}
@@ -233,7 +232,6 @@ function viewPresentationFor(
 			type: COLLECTION_PRESENTATION_CALENDAR,
 			...settings.calendar,
 			properties: settings.properties,
-			showProperties: settings.showProperties,
 		};
 	}
 	if (settings.layout === COLLECTION_PRESENTATION_GRAPH)
@@ -284,7 +282,6 @@ export function readStoredLayout(value: unknown): LayoutSettings | undefined {
 		groupBy:
 			typeof value.groupBy === "string" ? value.groupBy : DEFAULT_GROUP_BY,
 		...kanbanColumnSettings(value),
-		showProperties: value.showProperties !== false,
 		calendar: calendarSettingsFrom(value),
 		graph: graphSettingsFrom(value),
 	};
@@ -318,8 +315,7 @@ function hasStoredViewSettings(
 		Boolean(config) ||
 		hasCalendarSettings(record) ||
 		hasGraphSettings(record) ||
-		presentation?.calendarProperties !== undefined ||
-		presentation?.showProperties !== undefined
+		presentation?.calendarProperties !== undefined
 	);
 }
 
@@ -336,7 +332,6 @@ export function persistedViewLayout(
 		layout: target.presentation.type,
 		groupBy: config?.groupBy ?? DEFAULT_GROUP_BY,
 		...kanbanColumnSettings(config ?? {}),
-		showProperties: presentation?.showProperties !== false,
 		properties: viewCardProperties(presentation, config),
 		calendar: calendarSettingsFrom(record),
 		graph: graphSettingsFrom(record),
@@ -350,7 +345,6 @@ function presentationLayout(
 		layout: presentation.type,
 		groupBy: DEFAULT_GROUP_BY,
 		...kanbanColumnSettings({}),
-		showProperties: true,
 		calendar: DEFAULT_CALENDAR_SETTINGS,
 		graph: DEFAULT_GRAPH_SETTINGS,
 	};
@@ -358,7 +352,6 @@ function presentationLayout(
 		return {
 			...base,
 			properties: presentation.properties,
-			showProperties: presentation.showProperties !== false,
 			calendar: calendarSettingsFrom({ ...presentation }),
 		};
 	}
