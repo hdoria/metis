@@ -78,6 +78,17 @@ export class RemoteMirror {
 
   start(): void {
     if (this.timing.fetchIntervalMs > 0) this.fetchTimer = setInterval(() => this.backgroundFetch(), this.timing.fetchIntervalMs)
+    if (!this.inline) this.resumePendingPush()
+  }
+
+  /** Commits a previous run left local (a failed push at shutdown) are pushed without waiting for a new save. */
+  private resumePendingPush(): void {
+    const { locked, sync } = this.context
+    locked(() => sync.unpushed())
+      .then((commit) => {
+        if (commit !== null && this.pushTimer === null) this.schedulePush()
+      })
+      .catch((error: unknown) => this.context.log(`pending push check failed: ${describe(error)}`))
   }
 
   /** No more background fetches or scheduled pushes; `pushNow` and `sync` still work. */

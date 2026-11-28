@@ -205,6 +205,27 @@ describe('saves with a background git remote', () => {
     await setRemoteUrl(fixture.remote)
   })
 
+  it('pushes commits left local by a previous run without waiting for a new save', async () => {
+    await openVault({ pushDebounceMs: 60_000 })
+    await setRemoteUrl(MISSING_REMOTE)
+    await vault.write(NOTE, text('# Welcome\n\nBefore the restart.\n'), { kind: 'match', etag: await etagOf(NOTE) })
+    await vault.flushAndPush()
+    await setRemoteUrl(fixture.remote)
+
+    await openVault()
+    await eventually(async () => (await onRemote(NOTE)) === '# Welcome\n\nBefore the restart.\n')
+  })
+
+  it('retries a failed sync push in the background', async () => {
+    await openVault({ pushDebounceMs: 60_000 })
+    await vault.write(NOTE, text('# Welcome\n\nSynced later.\n'), { kind: 'match', etag: await etagOf(NOTE) })
+    await setRemoteUrl(MISSING_REMOTE)
+    expect((await vault.syncNow()).pushed).toBe(false)
+    await setRemoteUrl(fixture.remote)
+
+    await eventually(async () => (await onRemote(NOTE)) === '# Welcome\n\nSynced later.\n')
+  })
+
   it('leaves commits local and says so when the remote is gone at shutdown', async () => {
     const lines: string[] = []
     await openVault({ log: (line) => lines.push(line), pushDebounceMs: 60_000 })

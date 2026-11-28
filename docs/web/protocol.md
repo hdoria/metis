@@ -1,6 +1,6 @@
 # Métis remote protocol
 
-Version 1.10. The HTTP and websocket protocol between a Métis client and a server that hosts one vault as a git working clone. `packages/protocol/src/index.ts` carries the wire types, the version constant, the capability list and the error codes; when this page and that file disagree, the file is right. The reference server is `apps/server`, the reference client `packages/collab-client`.
+Version 1.11. The HTTP and websocket protocol between a Métis client and a server that hosts one vault as a git working clone. `packages/protocol/src/index.ts` carries the wire types, the version constant, the capability list and the error codes; when this page and that file disagree, the file is right. The reference server is `apps/server`, the reference client `packages/collab-client`.
 
 Two ideas hold the whole thing together. A vault stays a git repository of markdown files and attachments, so the desktop app, the server and `git log` all see the same bytes ([ADR 0004](../adr/0004-git-is-the-sync-mechanism.md), [ADR 0009](../adr/0009-web-build-talks-to-a-remote-vault-server.md)). And every file carries a revision that anyone can recompute: the `etag` is the git blob id, `sha1("blob <size>\0" + bytes)`.
 
@@ -22,7 +22,7 @@ metis "$METIS_URL/v1/vault"
 
 ```json
 {
-  "protocolVersion": "1.10",
+  "protocolVersion": "1.11",
   "capabilities": ["files.read", "files.write", "sync.git", "collab.yjs", "access.tickets"],
   "vault": { "name": "sumi", "branch": "main", "head": "9f2c7b1e…" },
   "collab": {
@@ -62,7 +62,7 @@ metis -X PUT -H 'If-Match: "4c1d9a3f…"' \
 }
 ```
 
-`pushed: false` means the commit is safe in the server's clone and the push to the git remote has not happened yet. With the default 2 second push debounce that is the normal answer to a write. A client that needs to know the remote has it calls `POST /v1/sync` and reads `pushed` there.
+`pushed: false` means the commit is safe on the server, flushed to disk before the answer, and has not reached the git remote yet. Pushes run in the background a few seconds later, so that is the normal answer to a write (ADR 0309); the change feed's `push-success` says when it lands. A push that fails is retried on its own, with a growing delay, until it lands. If someone pushes the same file before the server's commit gets there, the write keeps the path it was answered with and the pushed version becomes a conflict copy next to it (ADR 0310).
 
 ## Transport, credentials and negotiation
 
@@ -272,13 +272,13 @@ Say Helena takes Bianca from editor to viewer on `projects/lins-estate.md`. The 
 
 ## Git order of operations
 
-The server owns one git working clone per vault, and its remote is called `upstream`. Mutations take a single lock and run one at a time: bring in the remote, touch the files, commit. Pushes go out 2 seconds after the last commit. Every 30 seconds the server also fetches on its own; `METIS_VAULT_FETCH_INTERVAL_MS=0` turns that off, and then only writes and `POST /v1/sync` pull.
+The server owns one git working clone per vault, and its remote is called `upstream`. Mutations take a single lock and run one at a time: touch the files, commit, flush. The git remote stays off that path: fetches and pushes run in the background, outside the lock, so a slow or unreachable GitHub never holds or fails a save (ADR 0309). Every 30 seconds the server also fetches on its own; `METIS_VAULT_FETCH_INTERVAL_MS=0` turns that off, and then only writes and `POST /v1/sync` pull.
 
 Take the Sumi vault. Rafael pushes an edit to `project-vale-norte-contract.md` from his desktop. If the server has nothing unpushed, it hard-resets to `upstream` and is done.
 
 Now say the server could not reach the remote for a while, and in that window Rafael pushed while Bianca saved two notes through the web build. The remote wins. The server resets to it and replays Bianca's two changes file by file as a single new commit, keeping the co-authors of the commits it replaced. A replayed change to a file Rafael also touched is saved as a conflict copy, and a replayed deletion of such a file is dropped.
 
-A rejected push sends the server back to integrate the remote, three times at most, after which the write answers `pushed: false`. No force-push ever happens, and a commit that reached the remote is never rewritten.
+A rejected push sends the server back to integrate the remote, and the push is retried until it lands. A save already answered `updated` keeps its path through that replay; the remote version of the same file becomes the conflict copy (ADR 0310). No force-push ever happens, and a commit that reached the remote is never rewritten.
 
 Shutdown writes every open document to its file, commits and pushes. If the push fails, the log says how many commits are still local. A remote with no commits is a startup error, so seed it with a vault first.
 
@@ -353,3 +353,4 @@ Minor versions only add. A client that stays inside an older minor keeps working
 | 1.8 | `POST /v1/folders` and `POST /v1/folders/delete`. |
 | 1.9 | Access tickets, the `forbidden` code, `POST /v1/access/revocations`, the `4403` close code, and `access` in `GET /v1/vault`. |
 | 1.10 | The optional `author` of an access ticket and its `Co-authored-by` trailer. |
+| 1.11 | Note history: `GET /v1/history/<path>` lists a note's checkpoints (`?checkpoint=<id>` serves one) and `POST /v1/restore` writes one back as a new commit, behind `history.read` and `history.restore` (ADR 0312). |
