@@ -76,17 +76,6 @@ describe("App.integrations", () => {
         menu("file-save");
         await waitFor(() => expect(disk).toBe("after recovery"));
     }, 20_000);
-	it("explains unavailable updates from the update command outside the desktop runtime", async () => {
-        const checkForUpdates = vi.fn(async () => ({ kind: "up-to-date" as const }));
-        vi.mocked(useUpdater).mockReturnValue(createMockUpdaterResult(checkForUpdates));
-        render(<App />);
-        await screen.findByText("All Notes");
-        act(() => { window.__metisTest?.dispatchBrowserMenuCommand?.("app-check-for-updates"); });
-        expect(await screen.findByText("Automatic updates are not configured for this build.")).toBeInTheDocument();
-        expect(checkForUpdates).not.toHaveBeenCalled();
-        expect(screen.queryByTestId("update-banner")).not.toBeInTheDocument();
-    });
-
     it("explains unavailable updates without checking a service from menu commands", async () => {
         const checkForUpdates = vi.fn(async () => ({ kind: "up-to-date" as const }));
         vi.mocked(useUpdater).mockReturnValue(createMockUpdaterResult(checkForUpdates));
@@ -95,6 +84,7 @@ describe("App.integrations", () => {
         act(() => window.__metisTest?.dispatchBrowserMenuCommand?.("app-check-for-updates"));
         expect(await screen.findByText("Automatic updates are not configured for this build.")).toBeInTheDocument();
         expect(checkForUpdates).not.toHaveBeenCalled();
+        expect(screen.queryByTestId("update-banner")).not.toBeInTheDocument();
     });
 
 	it("shows the external AI setup dialog from the menu when AI onboarding is active", async () => {
