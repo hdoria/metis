@@ -156,6 +156,54 @@ describe('saves with a background git remote', () => {
     expect(await onRemote(copies[0])).toBe('# Welcome\n\nFrom the desktop.\n')
   })
 
+  it('credits a conflict copy of the desktop text to nobody on the web', async () => {
+    await openVault()
+    await fixture.desktop.commit(NOTE, '# Welcome\n\nFrom the desktop.\n')
+    const ana = { name: 'Ana Souza', email: 'ana@example.com' }
+    await vault.write(NOTE, text('# Welcome\n\nFrom the web.\n'), { kind: 'match', etag: await etagOf(NOTE) }, [ana])
+    await eventually(async () => events.some((event) => event.type === 'push-success'))
+
+    const files = (await git(fixture.remote, ['ls-tree', '-r', '--name-only', 'main'])).stdout.split('\n')
+    const copy = files.find((path) => path.startsWith('welcome') && path !== NOTE) ?? ''
+    const copyCommit = await git(fixture.remote, ['log', '-1', '--format=%B', 'main', '--', copy])
+    const noteCommit = await git(fixture.remote, ['log', '-1', '--format=%B', 'main', '--', NOTE])
+    expect(copyCommit.stdout).not.toContain('ana@example.com')
+    expect(noteCommit.stdout).toContain('Co-authored-by: Ana Souza <ana@example.com>')
+  })
+
+  it('reports a kept save that a desktop file pushed it to a new path', async () => {
+    const nested = 'clients/aurora.md' as VaultPath
+    await openVault()
+    const changes: VaultChange[] = []
+    vault.onChange(async (batch) => {
+      changes.push(...batch)
+    })
+    await fixture.desktop.commit('clients', 'a file where the web needs a folder\n')
+    await vault.write(nested, text('# Aurora\n'), { kind: 'absent' })
+    await vault.syncNow()
+
+    const moved = changes.find((change) => change.kind === 'rename' && change.from === nested)
+    expect(moved).toBeDefined()
+    expect(await onRemote(moved?.kind === 'rename' ? moved.to : '')).toBe('# Aurora\n')
+  })
+
+  it('restores unpushed saves that a crash left only in the replay backup', async () => {
+    await openVault({ pushDebounceMs: 60_000 })
+    await setRemoteUrl(MISSING_REMOTE)
+    await vault.write(NOTE, text('# Welcome\n\nBefore the crash.\n'), { kind: 'match', etag: await etagOf(NOTE) })
+    await vault.flushAndPush()
+    // The crash state: the backup names the saves, the branch was already reset to upstream.
+    const saved = (await git(fixture.vaultDir, ['rev-parse', 'HEAD'])).stdout.trim()
+    await git(fixture.vaultDir, ['update-ref', 'refs/metis/replay-backup', saved])
+    await git(fixture.vaultDir, ['reset', '-q', '--hard', 'HEAD~1'])
+    await setRemoteUrl(fixture.remote)
+
+    await openVault()
+    await eventually(async () => (await onRemote(NOTE)) === '# Welcome\n\nBefore the crash.\n')
+    const backup = await git(fixture.vaultDir, ['rev-parse', '-q', '--verify', 'refs/metis/replay-backup'], { okCodes: [1] })
+    expect(backup.code).toBe(1)
+  })
+
   it('reports the conflict copy of a kept save once, not again with later desktop pushes', async () => {
     await openVault()
     const changes: VaultChange[] = []

@@ -56,7 +56,7 @@ describe('git', () => {
     // git documents `committed` as objects only: the branch ref has to be named on its own.
     const components = (await git(dir, ['config', '--get', 'core.fsync'])).stdout.trim().split(',')
     expect(components).toEqual(expect.arrayContaining(['committed', 'reference']))
-    expect((await git(dir, ['config', '--get', 'core.fsyncMethod'])).stdout.trim()).toBe('batch')
+    expect((await git(dir, ['config', '--get', 'core.fsyncMethod'])).stdout.trim()).toBe('fsync')
   })
 
   it('flushes a branch ref to disk when only the ref moves', async () => {

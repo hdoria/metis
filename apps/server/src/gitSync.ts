@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises'
 import { CO_AUTHOR_LOG_FORMAT, type CoAuthor, CoAuthors, parseCoAuthor } from './coAuthors.ts'
 import { GitError, type GitResult } from './git.ts'
-import { type GitRepo, REMOTE } from './gitRepo.ts'
+import { type GitRepo, REMOTE, REPLAY_BACKUP_REF } from './gitRepo.ts'
 import type { VaultPath } from './paths.ts'
 import type { LinkRewrites } from './renameLinks.ts'
 
@@ -173,17 +173,34 @@ export class GitSync {
     const pending = await this.localChanges(base, contested)
     const coAuthors = await this.localCoAuthors(base)
     const unpushed = await repo.head()
+    // A crash between the reset and the replay commit must not orphan the unpushed saves:
+    // the backup ref names them until the replay is committed (restored by `GitRepo.open`).
+    await repo.run(['update-ref', REPLAY_BACKUP_REF, unpushed])
     try {
       await repo.run(['reset', '-q', '--hard', repo.upstream])
       this.relocated.clear()
       for (const change of pending) await this.reapply(change, contested)
+      await this.commitUpstreamCopies()
       await repo.run(['add', '-A', '-f'])
       await repo.commitStaged(`Replay ${pending.length} local change(s) onto upstream`, coAuthors)
     } catch (error) {
       // The unpushed commits exist nowhere else: put them back before reporting the failure.
       await repo.run(['reset', '-q', '--hard', unpushed])
       throw error
+    } finally {
+      await repo.run(['update-ref', '-d', REPLAY_BACKUP_REF])
     }
+  }
+
+  /**
+   * A copy that keeps upstream's version holds someone else's text: it gets its own commit,
+   * so the web co-authors of the replay are not credited with it.
+   */
+  private async commitUpstreamCopies(): Promise<void> {
+    const copies = [...this.keptLocal.values()]
+    if (copies.length === 0) return
+    await this.repo.run(['add', '-f', '--', ...copies])
+    await this.repo.commitStaged(`Keep the remote version of ${copies.length} file(s) as conflict copies`, [])
   }
 
   /** Who the unpushed local commits name: the replay that replaces them keeps naming them. */

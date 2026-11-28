@@ -22,6 +22,8 @@ export interface RepoOptions {
 const DEFAULT_COMMITTER: Committer = { name: 'Metis Remote', email: 'remote@metis.invalid' }
 /** Name of the vault's git remote inside the server's clone. */
 export const REMOTE = 'upstream'
+/** Names the unpushed commits while a replay rewrites the branch (see `GitSync.replay`). */
+export const REPLAY_BACKUP_REF = 'refs/metis/replay-backup'
 const UNREADABLE_AS_FILE = new Set(['ENOENT', 'EISDIR', 'ENOTDIR'])
 const PARENT_IS_A_FILE = new Set(['EEXIST', 'ENOTDIR'])
 const NOTHING_THERE = new Set(['ENOENT', 'ENOTDIR'])
@@ -97,8 +99,22 @@ export class GitRepo {
     const repo = new GitRepo(options.dir, head.stdout.trim(), options.committer ?? DEFAULT_COMMITTER)
     const hasCommit = await repo.run(['rev-parse', '-q', '--verify', 'HEAD'], { okCodes: [1] })
     if (hasCommit.code !== 0) throw new Error('the remote has no commits; seed it with a vault')
+    await repo.restoreInterruptedReplay()
     await repo.restoreCleanTree()
     return repo
+  }
+
+  /**
+   * A crash during a replay can leave the branch on upstream with the unpushed saves named only
+   * by the backup ref. Put the branch back on them; the next integrate replays them again.
+   */
+  private async restoreInterruptedReplay(): Promise<void> {
+    const backup = await this.run(['rev-parse', '-q', '--verify', REPLAY_BACKUP_REF], { okCodes: [1] })
+    if (backup.code !== 0) return
+    const saved = backup.stdout.trim()
+    const kept = await this.run(['merge-base', '--is-ancestor', saved, 'HEAD'], { okCodes: [1] })
+    if (kept.code !== 0) await this.run(['reset', '-q', '--hard', saved])
+    await this.run(['update-ref', '-d', REPLAY_BACKUP_REF])
   }
 
   get upstream(): string {
