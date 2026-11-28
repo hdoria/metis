@@ -1635,9 +1635,9 @@ body.mac-sidebar-vibrancy:has(:is(.app__sidebar, [data-desktop-sidebar-chrome], 
   box-shadow: var(--shadow-card);
 }
 
+/* Métis: the note list floats on its shadow alone, without the upstream 1px stroke. */
 .calendar-surface::after,
-.calendar-tray::after,
-.app[data-desktop-sidebar-chrome] > .app__note-list:where(:has(> [data-collection-layout="list"]))::after {
+.calendar-tray::after {
   content: "";
   position: absolute;
   inset: 0;
