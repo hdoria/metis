@@ -70,3 +70,7 @@ The initial imported commit provides very little history for hotspot, ownership 
 Implementation commit `fc371d1` passed the installed hook on its push to `main`. All 18 hook tests, lint and application build passed; independent review approved the setup. A real CLI test accepted a healthy push and rejected an introduced regression without changing the disposable remote.
 
 After the cloud exclusions were saved, [analysis 8419369](https://codescene.io/projects/87759/jobs/8419369/results) completed with status `ok` and included that implementation commit. All four pages of its file listing were checked: 3,732 files, no paths matching the four generated-output exclusions. Average Code Health was 9.98; hotspot Code Health was 9.9.
+
+## Bypass on 2026-11-28
+
+The push of the Tolaria port through upstream `7fcc865bd` skipped the hook with `--no-verify`, with Hugo's approval. The only blocking item was a contradictory improvement: CodeScene reported Primitive Obsession as `fixed` in `apps/server/src/searchIndex.ts` (file score 8.89 to 10) while its own ratio went from 0.48 to 0.43 against a 0.30 threshold, which the hook rejects by design. Every other finding was an improvement. Lint, build, the frontend, server, mobile and Rust suites passed locally before the push.
