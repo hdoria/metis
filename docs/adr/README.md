@@ -28,5 +28,11 @@ These are the decisions Métis is built on. Each record says what I chose, why, 
 | [0305](0305-claude-power-user-inherits-user-mcp-servers.md) | Claude Code Power User inherits the user's MCP servers | proposed |
 | [0306](0306-live-graph-interaction-with-d3-force-in-a-worker.md) | Live graph interaction: d3-force in a worker, sigma node drag, animated emphasis and zoom-aware labels | active |
 | [0307](0307-palette-scales-and-semantic-color-roles.md) | Color system: one warm gray and a 50–950 scale per hue, with semantic roles and a color lint | active |
+| [0309](0309-saves-never-wait-for-the-git-remote.md) | Saves never wait for the git remote: network off the vault lock, retried pushes, deferred index writes | active |
+| [0310](0310-acknowledged-saves-keep-their-path-in-a-replay.md) | Acknowledged saves keep their path when a background push meets a remote change | active |
+| [0311](0311-remote-saved-view-discovery.md) | Discover saved views from Métis remote files | active |
+| [0312](0312-note-history-checkpoints-on-the-remote.md) | Note history and restore through store-agnostic checkpoints on the Métis remote | active |
+| [0313](0313-desktop-panel-altitude.md) | Three levels of desktop workspace panels | active |
+| [0314](0314-desktop-workspace-motion.md) | Fast, local motion for the desktop workspace | proposed |
 
 Numbers 0001 to 0299 are decisions made for Métis. Numbers from 0301 come from upstream Tolaria and keep its numbering, so later ports line up; Métis never writes a new record in that range.

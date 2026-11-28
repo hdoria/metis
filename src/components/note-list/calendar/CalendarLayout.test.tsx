@@ -434,7 +434,9 @@ describe("CalendarLayout", () => {
 		expect(someday).toHaveAttribute("aria-roledescription");
 		expect(broken).not.toHaveAttribute("aria-roledescription");
 		expect(broken).not.toHaveAttribute("aria-describedby");
-		fireEvent.click(screen.getByTestId("calendar-tray-toggle"));
+		fireEvent.click(
+			within(tray).getByRole("button", { name: "Hide notes without a date" }),
+		);
 		expect(screen.queryByTestId("calendar-tray")).not.toBeInTheDocument();
 		expect(screen.getByTestId("calendar-tray-toggle")).toHaveTextContent("2");
 	});

@@ -19,6 +19,18 @@ import type { Settings } from "./types";
 import { streamAiAgent } from "./utils/streamAiAgent";
 
 describe("App.integrations", () => {
+    it("opens the Add Remote dialog from a desktop menu command", async () => {
+        mockCommandResults.git_remote_status = { hasRemote: false };
+        render(<App />);
+        await screen.findByTestId("sidebar-sync");
+
+        act(() => {
+            window.__metisTest?.dispatchBrowserMenuCommand?.("vault-add-remote");
+        });
+
+        expect(await screen.findByTestId("add-remote-modal")).toBeVisible();
+    });
+
     it("keeps a stale draft until Reload Vault is confirmed and saves against the reloaded bytes", async ({ onTestFinished }) => {
         // Keep revision hashing inside React's awaited act scope while using real SHA-256 bytes.
         const digest = vi.spyOn(crypto.subtle, "digest").mockImplementation(async (_algorithm, data) => {
@@ -64,12 +76,12 @@ describe("App.integrations", () => {
         menu("file-save");
         await waitFor(() => expect(disk).toBe("after recovery"));
     }, 20_000);
-	it("explains unavailable updates from the build label outside the desktop runtime", async () => {
+	it("explains unavailable updates from the update command outside the desktop runtime", async () => {
         const checkForUpdates = vi.fn(async () => ({ kind: "up-to-date" as const }));
         vi.mocked(useUpdater).mockReturnValue(createMockUpdaterResult(checkForUpdates));
         render(<App />);
         await screen.findByText("All Notes");
-        fireEvent.click(screen.getByTestId("status-build-number"));
+        act(() => { window.__metisTest?.dispatchBrowserMenuCommand?.("app-check-for-updates"); });
         expect(await screen.findByText("Automatic updates are not configured for this build.")).toBeInTheDocument();
         expect(checkForUpdates).not.toHaveBeenCalled();
         expect(screen.queryByTestId("update-banner")).not.toBeInTheDocument();
