@@ -51,7 +51,7 @@ interface SortableViewItemProps {
   onSelect: (selection: SidebarSelection) => void
   onEditView?: (filename: string, rootPath?: string) => void
   onDeleteView?: (filename: string, rootPath?: string) => void
-  onUpdateViewDefinition?: (filename: string, patch: Partial<ViewDefinition>, rootPath?: string) => void
+  onUpdateViewDefinition?: ViewDefinitionPatchHandler
   entries: VaultEntry[]
   locale?: AppLocale
 }
