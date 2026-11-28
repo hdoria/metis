@@ -65,7 +65,7 @@
 
 .graph-map-title__name--editable:hover,
 .graph-map-title__name--editable:focus-visible {
-  background: color-mix(in srgb, currentColor 14%, transparent);
+  background: var(--state-hover);
   outline: none;
   text-decoration: underline dotted;
   text-underline-offset: 3px;

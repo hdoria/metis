@@ -51,7 +51,7 @@
 }
 
 .graph-timeline__label[data-odd="true"] {
-  background: color-mix(in srgb, var(--foreground) 4%, var(--background));
+  background: var(--state-hover-subtle);
 }
 
 .graph-timeline__swatch {
@@ -102,7 +102,7 @@
 }
 
 .graph-timeline__stripe[data-odd="true"] {
-  fill: color-mix(in srgb, var(--foreground) 4%, transparent);
+  fill: var(--state-hover-subtle);
 }
 
 .graph-timeline__dot {
@@ -172,7 +172,7 @@
 }
 
 .graph-timeline__earlier:hover {
-  background: color-mix(in srgb, var(--foreground) 8%, var(--background));
+  background: var(--state-hover);
   color: var(--foreground);
 }
 

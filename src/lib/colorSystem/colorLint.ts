@@ -49,8 +49,6 @@ const COLOR_RULES: ColorRule[] = [
 export const COLOR_LINT_ALLOWLIST: ReadonlyMap<string, string> = new Map([
   ['src/styles/palette.css', 'the palette itself'],
   ['src/styles/syntax-colors.css', 'syntax highlighting and git-diff colors are out of scope for TOL-406'],
-  ['src/utils/releaseHistoryPage.ts', 'public website release page, not the desktop app'],
-  ['src/utils/releaseDownloadPage.ts', 'public website download page, not the desktop app'],
   ['src/utils/sheetIronCalcColor.ts', 'IronCalc cell styles need hex values; mirrors palette steps (tested)'],
   ['src/utils/sheetSelectionChrome.ts', 'matches the colors the IronCalc engine paints, to restyle them'],
   ['src/utils/sheetEditorTextContrast.ts', 'matches the colors the IronCalc engine paints, to restyle them'],
@@ -60,6 +58,7 @@ export const COLOR_LINT_ALLOWLIST: ReadonlyMap<string, string> = new Map([
   ['src/lib/appIconTheme.ts', 'native window background needs hex; mirrors palette steps (tested)'],
   ['src/components/note-list/graph/graphPalette.ts', 'converts resolved theme tokens into WebGL rgba strings'],
   ['src/components/note-list/graph/graphRenderer.ts', 'WebGL shader defaults'],
+  ['src/components/note-list/graph/graphMapAppearance.ts', 'WebGL edge colors for Map mode need rgba strings'],
   ['src/components/richEditorRecoveryClassifier.ts', 'matches React error 185 by its hash-prefixed code, not a color'],
   ['src/utils/sheetWikilinkModelBridge.ts', 'IronCalc cell font color needs hex; the brand blue 600'],
   ['src/utils/openAiWorkspaceWindow.ts', 'native transparent window background needs a hex value'],

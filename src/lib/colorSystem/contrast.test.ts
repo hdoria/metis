@@ -56,7 +56,7 @@ describe('token contrast', () => {
       const tokens = themeTokens(sources, theme)
       expect(resolveToken(tokens, '--primary-foreground')).toBe('#FFFFFF')
       expect(resolveToken(tokens, '--destructive-foreground')).toBe('#FFFFFF')
-      expect(resolveToken(tokens, '--primary')).toBe('#155DFF')
+      expect(resolveToken(tokens, '--primary')).toBe('#17463F')
     }
   })
 
@@ -71,7 +71,7 @@ describe('token contrast', () => {
   it('keeps the approved legacy brand colors as light-mode accent anchors', () => {
     const anchors = {
       red: '#E53E3E', orange: '#D9730D', yellow: '#D69E2E', green: '#38A169',
-      blue: '#155DFF', purple: '#805AD5', teal: '#319795', pink: '#D53F8C',
+      blue: '#17463F', purple: '#805AD5', teal: '#319795', pink: '#D53F8C',
     }
     const tokens = themeTokens(sources, 'light')
     for (const [hue, hex] of Object.entries(anchors)) {

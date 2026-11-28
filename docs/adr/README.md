@@ -16,15 +16,17 @@ These are the decisions Métis is built on. Each record says what I chose, why, 
 | [0010](0010-signed-desktop-updates-from-metisapp.md) | Signed desktop updates from metisapp.com.br | accepted |
 | [0011](0011-crash-reports-and-analytics-are-opt-in.md) | Crash reports and analytics are opt-in | accepted |
 | [0012](0012-en-json-is-the-canonical-locale-keyset.md) | en.json is the canonical locale keyset | accepted |
-| [0013](0013-metis-keeps-its-own-palette.md) | Métis keeps its own palette and skips the upstream color system | accepted |
+| [0013](0013-metis-keeps-its-own-palette.md) | Métis keeps its own palette and skips the upstream color system | superseded by 0017 |
 | [0014](0014-graph-map-mode-groups-notes-by-community.md) | Graph Map mode groups notes by community | accepted |
 | [0015](0015-map-mode-detects-communities-in-the-layout-worker.md) | Map mode detects communities in the layout worker | accepted |
 | [0016](0016-graph-timeline-mode-shows-dated-notes-over-time.md) | Graph Timeline mode shows dated notes over time | accepted |
+| [0017](0017-metis-adopts-the-upstream-color-system-on-pine.md) | Métis adopts the upstream color system, anchored on pine | accepted |
 | [0301](0301-note-collection-layouts.md) | Note collections use registered layouts | accepted |
 | [0302](0302-kanban-layout-owns-the-workspace.md) | Non-list layouts own the workspace and declare their header controls | active |
 | [0303](0303-calendar-collection-layout.md) | Calendar collection layout and per-layout renderer bindings | active |
 | [0304](0304-graph-collection-layout-behind-a-flag.md) | Graph collection layout on sigma.js, released behind the graph_layout flag | active |
 | [0305](0305-claude-power-user-inherits-user-mcp-servers.md) | Claude Code Power User inherits the user's MCP servers | proposed |
 | [0306](0306-live-graph-interaction-with-d3-force-in-a-worker.md) | Live graph interaction: d3-force in a worker, sigma node drag, animated emphasis and zoom-aware labels | active |
+| [0307](0307-palette-scales-and-semantic-color-roles.md) | Color system: one warm gray and a 50–950 scale per hue, with semantic roles and a color lint | active |
 
 Numbers 0001 to 0299 are decisions made for Métis. Numbers from 0301 come from upstream Tolaria and keep its numbering, so later ports line up; Métis never writes a new record in that range.

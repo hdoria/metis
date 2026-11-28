@@ -63,7 +63,7 @@
 .calendar-day {
 	min-width: 0;
 	min-height: 0;
-	border-right: 1px solid color-mix(in srgb, var(--border-default) 55%, transparent);
+	border-right: 1px solid var(--border-subtle);
 	transition:
 		background-color 120ms ease,
 		box-shadow 120ms ease;
@@ -187,7 +187,7 @@
 
 .calendar-item.calendar-item--selected {
 	border-color: var(--primary);
-	background-color: color-mix(in srgb, var(--surface-card) 94%, var(--accent));
+	background-color: var(--state-hover-subtle);
 }
 
 .calendar-item-slot--placeholder .calendar-item {
@@ -336,7 +336,7 @@
 }
 
 :where(.dark, [data-theme="dark"]) .calendar-item-slot:hover .calendar-item {
-	background-color: color-mix(in srgb, var(--surface-button) 92%, var(--text-primary));
+	background-color: var(--state-hover-strong);
 	border-color: var(--text-faint);
 }
 
