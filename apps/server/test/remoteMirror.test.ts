@@ -16,6 +16,8 @@ const NOTE = 'welcome.md' as VaultPath
 const REMOTE_DELAY_S = 2
 const FAST_SAVE_MS = 1000
 const MISSING_REMOTE = '/nonexistent/metis-remote.git'
+/** Commits these tests make by hand in the server's clone; CI has no global git identity. */
+const TEST_IDENTITY = ['-c', 'user.name=Metis Test', '-c', 'user.email=test@metis.invalid']
 
 let fixture: Fixture
 let vault: Vault
@@ -216,7 +218,7 @@ describe('saves with a background git remote', () => {
     await git(fixture.vaultDir, ['reset', '-q', '--hard', 'HEAD~1'])
     await writeFile(join(fixture.vaultDir, 'welcome (conflict).md'), 'remote text\n')
     await git(fixture.vaultDir, ['add', '-A'])
-    await git(fixture.vaultDir, ['commit', '-q', '-m', 'Keep the remote version of 1 file(s) as conflict copies'])
+    await git(fixture.vaultDir, [...TEST_IDENTITY, 'commit', '-q', '-m', 'Keep the remote version of 1 file(s) as conflict copies'])
     await setRemoteUrl(fixture.remote)
 
     await openVault()
@@ -235,7 +237,7 @@ describe('saves with a background git remote', () => {
     await vault.flushAndPush()
     // A stale backup: the pre-replay web commit, off the history the branch now has.
     const tree = (await git(fixture.vaultDir, ['rev-parse', `${before}^{tree}`])).stdout.trim()
-    const stale = (await git(fixture.vaultDir, ['commit-tree', tree, '-p', before, '-m', 'web'])).stdout.trim()
+    const stale = (await git(fixture.vaultDir, [...TEST_IDENTITY, 'commit-tree', tree, '-p', before, '-m', 'web'])).stdout.trim()
     await git(fixture.vaultDir, ['update-ref', 'refs/metis/replay-backup', stale])
 
     await openVault()
