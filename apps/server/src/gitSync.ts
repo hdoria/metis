@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises'
 import { CO_AUTHOR_LOG_FORMAT, type CoAuthor, CoAuthors, parseCoAuthor } from './coAuthors.ts'
 import { GitError, type GitResult } from './git.ts'
-import { type GitRepo, REMOTE, REPLAY_BACKUP_REF } from './gitRepo.ts'
+import { COPY_SUBJECT_PREFIX, type GitRepo, REMOTE, REPLAY_SUBJECT_PREFIX } from './gitRepo.ts'
 import type { VaultPath } from './paths.ts'
 import type { LinkRewrites } from './renameLinks.ts'
 
@@ -94,6 +94,8 @@ export class GitSync {
   /** Brings what was last fetched into the working clone. Local only: no network. */
   async integrate(): Promise<void> {
     const { repo } = this
+    // A replay this process could not finish or undo left its backup: settle it before anything else.
+    await repo.recoverInterruptedReplay()
     // Only a replay made by this call keeps local versions: a later fast-forward reports none.
     this.keptLocal.clear()
     const before = await repo.head()
@@ -175,20 +177,31 @@ export class GitSync {
     const unpushed = await repo.head()
     // A crash between the reset and the replay commit must not orphan the unpushed saves:
     // the backup ref names them until the replay is committed (restored by `GitRepo.open`).
-    await repo.run(['update-ref', REPLAY_BACKUP_REF, unpushed])
+    await repo.saveReplayBackup(unpushed)
     try {
       await repo.run(['reset', '-q', '--hard', repo.upstream])
       this.relocated.clear()
       for (const change of pending) await this.reapply(change, contested)
       await this.commitUpstreamCopies()
       await repo.run(['add', '-A', '-f'])
-      await repo.commitStaged(`Replay ${pending.length} local change(s) onto upstream`, coAuthors)
+      await repo.commitStaged(`${REPLAY_SUBJECT_PREFIX} ${pending.length} local change(s) onto upstream`, coAuthors)
     } catch (error) {
       // The unpushed commits exist nowhere else: put them back before reporting the failure.
+      // The backup goes only once they are back; if this reset fails, it keeps naming them.
       await repo.run(['reset', '-q', '--hard', unpushed])
+      await this.dropReplayBackup()
       throw error
-    } finally {
-      await repo.run(['update-ref', '-d', REPLAY_BACKUP_REF])
+    }
+    await this.dropReplayBackup()
+  }
+
+  /** The replay is committed (or undone): the backup no longer names anything unique. */
+  private async dropReplayBackup(): Promise<void> {
+    try {
+      await this.repo.dropReplayBackup()
+    } catch (error) {
+      // A leftover backup is harmless: recovery leaves it alone once a replay commit exists.
+      this.hooks.log(`could not drop the replay backup: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 
@@ -200,7 +213,7 @@ export class GitSync {
     const copies = [...this.keptLocal.values()]
     if (copies.length === 0) return
     await this.repo.run(['add', '-f', '--', ...copies])
-    await this.repo.commitStaged(`Keep the remote version of ${copies.length} file(s) as conflict copies`, [])
+    await this.repo.commitStaged(`${COPY_SUBJECT_PREFIX} ${copies.length} file(s) as conflict copies`, [])
   }
 
   /** Who the unpushed local commits name: the replay that replaces them keeps naming them. */

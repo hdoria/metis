@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { git } from '../src/git.ts'
 import type { VaultChange } from '../src/gitSync.ts'
@@ -200,6 +202,44 @@ describe('saves with a background git remote', () => {
 
     await openVault()
     await eventually(async () => (await onRemote(NOTE)) === '# Welcome\n\nBefore the crash.\n')
+    const backup = await git(fixture.vaultDir, ['rev-parse', '-q', '--verify', 'refs/metis/replay-backup'], { okCodes: [1] })
+    expect(backup.code).toBe(1)
+  })
+
+  it('restores unpushed saves when a crash came right after the conflict-copy commit', async () => {
+    await openVault({ pushDebounceMs: 60_000 })
+    await setRemoteUrl(MISSING_REMOTE)
+    await vault.write(NOTE, text('# Welcome\n\nBefore the copy commit.\n'), { kind: 'match', etag: await etagOf(NOTE) })
+    await vault.flushAndPush()
+    const saved = (await git(fixture.vaultDir, ['rev-parse', 'HEAD'])).stdout.trim()
+    await git(fixture.vaultDir, ['update-ref', 'refs/metis/replay-backup', saved])
+    await git(fixture.vaultDir, ['reset', '-q', '--hard', 'HEAD~1'])
+    await writeFile(join(fixture.vaultDir, 'welcome (conflict).md'), 'remote text\n')
+    await git(fixture.vaultDir, ['add', '-A'])
+    await git(fixture.vaultDir, ['commit', '-q', '-m', 'Keep the remote version of 1 file(s) as conflict copies'])
+    await setRemoteUrl(fixture.remote)
+
+    await openVault()
+    await eventually(async () => (await onRemote(NOTE)) === '# Welcome\n\nBefore the copy commit.\n')
+    expect(await onRemote('welcome (conflict).md')).toBeNull()
+  })
+
+  it('never rewinds newer saves to a backup left behind by a finished replay', async () => {
+    const before = (await git(fixture.remote, ['rev-parse', 'main'])).stdout.trim()
+    await openVault()
+    await fixture.desktop.commit(NOTE, '# Welcome\n\nFrom the desktop.\n')
+    await vault.write(NOTE, text('# Welcome\n\nFrom the web.\n'), { kind: 'match', etag: await etagOf(NOTE) })
+    await eventually(async () => (await onRemote(NOTE)) === '# Welcome\n\nFrom the web.\n')
+    await vault.write('later.md' as VaultPath, text('# Later\n'), { kind: 'absent' })
+    await eventually(async () => (await onRemote('later.md')) === '# Later\n')
+    await vault.flushAndPush()
+    // A stale backup: the pre-replay web commit, off the history the branch now has.
+    const tree = (await git(fixture.vaultDir, ['rev-parse', `${before}^{tree}`])).stdout.trim()
+    const stale = (await git(fixture.vaultDir, ['commit-tree', tree, '-p', before, '-m', 'web'])).stdout.trim()
+    await git(fixture.vaultDir, ['update-ref', 'refs/metis/replay-backup', stale])
+
+    await openVault()
+    expect(await vault.read('later.md' as VaultPath)).not.toBeNull()
     const backup = await git(fixture.vaultDir, ['rev-parse', '-q', '--verify', 'refs/metis/replay-backup'], { okCodes: [1] })
     expect(backup.code).toBe(1)
   })

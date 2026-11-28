@@ -24,6 +24,10 @@ const DEFAULT_COMMITTER: Committer = { name: 'Metis Remote', email: 'remote@meti
 export const REMOTE = 'upstream'
 /** Names the unpushed commits while a replay rewrites the branch (see `GitSync.replay`). */
 export const REPLAY_BACKUP_REF = 'refs/metis/replay-backup'
+/** Subjects of the commits a replay makes, so recovery can tell whether it got that far. */
+export const REPLAY_SUBJECT_PREFIX = 'Replay'
+export const COPY_SUBJECT_PREFIX = 'Keep the remote version of'
+const REPLAY_SUBJECT = new RegExp(`^${REPLAY_SUBJECT_PREFIX} \\d+ local change\\(s\\) onto upstream$`)
 const UNREADABLE_AS_FILE = new Set(['ENOENT', 'EISDIR', 'ENOTDIR'])
 const PARENT_IS_A_FILE = new Set(['EEXIST', 'ENOTDIR'])
 const NOTHING_THERE = new Set(['ENOENT', 'ENOTDIR'])
@@ -93,13 +97,16 @@ export class GitRepo {
     this.env = committerEnv(committer)
   }
 
+  /** False once no replay backup can exist, so a save never asks git (see `recoverInterruptedReplay`). */
+  private replayBackupMayExist = true
+
   static async open(options: RepoOptions): Promise<GitRepo> {
     await ensureClone(options)
     const head = await git(options.dir, ['symbolic-ref', '--short', 'HEAD'])
     const repo = new GitRepo(options.dir, head.stdout.trim(), options.committer ?? DEFAULT_COMMITTER)
     const hasCommit = await repo.run(['rev-parse', '-q', '--verify', 'HEAD'], { okCodes: [1] })
     if (hasCommit.code !== 0) throw new Error('the remote has no commits; seed it with a vault')
-    await repo.restoreInterruptedReplay()
+    await repo.recoverInterruptedReplay()
     await repo.restoreCleanTree()
     return repo
   }
@@ -108,13 +115,41 @@ export class GitRepo {
    * A crash during a replay can leave the branch on upstream with the unpushed saves named only
    * by the backup ref. Put the branch back on them; the next integrate replays them again.
    */
-  private async restoreInterruptedReplay(): Promise<void> {
+  async recoverInterruptedReplay(): Promise<void> {
+    if (!this.replayBackupMayExist) return
     const backup = await this.run(['rev-parse', '-q', '--verify', REPLAY_BACKUP_REF], { okCodes: [1] })
-    if (backup.code !== 0) return
-    const saved = backup.stdout.trim()
-    const kept = await this.run(['merge-base', '--is-ancestor', saved, 'HEAD'], { okCodes: [1] })
-    if (kept.code !== 0) await this.run(['reset', '-q', '--hard', saved])
+    if (backup.code === 0) {
+      const saved = backup.stdout.trim()
+      if (await this.stoppedBeforeReplayCommit(saved)) await this.run(['reset', '-q', '--hard', saved])
+      await this.run(['update-ref', '-d', REPLAY_BACKUP_REF])
+    }
+    this.replayBackupMayExist = false
+  }
+
+  /** Names the unpushed head before a replay rewrites the branch. */
+  async saveReplayBackup(head: string): Promise<void> {
+    this.replayBackupMayExist = true
+    await this.run(['update-ref', REPLAY_BACKUP_REF, head])
+  }
+
+  /** Drops the backup once the replay is committed or undone. */
+  async dropReplayBackup(): Promise<void> {
     await this.run(['update-ref', '-d', REPLAY_BACKUP_REF])
+    this.replayBackupMayExist = false
+  }
+
+  /**
+   * True when the saves are only in the backup: it is not in the branch's history, and no
+   * replay commit was made since the branch and the backup diverged. Once a replay commit
+   * exists, even pushed, nothing is missing and later saves must not be rewound.
+   */
+  private async stoppedBeforeReplayCommit(saved: string): Promise<boolean> {
+    const inHistory = await this.run(['merge-base', '--is-ancestor', saved, 'HEAD'], { okCodes: [1] })
+    if (inHistory.code === 0) return false
+    const base = (await this.run(['merge-base', saved, 'HEAD'], { okCodes: [1] })).stdout.trim()
+    const range = base ? `${base}..HEAD` : 'HEAD'
+    const subjects = (await this.run(['log', '--format=%s', range])).stdout.split('\n')
+    return !subjects.some((subject) => REPLAY_SUBJECT.test(subject))
   }
 
   get upstream(): string {

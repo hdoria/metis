@@ -295,6 +295,8 @@ export class Vault {
 
   /** Inline mode integrates the remote before every change; otherwise the mirror does it. */
   private async catchUp(): Promise<void> {
+    // A replay that could not be finished or undone must be settled before a save lands on top.
+    await this.repo.recoverInterruptedReplay()
     if (this.mirror.inline) await this.sync.pull()
   }
 
