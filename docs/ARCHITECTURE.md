@@ -82,6 +82,14 @@ I keep the cache out of the vault on purpose. A cache file inside the vault ends
 
 Your vault gets edited by other things: a text editor, `git pull` in a terminal, an AI agent. `vault_watcher.rs` uses the `notify` crate to watch the folder and emits events to the UI, which refreshes the affected entries. The MCP `refresh_vault` tool triggers the same rescan from an agent.
 
+## Colors and the desktop workspace
+
+Raw colors live in one file, `src/styles/palette.css`: warm grays and a 50 to 950 scale per hue. `src/index.css` maps semantic roles (`--surface-sidebar`, `--accent-blue`, `--state-selected`) onto those steps for each theme, and components use the roles. `pnpm lint:colors`, part of `pnpm lint`, fails on raw hex, `color-mix()` and Tailwind opacity tints outside a short allowlist ([ADR 0307](adr/0307-palette-scales-and-semantic-color-roles.md)).
+
+Two Métis choices sit on top, from [ADR 0017](adr/0017-metis-adopts-the-upstream-color-system-on-pine.md). The brand pine fills the `--blue-*` slots, so `--accent-blue` means pine, not blue. Real blue is `--azure-*`, and a Type or highlight colored "blue" uses it (`ACCENT_COLORS.blue` in `src/utils/typeColors.ts`), so blue Types stay distinct from green ones. The light sidebar is ivory. Everything else in `index.css` matches upstream, which keeps ports from Tolaria cheap.
+
+The desktop workspace has three panel levels ([ADR 0313](adr/0313-desktop-panel-altitude.md)). The lowest is chrome (sidebar, docked AI panel): frosted glass on macOS, a solid gray elsewhere or when reduced transparency is on. Next come the note list and Properties, then the editor on top. `useNativeWindowTheme` (`src/hooks/useNativeWindowTheme.ts`) gives the native window the app's theme, so the glass does not follow the system appearance. Sidebar header and footer controls are in `src/components/sidebar/SidebarChrome.tsx`, and `AppWorkspacePanes.tsx` and `AppWorkspaceChrome.tsx` lay the panes out. Docked panes move a few pixels in and out over about 120 ms, and reduced motion gets the immediate layout ([ADR 0314](adr/0314-desktop-workspace-motion.md), still proposed).
+
 ## Indexing and search
 
 There are two indexers, and that is deliberate.
@@ -178,11 +186,15 @@ The web target (`apps/web/`) is the same `src/` built by Vite without Tauri. `pn
 
 The server (`apps/server/`) hosts one vault as a git working clone. The rules that matter:
 
-- Every save is one git commit, made after pulling from the vault's remote and followed by a push. Your desktop and the server meet in the same git repository.
+- Every save is one git commit on the server's disk, answered before the git remote is involved. `RemoteMirror` (`apps/server/src/remoteMirror.ts`) fetches and pushes in the background: a push goes out 2 seconds after the last save, never more than 5 seconds after the first unpushed commit, and a failure is retried with a growing delay up to 30 seconds. On start it pushes any commit a previous run left behind. Your desktop and the server meet in the same git repository ([ADR 0309](adr/0309-saves-never-wait-for-the-git-remote.md)).
 - A write based on an outdated revision becomes a conflict copy. Nothing is overwritten silently.
+- If a background push meets a remote change to the same file, the server keeps its already acknowledged version at the path and saves the remote's version as the conflict copy ([ADR 0310](adr/0310-acknowledged-saves-keep-their-path-in-a-replay.md)).
+- Notes have history: `GET /v1/history/<path>` lists a note's checkpoints and `POST /v1/restore` writes one back as a new commit (`apps/server/src/noteHistory.ts`, [ADR 0312](adr/0312-note-history-checkpoints-on-the-remote.md)). The web app shows them in a drawer (`src/components/note-history/`) and computes the diff in the browser.
 - Notes can be opened as live Yjs documents on `/v1/collab/docs/<docId>`.
 - Every route but `/healthz` needs the bearer token in `METIS_SERVER_TOKEN`. Other people get signed, short-lived access tickets. A ticket for the whole vault can carry `viewer`, `editor` or `owner`; a ticket for a single note carries `viewer` or `editor` only (`apps/server/src/accessTickets.ts`).
 - It binds to `127.0.0.1:8787` by default and speaks plain HTTP. Put TLS in front of it before exposing it.
+
+On a phone the web app shows one pane at a time, and `src/components/phone/PhoneNavigationBar.tsx` switches between the navigation drawer and the note list. With a finger, the editor toolbars and the status bar are at least 44 px tall. When a cached index exists, the remote backend paints the note list from it first and revalidates against the server in the background (`packages/collab-client/src/remoteVaultBackend.ts`).
 
 The full variable list is in `apps/server/README.md` and the wire format in [web/protocol.md](web/protocol.md). Deploying the landing page is a separate thing; see [hosting/vercel.md](hosting/vercel.md).
 

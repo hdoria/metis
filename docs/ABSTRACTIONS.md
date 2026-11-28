@@ -193,6 +193,8 @@ The inspector picks a display mode per property in `src/utils/propertyTypes.ts`.
 
 A user can override the mode per property name. Overrides are stored in the vault config (`property_display_modes`), so they apply to every note in that vault with that key.
 
+Dates are stored as written and only displayed differently. The app setting `date_display_format` picks the style (`src/utils/dateDisplay.ts`): `us`, `european`, `friendly` (the default), `iso`, and two compact ones. `short` shows `Nov 21, 2026`. `short-current-year` drops the year for dates in the current year, so `Nov 21` this year and `Nov 21, 2025` last year. The two short formats apply to the note list only. Everywhere else, `useDateDisplayFormat` (`src/hooks/useAppPreferences.ts`) falls back to `friendly`.
+
 Things that bite:
 
 - A property and a relationship can share a name across notes. `owner: Lívia Prado` is a property; `owner: "[[person-livia-prado]]"` is a relationship. Views and the inspector look up relationships first.
@@ -317,6 +319,10 @@ The Calendar places each note on the day of a date property (by default the list
 A Graph layout (note links drawn with sigma, laid out by a live d3-force simulation in a worker) is registered behind the `graph_layout` feature flag and stays off by default. Nodes can be dragged, hovered and focused, and its force, display, search and color-group settings are saved per view. The selected note is drawn larger with a bold label and no ring; a plain click on empty canvas or Escape deselects it in the graph while the note stays open, and a pan or wheel zoom keeps the selection. The renderer choice is in `docs/specs/graph-layout.md` and the interaction decisions in `docs/adr/0306-live-graph-interaction-with-d3-force-in-a-worker.md`.
 
 The eye control in the note-list header toggles card properties in Kanban and Calendar and saves that visibility per collection. In Graph it toggles node labels through the `showLabels` setting.
+
+Layout storage has one entry point, `src/components/note-list/collectionLayoutStorage.ts`. On the desktop it calls the Rust commands that read and write `layouts/*.yml`. On the web build there is no vault folder for layouts, so each choice is kept in the browser's `localStorage` under `metis:web-collection-layouts` and survives a reload on that browser only. Cards in Kanban and Calendar always show the properties checked in the visible-properties picker. A leftover `showProperties` in an old layout file is ignored and dropped on the next save.
+
+When a Kanban board has more columns than fit, `useKanbanColumnStack.ts` stacks the columns scrolled past either edge as overlapping cards, and the stack follows the scroll position. It only stacks when the visible width holds at least two of the widest columns.
 
 Kanban owns no data. Dropping a card writes the grouping property into that note's frontmatter through the ordinary frontmatter update. Column order is presentation config and never reorders notes. The decision record is `docs/adr/0301-note-collection-layouts.md`.
 
@@ -464,7 +470,7 @@ Things that bite:
 
 Settings live in two places, and putting a value in the wrong one is a common mistake.
 
-**App settings** apply to the installation. The shape is `Settings` in `src/types.ts` and `src-tauri/src/settings.rs`: theme, UI language, date format, git provider and auto-commit, AI agent defaults, telemetry consent, release channel, update checks, file visibility in All Notes, multi-workspace. The file is `settings.json` in the app config directory under the namespace `io.github.hdoria.metis` (dev builds use `io.github.hdoria.metis.dev`, or set `METIS_APP_CONFIG_NAMESPACE`). The same directory holds `vaults.json`, `last-vault.txt`, `window-state.json`, `ai-workspace-sessions.json` and `ai-provider-secrets.json`. The list is `mcp-server/app-config-policy.json`, shared by the Rust app and the MCP server.
+**App settings** apply to the installation. The shape is `Settings` in `src/types.ts` and `src-tauri/src/settings.rs`: theme, UI language, date format, git provider and auto-commit, AI agent defaults, telemetry consent, release channel, update checks, file visibility in All Notes, multi-workspace. The date format is `date_display_format`. The file is `settings.json` in the app config directory under the namespace `io.github.hdoria.metis` (dev builds use `io.github.hdoria.metis.dev`, or set `METIS_APP_CONFIG_NAMESPACE`). The same directory holds `vaults.json`, `last-vault.txt`, `window-state.json`, `ai-workspace-sessions.json` and `ai-provider-secrets.json`. The list is `mcp-server/app-config-policy.json`, shared by the Rust app and the MCP server.
 
 **Vault config** applies to one vault on one machine: zoom, view mode, editor mode, note layout, tag and status colors, property display modes, Inbox and All Notes column choices, the git setup prompt, the AI agent permission mode. The shape is `VaultConfig` in `src/types.ts`. It is stored in `localStorage` under `metis:vault-config:<vault path>` by `src/hooks/useVaultConfig.ts`, and modules read it through `src/utils/vaultConfigStore.ts`.
 
