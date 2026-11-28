@@ -429,7 +429,11 @@ export class Vault {
   /** Commits any staged changes and pushes with retry. Logs failures. Used on shutdown. */
   async flushAndPush(): Promise<void> {
     this.mirror.stop()
-    await this.locked(() => this.repo.commitStaged('Server shutdown: flush pending changes'))
+    await this.locked(async () => {
+      // A half-done replay must not be committed and pushed as a shutdown flush.
+      await this.repo.recoverInterruptedReplay()
+      await this.repo.commitStaged('Server shutdown: flush pending changes')
+    })
     if (await this.mirror.pushNow()) return
     const ahead = await this.locked(() => this.repo.run(['rev-list', '--count', `${this.repo.upstream}..HEAD`]))
     this.log(`WARNING: failed to push ${ahead.stdout.trim()} commit(s) on shutdown; they remain local only`)

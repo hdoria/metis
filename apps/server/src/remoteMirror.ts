@@ -163,7 +163,11 @@ export class RemoteMirror {
   private async pushPending(local: Locked): Promise<PushResult> {
     const { repo, sync } = this.context
     for (let attempt = 1; attempt <= 3; attempt++) {
-      const commit = await local(() => sync.unpushed())
+      const commit = await local(async () => {
+        // Never push the branch while a replay backup still names saves it does not hold.
+        await repo.recoverInterruptedReplay()
+        return sync.unpushed()
+      })
       if (commit === null) return { pushed: true, head: await local(() => repo.head()) }
       if (await sync.pushCommit(commit, attempt)) return { pushed: true, head: commit }
       if (!(await this.fetchAndIntegrate(local))) break
