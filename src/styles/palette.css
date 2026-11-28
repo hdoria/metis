@@ -11,6 +11,9 @@
 :root {
   --white: #FFFFFF;
   --white-glass: rgb(255 255 255 / 0.14);
+  /* Métis brand ivory (docs/brand/metis.md): the light sidebar and its glass veil. */
+  --ivory: #F6F5ED;
+  --ivory-glass: rgb(246 245 237 / 0.32);
   --sidebar-highlight-light-glass: rgb(250 249 247 / 0.62);
   --sidebar-highlight-dark-glass: rgb(50 48 43 / 0.62);
   --black-tint-soft: rgb(0 0 0 / 0.09);
@@ -93,6 +96,20 @@
   --blue-800: #0E2C27;
   --blue-900: #0C231F;
   --blue-950: #081714;
+
+  /* Métis: the upstream blue, kept as a Type and highlight color so it stays distinct
+     from the pine brand that fills the --blue-* slots above. */
+  --azure-50: #E8EFFF;
+  --azure-100: #E4EDFF;
+  --azure-200: #CBDDFE;
+  --azure-300: #ABC8FF;
+  --azure-400: #7EA9FF;
+  --azure-500: #155DFF;
+  --azure-600: #0041D3;
+  --azure-700: #13398C;
+  --azure-800: #172A50;
+  --azure-900: #0E1B35;
+  --azure-950: #091124;
 
   --purple-50: #F2EDFA;
   --purple-100: #EDEAFF;

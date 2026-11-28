@@ -43,7 +43,7 @@ export const ACCENT_COLORS: { key: string; label: string; css: string; cssLight:
   { key: 'orange', label: 'Orange', css: 'var(--accent-orange)', cssLight: 'var(--accent-orange-light)', cssText: 'var(--accent-orange-text)' },
   { key: 'yellow', label: 'Yellow', css: 'var(--accent-yellow)', cssLight: 'var(--accent-yellow-light)', cssText: 'var(--accent-yellow-text)' },
   { key: 'green', label: 'Green', css: 'var(--accent-green)', cssLight: 'var(--accent-green-light)', cssText: 'var(--accent-green-text)' },
-  { key: 'blue', label: 'Blue', css: 'var(--accent-blue)', cssLight: 'var(--accent-blue-light)', cssText: 'var(--accent-blue-text)' },
+  { key: 'blue', label: 'Blue', css: 'var(--accent-azure)', cssLight: 'var(--accent-azure-light)', cssText: 'var(--accent-azure-text)' },
   { key: 'purple', label: 'Purple', css: 'var(--accent-purple)', cssLight: 'var(--accent-purple-light)', cssText: 'var(--accent-purple-text)' },
   { key: 'teal', label: 'Teal', css: 'var(--accent-teal)', cssLight: 'var(--accent-teal-light)', cssText: 'var(--accent-teal-text)' },
   { key: 'pink', label: 'Pink', css: 'var(--accent-pink)', cssLight: 'var(--accent-pink-light)', cssText: 'var(--accent-pink-text)' },

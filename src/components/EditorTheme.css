@@ -387,7 +387,7 @@
 .editor__blocknote-container .bn-editor [data-style-type="backgroundColor"][data-value="blue"]:has(mark.markdown-highlight),
 .editor__blocknote-container .bn-editor [data-style-type="backgroundColor"][data-value="blue"] mark.markdown-highlight,
 .editor__blocknote-container .bn-editor mark.markdown-highlight [data-style-type="backgroundColor"][data-value="blue"] {
-  background-color: var(--accent-blue-light);
+  background-color: var(--accent-azure-light);
 }
 
 .editor__blocknote-container .bn-editor mark.markdown-highlight:has([data-style-type="backgroundColor"][data-value="purple"]),
@@ -466,8 +466,8 @@
 }
 
 .markdown-highlight-color-swatch--blue {
-  color: var(--accent-blue);
-  background: var(--accent-blue-light);
+  color: var(--accent-azure);
+  background: var(--accent-azure-light);
 }
 
 .markdown-highlight-color-swatch--purple {

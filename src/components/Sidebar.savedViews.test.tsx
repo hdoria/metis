@@ -157,7 +157,7 @@ describe("Sidebar saved views", () => {
 			const countChip = within(navItem).getByTestId("view-count-chip");
 
 			expect(navItem).toHaveClass("bg-[var(--sidebar-item-highlight)]", "text-foreground");
-			expect(icon).toHaveStyle({ color: "var(--accent-blue)" });
+			expect(icon).toHaveStyle({ color: "var(--accent-azure)" });
 			expect(countChip).toHaveClass("bg-transparent", "font-medium");
 			expect(countChip).toHaveClass("text-foreground");
 		});

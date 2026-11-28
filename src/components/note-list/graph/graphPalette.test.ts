@@ -37,7 +37,7 @@ describe('graphPalette', () => {
   it('colors a note by its first matching group, else by its type', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
-    const resolved: Record<string, string> = { 'var(--accent-red)': 'rgb(255, 0, 0)', 'var(--accent-blue)': 'rgb(0, 0, 255)' }
+    const resolved: Record<string, string> = { 'var(--accent-red)': 'rgb(255, 0, 0)', 'var(--accent-azure)': 'rgb(0, 0, 255)' }
     vi.spyOn(window, 'getComputedStyle').mockImplementation(
       (element) => ({ color: resolved[String(Reflect.get(Reflect.get(element, 'style'), 'color'))] ?? '' }) as CSSStyleDeclaration,
     )

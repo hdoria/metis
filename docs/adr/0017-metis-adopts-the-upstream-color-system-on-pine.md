@@ -13,7 +13,11 @@ ADR 0013 kept the Métis colors in `src/index.css` and skipped Tolaria's color s
 
 Métis ports TOL-406 and its follow-ups. `src/styles/palette.css` is the only place raw colors live, `src/index.css` maps semantic roles onto it exactly as upstream does, and `pnpm lint:colors` (part of `pnpm lint`) gates raw colors and contrast.
 
-The brand enters through the palette, not through the roles. The `--blue-50…950` slots hold a pine scale: step 500 is the brand pine `#17463F` (light-mode accents and primary fills), step 400 is the brand light green `#79B9A5` (dark-mode accents). The other steps follow the OKLCH lightness ladder at hue 178. The upstream role names (`--accent-blue`, `--fill-primary`, `--state-selected`) are kept, so `src/index.css` stays textually equal to upstream and later ports apply cleanly. Warm grays and the other hues are upstream's.
+The brand enters through the palette, not through the roles. The `--blue-50…950` slots hold a pine scale: step 500 is the brand pine `#17463F` (light-mode accents and primary fills), step 400 is the brand light green `#79B9A5` (dark-mode accents). The other steps follow the OKLCH lightness ladder at hue 178. The upstream role names (`--accent-blue`, `--fill-primary`, `--state-selected`, `--link-color`) are kept, so links, bullets, primary buttons, focus and selection are pine and the role mappings in `src/index.css` stay equal to upstream. Warm grays and the other hues are upstream's.
+
+The upstream blue survives as `--azure-50…950` with its own roles (`--accent-azure`, `-light`, `-text`, on the same steps upstream gives blue). A Type, property chip or highlight colored "blue" uses them (`ACCENT_COLORS.blue` in `src/utils/typeColors.ts`, the blue highlight in `EditorTheme.css`, `blue`/`blueSoft` in `apps/mobile/src/ui/theme/mobilePalette.ts`), so blue Types stay distinct from green and teal ones. The contrast gate checks azure like any other hue.
+
+The light sidebar is the brand ivory: `--surface-sidebar` is `--ivory` (`#F6F5ED`) and the macOS glass veil is `--ivory-glass`. These two lines and the azure roles are the only places where `src/index.css` differs from upstream.
 
 The mobile palette (`apps/mobile/src/ui/theme/desktopThemes.generated.json`) is regenerated from these tokens with `node --experimental-strip-types apps/mobile/scripts/generate-desktop-themes.ts` whenever a port touches them.
 
@@ -21,8 +25,8 @@ The mobile palette (`apps/mobile/src/ui/theme/desktopThemes.generated.json`) is 
 
 What it costs:
 
-- A Type colored "blue" renders pine, as it already did under ADR 0013. Reading `--blue-*` in code means pine.
-- The light sidebar uses upstream's warm gray instead of the ivory `#F6F5ED` from `docs/brand/metis.md`.
+- Reading `--blue-*` or `--accent-blue` in code means pine, the brand accent. A new upstream use of `--accent-blue` as a color choice (not as the brand) has to move to `--accent-azure` by hand.
+- Upstream changes to the light sidebar surface or its glass veil conflict with the ivory lines.
 - Métis-only features (Graph Map and Timeline, calendar card styling) now go through semantic roles. Their few `color-mix()` tints became the nearest `--state-hover*` and `--border-subtle` roles.
 
 What it makes easy:

@@ -57,7 +57,7 @@ describe('tagStyles — color overrides', () => {
   it('applies different overrides for different tags', () => {
     setTagColor('React', 'blue')
     setTagColor('TypeScript', 'purple')
-    expect(getTagStyle('React').color).toBe('var(--accent-blue-text)')
+    expect(getTagStyle('React').color).toBe('var(--accent-azure-text)')
     expect(getTagStyle('TypeScript').color).toBe('var(--accent-purple-text)')
   })
 

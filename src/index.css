@@ -42,7 +42,7 @@
 
   /* --- Semantic surfaces (light mode) --- */
   --surface-app: var(--white);
-  --surface-sidebar: var(--gray-150);
+  --surface-sidebar: var(--ivory);
   --sidebar-item-highlight-color: var(--gray-50);
   --sidebar-item-highlight: var(--sidebar-item-highlight-color);
   --surface-panel: var(--white);
@@ -115,6 +115,9 @@
   --accent-blue-light: var(--blue-50);
   --accent-blue-text: var(--blue-500);
   --accent-blue-light-hover: var(--blue-200);
+  --accent-azure: var(--azure-500);
+  --accent-azure-light: var(--azure-50);
+  --accent-azure-text: var(--azure-500);
   --accent-green: var(--green-600);
   --accent-green-light: var(--green-50);
   --accent-green-text: var(--green-600);
@@ -251,6 +254,9 @@
   --accent-blue-light: var(--blue-700);
   --accent-blue-text: var(--blue-400);
   --accent-blue-light-hover: var(--blue-800);
+  --accent-azure: var(--azure-400);
+  --accent-azure-light: var(--azure-700);
+  --accent-azure-text: var(--azure-400);
   --accent-green: var(--green-400);
   --accent-green-light: var(--green-800);
   --accent-green-text: var(--green-400);
@@ -1581,7 +1587,7 @@ body.mac-sidebar-vibrancy:has(:is(.app__sidebar, [data-desktop-sidebar-chrome], 
 }
 
 :root:not(.dark) .mac-sidebar-vibrancy {
-  --mac-frosted-surface: var(--white-glass);
+  --mac-frosted-surface: var(--ivory-glass);
   --mac-sidebar-highlight: var(--sidebar-highlight-light-glass);
 }
 

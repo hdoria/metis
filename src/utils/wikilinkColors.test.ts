@@ -149,7 +149,7 @@ describe('resolveWikilinkColor', () => {
   it('resolves relative-path wikilink target to correct type color', () => {
     const result = resolveWikilinkColor(allEntries, 'note/welcome-to-sumi')
     expect(result.isBroken).toBe(false)
-    expect(result.color).toBe('var(--accent-blue)')
+    expect(result.color).toBe('var(--accent-azure)')
   })
 
   it('resolves relative-path with pipe syntax to correct type color', () => {

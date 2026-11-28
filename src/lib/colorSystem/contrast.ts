@@ -82,7 +82,7 @@ export interface ContrastResult extends ContrastPair {
 
 const TEXT = 4.5
 const NON_TEXT = 3
-const HUES = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'teal', 'pink', 'gray']
+const HUES = ['red', 'orange', 'yellow', 'green', 'blue', 'azure', 'purple', 'teal', 'pink', 'gray']
 const READING_SURFACES = ['--surface-app', '--surface-sidebar', '--surface-card', '--surface-popover', '--surface-dialog', '--state-hover']
 const ICON_SURFACES = ['--surface-sidebar', '--surface-app', '--state-hover']
 const INPUT_SURFACES = ['--surface-input', '--surface-app', '--surface-sidebar', '--surface-dialog']
