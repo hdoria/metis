@@ -1,6 +1,6 @@
 [package]
 name = "metis"
-version = "0.4.0"
+version = "0.4.1"
 description = "Personal knowledge and life management app"
 authors = ["Hugo Dória"]
 license = "AGPL-3.0-or-later"
