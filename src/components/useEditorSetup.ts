@@ -159,12 +159,12 @@ function useDropLiveRawExitContent(
 function useEditorContentSource({
 	collabBinding,
 	activeTab,
-	activeTabIsSheet,
+	activeTabSkipsRichEditor,
 	...swapOptions
 }: EditorTabSwapOptions & {
 	collabBinding: CollabEditorBinding;
 	activeTab: Tab | null;
-	activeTabIsSheet: boolean;
+	activeTabSkipsRichEditor: boolean;
 }) {
 	const live = collabBinding.kind !== "local";
 	const swap = useEditorTabSwap({
@@ -179,7 +179,7 @@ function useEditorContentSource({
 	);
 	const localContentReady = useRichEditorContentReadiness({
 		activeTab,
-		activeTabIsSheet,
+		activeTabSkipsRichEditor,
 		editorContentPath: swap.editorContentPath,
 	});
 	return {
@@ -335,7 +335,7 @@ export function useEditorSetup(options: EditorSetupParams) {
 		setPendingRawExitContent,
 	);
 
-	const { activeTabIsSheet, richEditorActiveTabPath, tabsForEditorSwap } =
+	const { activeTabSkipsRichEditor, richEditorActiveTabPath, tabsForEditorSwap } =
 		useRichEditorSheetSwapState({
 			activeTab,
 			activeTabPath,
@@ -353,7 +353,7 @@ export function useEditorSetup(options: EditorSetupParams) {
 		tabs: tabsForEditorSwap,
 		activeTabPath: richEditorActiveTabPath,
 		activeTab,
-		activeTabIsSheet,
+		activeTabSkipsRichEditor,
 		editor,
 		onContentChange,
 		rawMode,
