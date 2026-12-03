@@ -3,6 +3,10 @@ import { nativeDocumentRequiresRevision, nativeFileRevision, recordRejectedBase,
 import { inDocumentWriteLane } from "../utils/documentWriteLane";
 import { notePathsMatch } from "../utils/notePathIdentity";
 import { useCallback } from "react";
+import {
+	saveRemoteNoteContent,
+	savesToRemoteVault,
+} from "../lib/offline/offlineNoteWrites";
 import { isTauri, mockInvoke, updateMockContent } from "../mock-tauri";
 import { cacheNoteContent } from "./useTabManagement";
 
@@ -99,7 +103,12 @@ async function saveNative(write: NoteWrite) {
 async function persistSaveAttempt(write: NoteWrite) {
 	const { path, content, base } = write;
 	if (!isTauri()) {
-		await mockInvoke<void>("save_note_content", { path, content });
+		if (savesToRemoteVault()) {
+			// Métis remote (TOL-422): the server, or the offline outbox without a network.
+			await saveRemoteNoteContent({ path, content });
+		} else {
+			await mockInvoke<void>("save_note_content", { path, content });
+		}
 		return true;
 	}
 	try {

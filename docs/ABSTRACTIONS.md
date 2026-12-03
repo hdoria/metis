@@ -529,7 +529,7 @@ Things that bite:
 | `perNoteEditors` | no | no | yes |
 | `offlineRead` | no | no | yes |
 
-`mock` behaves like desktop on purpose, so unit tests exercise the full desktop surface. `perNoteEditors` is there because each Yjs binding needs its own BlockNote instance; desktop shares one editor and swaps content. `offlineRead` turns on the service worker in `src/lib/offline/`, which caches the shell and recent notes and makes the vault read-only while offline.
+`mock` behaves like desktop on purpose, so unit tests exercise the full desktop surface. `perNoteEditors` is there because each Yjs binding needs its own BlockNote instance; desktop shares one editor and swaps content. `offlineRead` turns on the service worker in `src/lib/offline/`, which caches the shell and recent notes, and the offline outbox ([ADR 0315](adr/0315-web-offline-edits-outbox.md)): offline, note edits and new notes wait in IndexedDB (`offlineEdits.ts`) and are replayed with their base revision on reconnect (`offlineEditReplay.ts`), while renames, deletes, property edits and attachments stay refused.
 
 Things that bite:
 
