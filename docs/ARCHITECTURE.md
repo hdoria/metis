@@ -38,7 +38,7 @@ flowchart LR
   Bridge -- broadcasts --> UI
 ```
 
-**The webview** runs the React app from `src/main.tsx`. It never touches the file system directly. Every read and write goes through `invoke` to a Rust command.
+**The webview** runs the React app from `src/main.tsx`. It never touches the file system directly. Every read and write goes through `invoke` to a Rust command. `App.tsx` only picks the AI workspace window or `MainApp` (`src/components/main-app/MainApp.tsx`), which builds the main window from ordered stage hooks in `src/hooks/main-app/`, each extending one shared context.
 
 **The Rust core** (`src-tauri/src/lib.rs`) registers a little over a hundred commands in one `generate_handler!` list. They live in `src-tauri/src/commands/`, grouped by concern: `vault/` (scan, files, frontmatter, rename, attachments, views), `git.rs`, `ai.rs`, `sheet.rs`, `pdf_export.rs`, `system.rs` and a few more. The commands are thin. The real logic sits in modules like `vault/`, `git/`, `search.rs` and `settings.rs`, which is also where the Rust tests are.
 
