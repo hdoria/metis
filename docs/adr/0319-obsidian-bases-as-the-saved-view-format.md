@@ -11,7 +11,9 @@ supersedes: "0301 (saved View format only)"
 
 ADR 0301 stores each saved View as a YAML file in `views/*.yml`, with an optional `presentation` mapping for its layout. That format is Métis-only: a vault opened in Obsidian shows none of its Views. Obsidian Bases stores a saved view as a `.base` YAML file anywhere in the vault: file-level `filters` (expression strings in `and` / `or` / `not` groups), optional `formulas` and `properties`, and a list of `views`, each with a `type` (`table`, `cards`, …), a `name`, its own `filters`, `order` (visible columns) and `sort`.
 
-Luca wants saved Views to be Obsidian Bases compatible, with `.base` as the canonical format in the end (TOL-389, decided 2026-12-02: "let's move forward with the 255 and 389").
+Upstream Tolaria decided to make saved Views Obsidian Bases compatible, with `.base` as the canonical format in the end (TOL-389, 2026-12-02).
+
+**Métis adopts step 1 only** (ported 2026-12-04): the read-only reader behind the `obsidian_bases` flag, off on every channel. Steps 2 to 4, including the one-time migration of `views/*.yml` into `.base` files, are a storage-format decision Métis has not made; porting them needs its own Métis ADR.
 
 ## Decision
 
