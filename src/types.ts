@@ -311,11 +311,20 @@ export type FilterGroup = SavedViewFilterGroup
 export type FilterNode = SavedViewFilterNode
 export type ViewDefinition = SavedViewDefinition
 
+/** Why Métis could only partly read an Obsidian `.base` View (ADR 0317). */
+export interface SavedViewWarning {
+  kind: 'invalid_file' | 'unsupported_filter' | 'unsupported_formula'
+  expression: string
+}
+
 export interface ViewFile extends ViewFileCore {
   /** Owning vault captured when the native file was read. */
   sourceVaultPath?: string
   rootPath?: string
   workspace?: WorkspaceIdentity
+  /** Set for read-only Views read from an Obsidian `.base` file. */
+  source?: 'base'
+  warnings?: SavedViewWarning[]
 }
 
 /** A node in the vault's folder tree (directories only, no files). */

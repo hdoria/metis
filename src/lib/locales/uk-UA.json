@@ -678,6 +678,7 @@
   "sidebar.action.renameFolderMenu": "Перейменувати теку...",
   "sidebar.action.deleteFolderMenu": "Видалити теку...",
   "sidebar.view.name": "Назва подання",
+  "sidebar.view.baseWarning": "Métis не може проаналізувати частину цього файлу .base: {details}",
   "sidebar.folder.name": "Назва теки",
   "sidebar.folder.newName": "Нова назва теки",
   "sidebar.folder.expand": "Розгорнути {name}",

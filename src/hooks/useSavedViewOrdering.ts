@@ -11,6 +11,7 @@ import {
 } from '../utils/viewOrdering'
 import { viewMatchesSelection } from '../utils/viewIdentity'
 import { editSavedView } from '../utils/viewPersistence'
+import { isBaseViewFilename } from '../utils/baseViews'
 
 interface SavedViewOrderingConfig {
   views: ViewFile[]
@@ -56,7 +57,7 @@ function viewMoveCommand(
 async function writeViewOrder(orderedViews: ViewFile[], vaultPath: string) {
   // The native worktree lock is exclusive even for edits of different Views.
   for (const [order, view] of orderedViews.entries()) {
-    if (view.definition.order === order) continue
+    if (view.definition.order === order || isBaseViewFilename(view.filename)) continue
     await editSavedView(view, vaultPath, { kind: 'edit', patch: { order } })
   }
 }

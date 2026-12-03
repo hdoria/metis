@@ -88,10 +88,11 @@ function useViewRenameActions({
 }) {
   const [observedView, setObservedView] = useState<ViewFile | null>(null)
   const startRename = useCallback(() => {
+    if (!onUpdateViewDefinition) return
     closeContextMenu()
     closeCustomize()
     setObservedView(view)
-  }, [closeContextMenu, closeCustomize, view])
+  }, [closeContextMenu, closeCustomize, onUpdateViewDefinition, view])
   const cancelRename = useCallback(() => setObservedView(null), [])
   const handleRenameSubmit = useCallback((nextName: string) => {
     cancelRename()

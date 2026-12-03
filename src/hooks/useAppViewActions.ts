@@ -9,6 +9,7 @@ import { createSavedView, createViewWriteQueue, deleteSavedView, editSavedView }
 import type { ViewDefinitionPatch } from '../utils/viewSchema'
 import { errorMessage, isActiveVaultUnavailableError } from '../utils/vaultErrors'
 import { trackEvent } from '../lib/telemetry'
+import { isReadOnlyView } from '../utils/baseViews'
 
 interface AppViewNoteActions {
   createTypeEntrySilent: (name: string) => Promise<VaultEntry>
@@ -170,9 +171,15 @@ async function saveCreatedOrUpdatedView(context: SaveViewContext): Promise<boole
   }
 }
 
+/** The saved View to write, or null when it is missing or a read-only `.base` View. */
+function writableSavedView(views: ViewFile[], filename: string, rootPath?: string): ViewFile | null {
+  const existing = views.find((view) => viewMatchesSelection(view, viewSelection(filename, rootPath)))
+  return existing && !isReadOnlyView(existing) ? existing : null
+}
+
 async function deleteExistingView(context: DeleteViewContext): Promise<void> {
   const { filename, handleSetSelection, resolvedPath, rootPath, selection, setToastMessage, vault } = context
-  const existing = vault.views.find((view) => viewMatchesSelection(view, viewSelection(filename, rootPath)))
+  const existing = writableSavedView(vault.views, filename, rootPath)
   if (!existing) return
 
   const targetVaultPath = viewVaultPath(existing, resolvedPath)
@@ -263,6 +270,7 @@ function useViewMutationActions(params: ViewMutationActionParams) {
 
   const editQueued = useMemo(() => createViewWriteQueue(), [])
   const persistViewDefinition = useCallback(async (view: ViewFile, patch: ViewDefinitionPatch) => {
+    if (isReadOnlyView(view)) return false
     try {
       await editQueued(view, resolvedPath, patch)
       await vault.reloadViews()

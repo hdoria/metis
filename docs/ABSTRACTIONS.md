@@ -306,6 +306,8 @@ Things that bite:
 - `body` searches the 160-byte snippet. A view cannot find a phrase deep in a long brief.
 - An invalid regex makes the condition false. It does not throw.
 
+Behind the `obsidian_bases` flag (off on every channel unless `ff_obsidian_bases=true` is set), desktop also lists Obsidian `.base` files as read-only saved views ([ADR 0319](adr/0319-obsidian-bases-as-the-saved-view-format.md)). `src-tauri/src/vault/base_views.rs` lowers their filter expressions onto the same filter model; an expression it cannot evaluate matches nothing and shows a warning icon on the view. Métis never writes, renames, reorders or deletes a `.base` file.
+
 Desktop can pin one saved view per vault (`src/hooks/usePinnedSavedView.ts`). The pin lives in local app storage under `metis:pinned-saved-view:<vault>`, never in the synced YAML. While a view is pinned, the sidebar collections, their counts, folders, Inbox, Changes and Pulse resolve against that view's notes, and new notes take its type and properties. Search, quick open and Neighborhood still see the whole workspace.
 
 ### Layouts

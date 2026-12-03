@@ -4,6 +4,7 @@ import { isTauri, mockInvoke } from '../mock-tauri'
 import type { FolderNode, GitPushResult, VaultEntry, ViewFile } from '../types'
 import type { VaultOption } from '../components/status-bar/types'
 import { normalizeVaultEntries, normalizeViewFiles } from '../utils/vaultMetadataNormalization'
+import { withBaseViews } from '../utils/baseViews'
 import {
   isNonBlankWorkspacePath,
   uniqueNonBlankWorkspacePaths,
@@ -265,7 +266,9 @@ export async function loadMountedVaultFolders(options: MountedVaultFoldersOption
 
 export function loadVaultViews({ vaultPath }: VaultPathOptions): Promise<ViewFile[]> {
   const backend = createVaultBackend(vaultPath)
-  return backend.chrome.listViews().then(normalizeViewFiles)
+  return backend.chrome.listViews()
+    .then(normalizeViewFiles)
+    .then((views) => withBaseViews(backend.chrome, views))
 }
 
 export async function loadMountedVaultViews(options: MountedVaultViewsOptions): Promise<ViewFile[]> {

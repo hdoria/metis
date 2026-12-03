@@ -678,6 +678,7 @@
   "sidebar.action.renameFolderMenu": "Renommer le dossier…",
   "sidebar.action.deleteFolderMenu": "Supprimer le dossier…",
   "sidebar.view.name": "Nom de la vue",
+  "sidebar.view.baseWarning": "Métis ne peut pas évaluer une partie de ce fichier .base : {details}",
   "sidebar.folder.name": "Nom du dossier",
   "sidebar.folder.newName": "Nouveau nom du dossier",
   "sidebar.folder.expand": "Développer {name}",
