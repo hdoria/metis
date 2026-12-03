@@ -253,12 +253,19 @@ test('draft creates only an unpublished release and uploads the installer, updat
     assert.equal(create.includes('--publish'), false)
     assert.equal(create[create.indexOf('--target') + 1], sha)
     const upload = commands.find((command) => command.includes('upload'))
-    assert.deepEqual(upload.slice(4, 10).map((file) => path.basename(file)), [manifest.dmg.file, 'Metis_0.1.0_aarch64.app.tar.gz', 'Metis_0.1.0_aarch64.app.tar.gz.sig', 'latest.json', 'manifest.json', 'SHA256SUMS'])
-    assert.equal(upload[10], '--repo')
+    assert.deepEqual(upload.slice(4, 11).map((file) => path.basename(file)), [manifest.dmg.file, 'Metis_0.1.0_aarch64.app.tar.gz', 'Metis_0.1.0_aarch64.app.tar.gz.sig', 'latest.json', 'Metis_aarch64.dmg', 'manifest.json', 'SHA256SUMS'])
+    assert.equal(upload[11], '--repo')
+    assert.equal(readFileSync(upload[8], 'utf8'), readFileSync(upload[4], 'utf8'))
     const ci = commands.find((command) => command.includes('run'))
     assert.equal(ci[ci.indexOf('--workflow') + 1], 'ci.yml')
     assert.equal(ci[ci.indexOf('--commit') + 1], sha)
   } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('landing download redirect serves the unversioned installer from the latest release', () => {
+  const config = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'))
+  const download = config.redirects.find((redirect) => redirect.source === '/download/macos')
+  assert.equal(download.destination, `https://github.com/hdoria/metis/releases/latest/download/${releasePipeline.LATEST_DMG}`)
 })
 
 const nativeUUID = '9B25C3FC-4F90-3C83-9565-F9E84266E29E'

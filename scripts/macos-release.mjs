@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash, createPublicKey, verify } from 'node:crypto'
-import { closeSync, existsSync, mkdtempSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, mkdtempSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
@@ -381,6 +381,8 @@ function createUpdaterArtifacts(app, context) {
 
 const fileEntry = (directory, file) => ({ file, sha256: hashFile(path.join(directory, file)) })
 const releaseAssets = (manifest) => [manifest.dmg, ...Object.values(manifest.updater)]
+// Unversioned copy of the installer so releases/latest/download/<name> always serves the newest DMG.
+export const LATEST_DMG = 'Metis_aarch64.dmg'
 
 export function checksumText(manifest, manifestSha256) {
   return `${releaseAssets(manifest).map(({ file, sha256 }) => `${sha256}  ${file}\n`).join('')}${manifestSha256}  manifest.json\n`
@@ -493,11 +495,13 @@ export function draftRelease(plan, { root = ROOT, run = runner(root) } = {}) {
   const existing = releases.find((release) => release.tagName === plan.tag)
   if (existing) validateDraft(JSON.parse(run('gh', ['release', 'view', plan.tag, '--repo', REPO, '--json', 'tagName,isDraft,targetCommitish'], 'release-check')), plan)
   const notes = path.join(directory, 'release-notes.md')
-  writeFileSync(notes, `Apple Silicon macOS installer for Métis ${plan.version}.\n\nSource commit: ${plan.sha}\nArchitecture: arm64\nSigning team: ${TEAM}\nApple notarization: accepted for the application and disk image.\n\nInstall: open the DMG and drag Métis into Applications. Installed copies update themselves from the signed updater archive.\nChecksums and provenance are attached in SHA256SUMS and manifest.json.\n`)
+  writeFileSync(notes, `Apple Silicon macOS installer for Métis ${plan.version}.\n\nSource commit: ${plan.sha}\nArchitecture: arm64\nSigning team: ${TEAM}\nApple notarization: accepted for the application and disk image.\n\nInstall: open the DMG (versioned or ${LATEST_DMG}, the same file) and drag Métis into Applications. Installed copies update themselves from the signed updater archive.\nChecksums and provenance are attached in SHA256SUMS and manifest.json.\n`)
   if (!existing) run('gh', ['release', 'create', plan.tag, '--repo', REPO, '--draft', '--target', plan.sha, '--title', `Métis ${plan.version} (macOS Apple Silicon)`, '--notes-file', notes], 'draft-create')
   // Recheck after creation and immediately before replacement of any attachments.
   validateDraft(JSON.parse(run('gh', ['release', 'view', plan.tag, '--repo', REPO, '--json', 'tagName,isDraft,targetCommitish'], 'draft-recheck')), plan)
-  run('gh', ['release', 'upload', plan.tag, ...[...releaseAssets(manifest).map(({ file }) => file), 'manifest.json', 'SHA256SUMS'].map((name) => path.join(directory, name)), '--repo', REPO, '--clobber'], 'draft-upload')
+  copyFileSync(path.join(directory, manifest.dmg.file), path.join(directory, LATEST_DMG))
+  ensure(hashFile(path.join(directory, LATEST_DMG)) === manifest.dmg.sha256, `${LATEST_DMG} checksum mismatch`)
+  run('gh', ['release', 'upload', plan.tag, ...[...releaseAssets(manifest).map(({ file }) => file), LATEST_DMG, 'manifest.json', 'SHA256SUMS'].map((name) => path.join(directory, name)), '--repo', REPO, '--clobber'], 'draft-upload')
 }
 
 if (process.argv[1] === import.meta.filename) {
