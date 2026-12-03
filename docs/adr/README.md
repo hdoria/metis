@@ -36,7 +36,6 @@ These are the decisions Métis is built on. Each record says what I chose, why, 
 | [0312](0312-note-history-checkpoints-on-the-remote.md) | Note history and restore through store-agnostic checkpoints on the Métis remote | active |
 | [0313](0313-desktop-panel-altitude.md) | Three levels of desktop workspace panels | active |
 | [0314](0314-desktop-workspace-motion.md) | Fast, local motion for the desktop workspace | proposed |
-| [0317](0317-native-rich-clipboard.md) | Native desktop rich clipboard writes HTML and plain text | active |
 | [0319](0319-obsidian-bases-as-the-saved-view-format.md) | Obsidian Bases files become the saved View format | active |
 | [0320](0320-desktop-pdf-paper-size-control.md) | Selected paper size reaches the desktop PDF print operation | accepted |
 
