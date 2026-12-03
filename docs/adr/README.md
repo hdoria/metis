@@ -38,5 +38,6 @@ These are the decisions Métis is built on. Each record says what I chose, why, 
 | [0314](0314-desktop-workspace-motion.md) | Fast, local motion for the desktop workspace | proposed |
 | [0317](0317-native-rich-clipboard.md) | Native desktop rich clipboard writes HTML and plain text | active |
 | [0319](0319-obsidian-bases-as-the-saved-view-format.md) | Obsidian Bases files become the saved View format | active |
+| [0320](0320-desktop-pdf-paper-size-control.md) | Selected paper size reaches the desktop PDF print operation | accepted |
 
 Numbers 0001 to 0299 are decisions made for Métis. Numbers from 0301 come from upstream Tolaria and keep its numbering, so later ports line up; Métis never writes a new record in that range.
