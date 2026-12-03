@@ -33,18 +33,26 @@ function useMainAppConflictResolver(ctx: MainAppGitRefresh, late: MainAppLateBin
   })
 }
 
+type PathFlushRef = { current: ((path: string) => void) | null }
+
+// Métis: flushes the editor buffers, then reports whether the save layer still holds an unsaved draft for the path.
+function useEditorDraftProbe(flushPendingEditorContentRef: PathFlushRef, flushPendingRawContentRef: PathFlushRef) {
+  const appHasPendingDraftRef = useRef<((path: string) => boolean) | null>(null)
+  const hasEditorDraft = useCallback((path: string) => {
+    flushPendingEditorContentRef.current?.(path)
+    flushPendingRawContentRef.current?.(path)
+    return appHasPendingDraftRef.current?.(path) ?? false
+  }, [flushPendingEditorContentRef, flushPendingRawContentRef])
+  return { appHasPendingDraftRef, hasEditorDraft }
+}
+
 function useMainAppEditorFlush(ctx: MainAppGitRefresh) {
   const { markRecentVaultWrite, vault, refreshGitModifiedFiles, noteWindowParams, resolvedPath } = ctx
   const flushPendingEditorContentRef = useRef<((path: string) => void) | null>(null)
   const flushPendingRawContentRef = useRef<((path: string) => void) | null>(null)
   const appSaveFlushBeforeActionRef = useRef<((path: string) => Promise<unknown>) | null>(null)
   const appSavePendingForPathRef = useRef<((path: string) => Promise<unknown>) | null>(null)
-  const appHasPendingDraftRef = useRef<((path: string) => boolean) | null>(null)
-  const hasEditorDraft = useCallback((path: string) => {
-    flushPendingEditorContentRef.current?.(path)
-    flushPendingRawContentRef.current?.(path)
-    return appHasPendingDraftRef.current?.(path) ?? false
-  }, [])
+  const { appHasPendingDraftRef, hasEditorDraft } = useEditorDraftProbe(flushPendingEditorContentRef, flushPendingRawContentRef)
   const flushEditorStateBeforeAction = useCallback(async (path: string) => {
     flushPendingEditorContentRef.current?.(path)
     flushPendingRawContentRef.current?.(path)

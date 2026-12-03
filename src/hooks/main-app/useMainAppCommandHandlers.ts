@@ -55,9 +55,25 @@ interface DraftRecovery {
   confirm: () => Promise<boolean>
 }
 
-function useManualVaultReload(ctx: MainAppRetargeting) {
-  const { vault, setToastMessage, notes, appSave, hasEditorDraft, resolvedPath, appLocale } = ctx
+// Métis: a manual reload first offers to recover the active note's unsaved draft.
+function useDraftRecoveryDialog({ vault, setToastMessage, appLocale }: MainAppRetargeting) {
   const [draftRecovery, setDraftRecovery] = useState<DraftRecovery | null>(null)
+  const cancelDraftRecovery = useCallback(() => setDraftRecovery(null), [])
+  const confirmDraftRecovery = async () => {
+    setDraftRecovery(null)
+    if (!draftRecovery) return
+    try {
+      if (await draftRecovery.confirm()) vault.clearUnsaved(draftRecovery.entry.path)
+    } catch (error) {
+      setToastMessage(translate(appLocale, 'save.error.failed', { error: String(error) }))
+    }
+  }
+  return { draftRecovery, setDraftRecovery, cancelDraftRecovery, confirmDraftRecovery }
+}
+
+function useManualVaultReload(ctx: MainAppRetargeting) {
+  const { vault, setToastMessage, notes, appSave, hasEditorDraft, resolvedPath } = ctx
+  const { draftRecovery, setDraftRecovery, cancelDraftRecovery, confirmDraftRecovery } = useDraftRecoveryDialog(ctx)
   const reloadVaultForCommand = vault.reloadVault
   const handleManualVaultReload = useCallback(async () => {
     const path = notes.activeTabPathRef.current
@@ -78,17 +94,7 @@ function useManualVaultReload(ctx: MainAppRetargeting) {
     }
     const entries = await reloadVaultForCommand()
     setToastMessage(`Vault reloaded (${entries.length} ${entries.length === 1 ? 'entry' : 'entries'})`)
-  }, [appSave, hasEditorDraft, notes, reloadVaultForCommand, resolvedPath, setToastMessage])
-  const cancelDraftRecovery = useCallback(() => setDraftRecovery(null), [])
-  const confirmDraftRecovery = async () => {
-    setDraftRecovery(null)
-    if (!draftRecovery) return
-    try {
-      if (await draftRecovery.confirm()) vault.clearUnsaved(draftRecovery.entry.path)
-    } catch (error) {
-      setToastMessage(translate(appLocale, 'save.error.failed', { error: String(error) }))
-    }
-  }
+  }, [appSave, hasEditorDraft, notes, reloadVaultForCommand, resolvedPath, setDraftRecovery, setToastMessage])
   return { handleManualVaultReload, draftRecovery, cancelDraftRecovery, confirmDraftRecovery }
 }
 

@@ -579,6 +579,10 @@ pub async fn list_vault_folders(path: PathBuf) -> Result<Vec<FolderNode>, String
 mod tests;
 
 #[cfg(test)]
+#[path = "file_cmds_settings_tests.rs"]
+mod settings_tests;
+
+#[cfg(test)]
 mod byte_save_tests {
     use super::*;
     use base64::Engine;
