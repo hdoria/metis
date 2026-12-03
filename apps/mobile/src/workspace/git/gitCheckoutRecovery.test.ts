@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import git from "isomorphic-git";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import {
 	pruneEmptyCheckoutDirectories,
 	removedCheckoutFiles,
@@ -102,6 +102,44 @@ it("removes empty folders left behind when a fast-forward renames their last tra
 	});
 	expect(await git.resolveRef({ ...context, ref: "HEAD" })).toBe(remote.oid);
 	expect(original.oid).not.toBe(remote.oid);
+});
+
+it("finishes the fast-forward when removing an empty folder fails", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "metis-checkout-prune-failure-"));
+	roots.push(dir);
+	const context = {
+		fs: {
+			promises: {
+				...fs.promises,
+				rmdir: async () => {
+					throw new Error("simulatedNativeDeleteFailure");
+				},
+			},
+		},
+		dir,
+	};
+	await git.init({ fs, dir, defaultBranch: "main" });
+	await mkdir(join(dir, "Old Folder"), { recursive: true });
+	await writeFile(join(dir, "Old Folder/note.md"), "# Before\n");
+	await createGitVault({ fs, dir }).checkpoint(author);
+	await git.branch({ fs, dir, ref: "remote" });
+	await git.checkout({ fs, dir, ref: "remote" });
+	await rm(join(dir, "Old Folder/note.md"));
+	await writeFile(join(dir, "kept.md"), "# Kept\n");
+	const remote = await createGitVault({ fs, dir }).checkpoint(author);
+	await git.checkout({ fs, dir, ref: "main" });
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+	await expect(createGitVault(context).integrate(remote.oid)).resolves.toBe(
+		"updated",
+	);
+
+	expect(await git.resolveRef({ fs, dir, ref: "HEAD" })).toBe(remote.oid);
+	await expect(readdir(join(dir, ".git"))).resolves.not.toContain(
+		"metis-checkout.json",
+	);
+	expect(warn).toHaveBeenCalled();
+	warn.mockRestore();
 });
 
 it("preserves untracked files inside folders left behind by a fast-forward", async () => {

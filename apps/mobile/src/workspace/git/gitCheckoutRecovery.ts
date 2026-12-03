@@ -56,7 +56,7 @@ async function finishCheckout(
 		nonBlocking: true,
 		batchSize: 20,
 	});
-	await pruneEmptyCheckoutDirectories(context, removedFiles);
+	await pruneEmptyFoldersWithoutBlockingCheckout(context, removedFiles);
 	await git.merge({
 		...context,
 		ours: `refs/heads/${journal.branch}`,
@@ -64,6 +64,19 @@ async function finishCheckout(
 		fastForwardOnly: true,
 	});
 	await promises(context).unlink(journalPath(context));
+}
+
+// Métis: a leftover empty folder is harmless, but a prune failure here would keep the
+// journal and fail every later recovery at the same step, blocking sync for good.
+async function pruneEmptyFoldersWithoutBlockingCheckout(
+	context: GitVaultContext,
+	removedFiles: string[],
+) {
+	try {
+		await pruneEmptyCheckoutDirectories(context, removedFiles);
+	} catch (error) {
+		console.warn("[git-checkout] could not remove empty folders", error);
+	}
 }
 
 async function validateCheckoutHead(

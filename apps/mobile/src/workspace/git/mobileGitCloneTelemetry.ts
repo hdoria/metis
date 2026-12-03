@@ -53,7 +53,7 @@ function logCloneFailure(stage: string, failure: unknown) {
 	const message = cause.message
 		.replace(/https?:\/\/\S+/gu, "[url]")
 		.slice(0, 180);
-	console.error("[TOL-363] GitHub clone failed", {
+	console.error("[git-clone] GitHub clone failed", {
 		stage,
 		name: cause.name,
 		code,
