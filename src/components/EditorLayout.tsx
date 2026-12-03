@@ -144,7 +144,7 @@ interface EditorLayoutProps {
 	gitHistory: GitCommit[];
 	noteList?: NoteListItem[];
 	noteListFilter?: { type: string | null; query: string };
-	handleViewCommitDiff: (commitHash: string) => Promise<void>;
+	handleViewCommitDiff: (commitHash: string, path?: string) => Promise<void>;
 	onUpdateFrontmatter?: (
 		path: string,
 		key: string,
@@ -205,7 +205,10 @@ function EditorPanelResize({
 			collapse={
 				showTableOfContents
 					? undefined
-					: { label: "inspector.title.closePropertiesShortcut", action: onToggleInspector }
+					: {
+							label: "inspector.title.closePropertiesShortcut",
+							action: onToggleInspector,
+						}
 			}
 		/>
 	);
@@ -237,7 +240,8 @@ function editorNoteActions(options: EditorLayoutProps) {
 
 function EditorMainSurface({ options }: { options: EditorLayoutProps }) {
 	const { activeTab, activeTabPath, isVaultLoading, locale, tabs } = options;
-	const showEmptyState = tabs.length === 0 && activeTabPath === null && !isVaultLoading;
+	const showEmptyState =
+		tabs.length === 0 && activeTabPath === null && !isVaultLoading;
 	if (showEmptyState) return <EditorEmptyState locale={locale} />;
 
 	if (activeTab?.entry.fileKind === "binary") {
