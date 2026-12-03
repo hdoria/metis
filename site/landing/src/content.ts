@@ -1,4 +1,5 @@
 export const LINKS = {
+  downloadMac: '/download/macos',
   github: 'https://github.com/hdoria/metis',
   docs: 'https://github.com/hdoria/metis/blob/main/site/docs.md',
   start: 'https://github.com/hdoria/metis#run-the-desktop-app',
@@ -87,6 +88,6 @@ export const FAQS = [
   },
   {
     question: 'Já posso instalar?',
-    answer: 'O projeto está em desenvolvimento. Quem quer testar agora pode compilar o código seguindo as instruções do repositório. A distribuição pública do app aguarda uma licença gratuita para o quadro branco.',
+    answer: 'Já, se você tem um Mac com Apple Silicon (M1 ou mais novo). Baixe pelo botão no topo da página. O app avisa quando sai versão nova. No Windows e no Linux, por enquanto, só compilando o código pelas instruções do repositório.',
   },
 ]

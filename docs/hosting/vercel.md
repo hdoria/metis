@@ -2,7 +2,7 @@
 
 The landing lives in `site/landing`. Use the repository root as the Vercel Root Directory so the workspace lockfile and the root LICENSE remain available. `vercel.json` builds only the landing and publishes `site/landing/dist`.
 
-Official domain: `metisapp.com.br`. The `www` hostname redirects permanently to the apex, preserving the request path. `/updates/stable/latest.json` and `/updates/alpha/latest.json` redirect temporarily (307) to the latest published GitHub release's `latest.json`; desktop apps embed these URLs, so keep the paths stable even if hosting changes. See [macOS release](../macos-release.md#signed-updates). Both hostnames are attached to the same Vercel project.
+Official domain: `metisapp.com.br`. The `www` hostname redirects permanently to the apex, preserving the request path. `/updates/stable/latest.json` and `/updates/alpha/latest.json` redirect temporarily (307) to the latest published GitHub release's `latest.json`; desktop apps embed these URLs, so keep the paths stable even if hosting changes. See [macOS release](../macos-release.md#signed-updates). `/download/macos` redirects temporarily to the current release's disk image; update it with each release. Both hostnames are attached to the same Vercel project.
 
 Team: `popcode`. Project: `metis-landing` (`prj_o7aaBYhx7xyuMcDYhEMekx1QcK8U`). Production fallback: https://metis-landing-roan.vercel.app. Dashboard: https://vercel.com/popcode/metis-landing.
 
@@ -40,4 +40,4 @@ See the [project domain settings](https://vercel.com/popcode/metis-landing/setti
 
 HTTPS was validated on both hostnames after issuing the managed certificate through Vercel. The landing, credits and license returned 200 with certificate validation enabled. The www redirect returned 308 and preserved the path and query string. Tests used public DNS results with curl's `--resolve` because the local system resolver still did not resolve the hostnames; propagation to every resolver is not claimed.
 
-The previous Sites publication remains a historical private preview. Its pending custom-domain binding was removed and its identity manifest archived as `docs/hosting/sites-preview.json`; it is not the active deployment configuration. Migration of the landing does not publish or distribute application binaries.
+The previous Sites publication remains a historical private preview. Its pending custom-domain binding was removed and its identity manifest archived as `docs/hosting/sites-preview.json`; it is not the active deployment configuration. Migration of the landing did not publish application binaries; the landing links to them on GitHub releases since 2026-12-03.

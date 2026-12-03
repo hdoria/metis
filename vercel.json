@@ -6,6 +6,11 @@
   "outputDirectory": "site/landing/dist",
   "redirects": [
     {
+      "source": "/download/macos",
+      "destination": "https://github.com/hdoria/metis/releases/download/v0.4.1/Metis_0.4.1_aarch64.dmg",
+      "permanent": false
+    },
+    {
       "source": "/updates/:channel(stable|alpha)/latest.json",
       "destination": "https://github.com/hdoria/metis/releases/latest/download/latest.json",
       "permanent": false

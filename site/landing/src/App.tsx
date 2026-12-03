@@ -1,4 +1,4 @@
-import { ArrowDownIcon, ArrowRightIcon, ArrowUpRightIcon, BracketsCurlyIcon, CheckIcon, CodeIcon, FilePdfIcon, FileTextIcon, FolderOpenIcon, GithubLogoIcon, GitBranchIcon, HardDrivesIcon, TrayIcon, LinkIcon, PencilSimpleIcon, PlusIcon, TerminalWindowIcon } from '@phosphor-icons/react'
+import { ArrowDownIcon, ArrowRightIcon, ArrowUpRightIcon, BracketsCurlyIcon, CheckIcon, CodeIcon, DownloadSimpleIcon, FilePdfIcon, FileTextIcon, FolderOpenIcon, GithubLogoIcon, GitBranchIcon, HardDrivesIcon, TrayIcon, LinkIcon, PencilSimpleIcon, PlusIcon, TerminalWindowIcon } from '@phosphor-icons/react'
 import { FAQS, LINKS } from './content'
 import FeatureWorkbench from './FeatureWorkbench'
 import SiteFooter from './SiteFooter'
@@ -32,8 +32,8 @@ export default function App() {
             <p className="eyebrow hero-intro"><span className="status-dot" aria-hidden="true" />Gratuito e open source</p>
             <h1 id="hero-title">Um segundo cérebro,<br /><span>feito de suas ideias.</span></h1>
             <p className="hero-description">Suas notas, leituras e projetos têm muito a dizer uns aos outros. Métis é o app pra escrever, conectar e pensar com tudo isso.</p>
-            <div className="hero-actions"><a className="button button-primary" href="#demonstracao">Conheça o app<ArrowDownIcon size={18} aria-hidden="true" /></a><a className="text-link" href={LINKS.github}>Veja o código<GithubLogoIcon size={19} aria-hidden="true" /></a></div>
-            <p className="hero-footnote">Arquivos locais. IA à sua escolha.</p>
+            <div className="hero-actions"><a className="button button-primary" href={LINKS.downloadMac}>Baixar pra Mac<DownloadSimpleIcon size={18} aria-hidden="true" /></a><a className="text-link" href="#demonstracao">Conheça o app<ArrowDownIcon size={18} aria-hidden="true" /></a></div>
+            <p className="hero-footnote">Pra Mac com Apple Silicon. Arquivos locais, IA à sua escolha.</p>
           </div>
           <div className="hero-art">
             <img src={asset('images/metis-atelier.webp')} srcSet={`${asset('images/metis-atelier-640.webp')} 640w, ${asset('images/metis-atelier-960.webp')} 960w, ${asset('images/metis-atelier.webp')} 1536w`} sizes="(max-width: 760px) calc(100vw - 40px), (max-width: 1200px) 52vw, 680px" width="1536" height="1024" alt="Um laptop e um busto de mármore em um espaço de estudo inspirado na Grécia, entre oliveiras e o mar" fetchPriority="high" />
@@ -94,7 +94,7 @@ export default function App() {
         </section>
         <section className="open-section section-space page-width" id="codigo-aberto" aria-labelledby="open-title">
           <div className="open-copy"><p className="eyebrow">Feito pra ser compartilhado</p><h2 id="open-title">Gratuito.<br /><span>Código aberto.</span></h2><p>O Métis é um projeto open source. Você pode estudar o código, propor melhorias e construir a sua versão, seguindo a licença AGPL-3.0.</p><div className="hero-actions"><a className="button button-primary" href={LINKS.github}>Conheça o projeto<GithubLogoIcon size={20} aria-hidden="true" /></a><a className="text-link" href={LINKS.license}>Leia a licença<ArrowUpRightIcon size={17} aria-hidden="true" /></a></div></div>
-          <div className="release-note"><span className="release-symbol" aria-hidden="true"><GitBranchIcon size={45} weight="light" /></span><p className="eyebrow">Em desenvolvimento</p><h3>Acompanhe o que<br />estamos construindo.</h3><p>O código já está disponível pra testar. A distribuição pública do app aguarda uma licença gratuita para o quadro branco.</p><a className="text-link" href={LINKS.start}>Como rodar no computador<ArrowRightIcon size={18} aria-hidden="true" /></a></div>
+          <div className="release-note"><span className="release-symbol" aria-hidden="true"><GitBranchIcon size={45} weight="light" /></span><p className="eyebrow">Em desenvolvimento</p><h3>Acompanhe o que<br />estamos construindo.</h3><p>A versão pra Mac com Apple Silicon já tá no ar e avisa quando sai uma nova. No Windows e no Linux, dá pra rodar a partir do código.</p><a className="text-link" href={LINKS.start}>Como rodar no computador<ArrowRightIcon size={18} aria-hidden="true" /></a></div>
         </section>
         <section className="faq-section page-width" aria-labelledby="faq-title"><div><p className="eyebrow">Pra começar</p><h2 id="faq-title">Algumas<br />respostas.</h2><a className="text-link" href={LINKS.issues}>Converse com a gente no GitHub<ArrowUpRightIcon size={17} aria-hidden="true" /></a></div><div className="faq-list">{FAQS.map((item) => <details key={item.question}><summary>{item.question}<PlusIcon size={20} aria-hidden="true" /></summary><p>{item.answer}</p></details>)}</div></section>
       </main>

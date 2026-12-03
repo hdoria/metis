@@ -16,4 +16,4 @@ Verificar builds, testes de identidade e fluxos de notas. Revisão final em cont
 
 ## Distribuição
 
-O quadro branco permanece disponível. A distribuição pública aguarda uma licença gratuita do tldraw. A configuração usa VITE_TLDRAW_LICENSE_KEY quando a licença for concedida, preservando as regras do fornecedor.
+O app pra Mac com Apple Silicon é público desde 2026-12-03 (ADR 0019), com download em metisapp.com.br/download/macos. O quadro branco usa VITE_TLDRAW_LICENSE_KEY. A licença contínua do tldraw ainda precisa entrar num release, preservando as regras do fornecedor.
