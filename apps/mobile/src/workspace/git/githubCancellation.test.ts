@@ -33,3 +33,12 @@ it('cancels identity verification after the token has arrived', async () => {
 it.each(['toString', '__proto__', 'sensitive response content'])('never returns raw or inherited error values: %s', (message) => {
   expect(githubFailure(new Error(message))).toBe('mobile.vaults.requestFailed')
 })
+
+it.each([
+  ['cloneRepositoryFailed', 'mobile.vaults.cloneRepositoryFailed'],
+  ['clonePackDownloadFailed', 'mobile.vaults.clonePackDownloadFailed'],
+  ['clonePackIndexFailed', 'mobile.vaults.clonePackIndexFailed'],
+  ['cloneCheckoutWriteFailed', 'mobile.vaults.cloneCheckoutWriteFailed'],
+])('maps the stable %s clone code to a stage-specific message', (code, message) => {
+  expect(githubFailure(new Error(code))).toBe(message)
+})
