@@ -22,6 +22,7 @@ These are the decisions Métis is built on. Each record says what I chose, why, 
 | [0016](0016-graph-timeline-mode-shows-dated-notes-over-time.md) | Graph Timeline mode shows dated notes over time | accepted |
 | [0017](0017-metis-adopts-the-upstream-color-system-on-pine.md) | Métis adopts the upstream color system, anchored on pine | accepted |
 | [0018](0018-server-commits-use-plain-fsync-on-linux.md) | Server commits use plain fsync on Linux | accepted |
+| [0019](0019-the-repository-and-its-releases-are-public.md) | The repository and its releases are public | accepted |
 | [0301](0301-note-collection-layouts.md) | Note collections use registered layouts | accepted |
 | [0302](0302-kanban-layout-owns-the-workspace.md) | Non-list layouts own the workspace and declare their header controls | active |
 | [0303](0303-calendar-collection-layout.md) | Calendar collection layout and per-layout renderer bindings | active |

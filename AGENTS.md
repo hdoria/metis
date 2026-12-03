@@ -8,7 +8,7 @@ Follow the user's global AGENTS.md. Plan before cross-cutting changes. Keep chan
 
 For Codacy configuration or coverage uploads, read docs/codacy.md. Preserve coverage thresholds and analyze maintained sources; exclude only demonstrated generated output. Keep the upload token restricted to trusted main runs.
 
-For macOS packaging or release automation, read docs/macos-release.md. Use the shared draft-only pipeline, preserve Sentry asset/symbol matching, and verify both the disk image and its mounted app. Keep public distribution pending the continued whiteboard license.
+For macOS packaging or release automation, read docs/macos-release.md. Use the shared draft-only pipeline, preserve Sentry asset/symbol matching, and verify both the disk image and its mounted app. The repository and its releases are public (ADR 0019); ship the continued whiteboard license in the next release.
 
 ## Definition of done
 
