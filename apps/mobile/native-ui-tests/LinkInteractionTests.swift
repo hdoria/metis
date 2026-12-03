@@ -5,7 +5,7 @@ final class LinkInteractionTests: XCTestCase {
     continueAfterFailure = false
     XCUIDevice.shared.orientation = .portrait
 
-    let app = XCUIApplication(bundleIdentifier: "com.metis.mobile.dev")
+    let app = XCUIApplication(bundleIdentifier: "io.github.hdoria.metis.mobile.dev")
     app.launchArguments = [
       "--metis-mobile-search",
       "?source=fixture&scenario=markdown-heavy&phoneState=editor"
@@ -46,7 +46,7 @@ final class LinkInteractionTests: XCTestCase {
     continueAfterFailure = false
     XCUIDevice.shared.orientation = .portrait
 
-    let app = XCUIApplication(bundleIdentifier: "com.metis.mobile.dev")
+    let app = XCUIApplication(bundleIdentifier: "io.github.hdoria.metis.mobile.dev")
     app.launchArguments = [
       "--metis-mobile-search",
       "?source=fixture&scenario=markdown-heavy&phoneState=editor"
@@ -75,7 +75,7 @@ final class LinkInteractionTests: XCTestCase {
     continueAfterFailure = false
     XCUIDevice.shared.orientation = .landscapeLeft
 
-    let app = XCUIApplication(bundleIdentifier: "com.metis.mobile.dev")
+    let app = XCUIApplication(bundleIdentifier: "io.github.hdoria.metis.mobile.dev")
     app.launchArguments = [
       "--metis-mobile-search",
       "?source=fixture&scenario=markdown-heavy&phoneState=editor"
@@ -105,7 +105,7 @@ final class LinkInteractionTests: XCTestCase {
     continueAfterFailure = false
     XCUIDevice.shared.orientation = .landscapeLeft
 
-    let app = XCUIApplication(bundleIdentifier: "com.metis.mobile.dev")
+    let app = XCUIApplication(bundleIdentifier: "io.github.hdoria.metis.mobile.dev")
     app.launchArguments = [
       "--metis-mobile-search",
       "?source=fixture&scenario=markdown-heavy&phoneState=editor"
