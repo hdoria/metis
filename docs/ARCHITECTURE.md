@@ -206,6 +206,8 @@ The full variable list is in `apps/server/README.md` and the wire format in [web
 
 The app opens a vault from a local folder through the Expo file system (`fileSystemWorkspaceRepository.ts`), or, in development, from your machine through a small bridge: `pnpm mobile:dev-vault` serves a vault on port 8765, and the app accepts only private network addresses for it.
 
+Saved Kanban layouts render on mobile as a read-only board (`mobileKanbanLayouts.ts`, `mobileKanbanModel.ts`): a saved view's `presentation`, or a collection's `layouts/*.yml` record, groups the already resolved note list into the desktop column order. Opening a board never writes layout files; anything else falls back to the list. See ADR 0320 (mobile Kanban).
+
 Mobile OTA updates and analytics are off by default. They stay off until Métis-owned configuration is supplied (`updates.config.js`, `app.config.js`).
 
 ## Settings and config locations
