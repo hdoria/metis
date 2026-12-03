@@ -306,6 +306,8 @@ Things that bite:
 - `body` searches the 160-byte snippet. A view cannot find a phrase deep in a long brief.
 - An invalid regex makes the condition false. It does not throw.
 
+Desktop can pin one saved view per vault (`src/hooks/usePinnedSavedView.ts`). The pin lives in local app storage under `metis:pinned-saved-view:<vault>`, never in the synced YAML. While a view is pinned, the sidebar collections, their counts, folders, Inbox, Changes and Pulse resolve against that view's notes, and new notes take its type and properties. Search, quick open and Neighborhood still see the whole workspace.
+
 ### Layouts
 
 A collection renders as a List (the default), a Kanban or a Calendar. The renderers are registered in `src/collections/layoutRegistry.tsx`, and both consume the same resolved entries. A saved view keeps its layout under an optional `presentation` mapping in its own YAML. Built-in, type and folder collections keep it in `layouts/*.yml`, keyed by collection identity. A missing file means List, and nothing is rewritten until someone changes the layout.

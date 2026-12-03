@@ -175,6 +175,18 @@ function attachFolderRootPath(folders: FolderNode[], rootPath: string): FolderNo
   }))
 }
 
+function desktopFolderTree(vaultPath: string, folders: FolderNode[]): FolderNode[] {
+  if (!isTauri()) return folders
+  const rootPath = vaultPath.trim().replace(/[\\/]+$/g, '')
+  const rootName = rootPath.split(/[\\/]/).filter(Boolean).pop() ?? ''
+  return [{
+    name: rootName,
+    path: '',
+    rootPath: vaultPath,
+    children: attachFolderRootPath(folders, vaultPath),
+  }]
+}
+
 function attachViewRootPath(
   views: ViewFile[],
   vault: VaultOption,
@@ -218,7 +230,10 @@ export async function loadMountedVaultFolders(options: MountedVaultFoldersOption
   if (mountedVaults.length === 0) return []
   if (mountedVaults.length === 1) {
     const [vault] = mountedVaults
-    if (vault.path === options.vaultPath) return loadVaultFolders({ vaultPath: vault.path })
+    if (vault.path === options.vaultPath) {
+      const folders = await loadVaultFolders({ vaultPath: vault.path })
+      return desktopFolderTree(vault.path, folders ?? [])
+    }
 
     const identity = workspaceIdentityFromVault(vault, { defaultWorkspacePath: options.defaultWorkspacePath })
     const children = await loadVaultFolders({ vaultPath: vault.path })
@@ -278,24 +293,15 @@ export async function loadVaultData({
   const entries = vaults?.length
     ? await loadMountedVaultEntries({ vaultPath, vaults, defaultWorkspacePath, forceReload, reloadIfEmpty })
     : await loadVaultEntries({ vaultPath, forceReload, reloadIfEmpty })
-  console.log(`Vault scan complete: ${entries.length} entries found`)
   return { entries }
 }
 
-export async function loadStartupVaultData(options: MountedVaultEntriesOptions): Promise<LoadedStartupVaultData> {
-  if (!isTauri() || options.forceReload) {
-    const { entries } = await loadVaultData(options)
-    return { entries, reconciliation: null, source: 'scan' }
-  }
+async function loadScannedStartupData(options: MountedVaultEntriesOptions): Promise<LoadedStartupVaultData> {
+  const { entries } = await loadVaultData(options)
+  return { entries, reconciliation: null, source: 'scan' }
+}
 
-  const backend = createVaultBackend(options.vaultPath)
-  const snapshot = backend.snapshot ? await backend.snapshot() : null
-  
-  if (snapshot === null || snapshot === undefined) {
-    const { entries } = await loadVaultData(options)
-    return { entries, reconciliation: null, source: 'scan' }
-  }
-
+async function loadSnapshotStartupData(options: MountedVaultEntriesOptions, snapshot: VaultEntry[]): Promise<LoadedStartupVaultData> {
   const activeVault = options.vaults?.find((vault) => vault.path === options.vaultPath)
   const workspace = activeVault
     ? workspaceIdentityFromVault(activeVault, { defaultWorkspacePath: options.defaultWorkspacePath })
@@ -305,6 +311,14 @@ export async function loadStartupVaultData(options: MountedVaultEntriesOptions):
     ? loadWorkspaceEntries(activeVault, options.defaultWorkspacePath)
     : loadVaultEntries({ vaultPath: options.vaultPath, forceReload: false })
   return { entries, reconciliation, source: 'snapshot' }
+}
+
+export async function loadStartupVaultData(options: MountedVaultEntriesOptions): Promise<LoadedStartupVaultData> {
+  if (!isTauri() || options.forceReload) return loadScannedStartupData(options)
+  const backend = createVaultBackend(options.vaultPath)
+  const snapshot = backend.snapshot ? await backend.snapshot() : null
+  if (snapshot == null) return loadScannedStartupData(options)
+  return loadSnapshotStartupData(options, snapshot)
 }
 
 async function loadVaultViewsForOptions(options: MountedVaultEntriesOptions): Promise<ViewFile[]> {
@@ -325,7 +339,7 @@ export async function loadVaultChrome(options: MountedVaultEntriesOptions): Prom
   ])
 
   return {
-    folders: folders ?? [],
+    folders: desktopFolderTree(options.vaultPath, folders ?? []),
     views: views ?? [],
   }
 }

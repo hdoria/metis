@@ -324,6 +324,7 @@ export interface FolderNode {
   path: string
   rootPath?: string
   children: FolderNode[]
+  noteCount?: number
 }
 
 /**

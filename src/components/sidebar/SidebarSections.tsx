@@ -11,9 +11,9 @@ import { useDragRegion } from '../../hooks/useDragRegion'
 import { type AppLocale, translate } from '../../lib/i18n'
 import type { SidebarSelection, VaultEntry, ViewFile } from '../../types'
 import { MACOS_TRAFFIC_LIGHT_SAFE_PADDING } from '../../utils/platform'
+import { isSelectionActive } from '../../utils/sidebarSelection'
 import { viewIdentityKey, viewSelectionForView } from '../../utils/viewIdentity'
 import { getContextMenuPositionStyle } from '../contextMenuPosition'
-import { isSelectionActive } from '../../utils/sidebarSelection'
 import { TypeCustomizePopover } from '../TypeCustomizePopover'
 import { SidebarGroupHeader } from './SidebarGroupHeader'
 import { SidebarViewItem } from './SidebarViewItem'
@@ -34,6 +34,7 @@ interface ViewsSectionProps {
   onEditView?: (filename: string, rootPath?: string) => void
   onDeleteView?: (filename: string, rootPath?: string) => void
   onUpdateViewDefinition?: ViewDefinitionPatchHandler
+  onPinView?: (filename: string, rootPath?: string) => void
   onReorderViews?: (orderedFilenames: string[]) => void
   sensors: ReturnType<typeof useSensors>
   entries: VaultEntry[]
@@ -52,6 +53,7 @@ interface SortableViewItemProps {
   onEditView?: (filename: string, rootPath?: string) => void
   onDeleteView?: (filename: string, rootPath?: string) => void
   onUpdateViewDefinition?: ViewDefinitionPatchHandler
+  onPinView?: (filename: string, rootPath?: string) => void
   entries: VaultEntry[]
   locale?: AppLocale
 }
@@ -117,6 +119,7 @@ export function ViewsSection(options: ViewsSectionProps) {
     onDeleteView,
     onUpdateViewDefinition,
     onReorderViews,
+    onPinView,
     sensors,
     entries,
     locale = 'en',
@@ -137,6 +140,7 @@ export function ViewsSection(options: ViewsSectionProps) {
       onEditView={onEditView}
       onDeleteView={onDeleteView}
       onUpdateViewDefinition={onUpdateViewDefinition}
+      onPinView={onPinView}
       entries={entries}
       locale={locale}
     />
@@ -163,6 +167,7 @@ export function ViewsSection(options: ViewsSectionProps) {
                     onEditView={onEditView}
                     onDeleteView={onDeleteView}
                     onUpdateViewDefinition={onUpdateViewDefinition}
+                    onPinView={onPinView}
                     entries={entries}
                     locale={locale}
                   />
@@ -198,7 +203,7 @@ function CreateViewButton({ onCreateView, locale }: CreateViewButtonProps) {
 }
 
 function SortableViewItem(options: SortableViewItemProps) {
-  const { view, selection, onSelect, onEditView, onDeleteView, onUpdateViewDefinition, entries, locale } = options
+  const { view, selection, onSelect, onEditView, onDeleteView, onUpdateViewDefinition, onPinView, entries, locale } = options
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: view.filename })
 
   return (
@@ -218,6 +223,7 @@ function SortableViewItem(options: SortableViewItemProps) {
         onEditView={onEditView}
         onDeleteView={onDeleteView}
         onUpdateViewDefinition={onUpdateViewDefinition}
+        onPinView={onPinView}
         dragHandleProps={listeners}
         entries={entries}
         locale={locale}
