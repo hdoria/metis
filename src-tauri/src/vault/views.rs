@@ -213,6 +213,11 @@ fn is_view_definition_file(path: &Path) -> bool {
     path.extension().and_then(|ext| ext.to_str()) == Some("yml")
 }
 
+/// True when `relative_path` (from the vault root) is a saved view in `views/`.
+pub fn is_view_settings_file(relative_path: &Path) -> bool {
+    relative_path.parent() == Some(Path::new("views")) && is_view_definition_file(relative_path)
+}
+
 // Compare this directory with scope-validated document parents. The scanner
 // must also validate ownership before listing it, since it may be a nested vault.
 fn resolved_views_directory(scope: &WriteScope) -> Result<Option<PathBuf>, String> {
