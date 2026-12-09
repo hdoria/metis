@@ -4,6 +4,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities'
 import { ArrowLeft, ArrowRight, Palette, PencilSimple, Plus, SidebarSimple, Trash } from '@phosphor-icons/react'
 import type { CSSProperties, ReactNode, Ref } from 'react'
+import { createPortal } from 'react-dom'
 import { ActionTooltip } from '@/components/ui/action-tooltip'
 import { Button } from '@/components/ui/button'
 import { APP_COMMAND_IDS, getAppCommandShortcutDisplay } from '../../hooks/appCommandCatalog'
@@ -334,7 +335,7 @@ export const ContextMenuOverlay = ({
 }: ContextMenuOverlayProps) => {
   if (!pos || !type) return null
 
-  return (
+  return createPortal(
     <div
       ref={innerRef}
       className={SIDEBAR_TYPE_CONTEXT_MENU_SURFACE_CLASSNAME}
@@ -372,7 +373,8 @@ export const ContextMenuOverlay = ({
         <Trash size={14} />
         {translate(locale, 'sidebar.action.deleteType')}
       </Button>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -398,7 +400,7 @@ export const CustomizeOverlay = (options: CustomizeOverlayProps) => {
   const typeEntry = Reflect.get(typeEntryMap, target) as VaultEntry | undefined
   const values = getTypeCustomizeValues(typeEntry)
 
-  return (
+  return createPortal(
     <div ref={innerRef} className="fixed z-50" style={{ left: 20, top: 100 }}>
       <TypeCustomizePopover
         currentIcon={values.icon}
@@ -410,6 +412,7 @@ export const CustomizeOverlay = (options: CustomizeOverlayProps) => {
         onClose={onClose}
         locale={locale}
       />
-    </div>
+    </div>,
+    document.body,
   )
 }

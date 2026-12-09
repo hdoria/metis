@@ -1,4 +1,5 @@
 import type { ReactNode, RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { Palette, PencilSimple, PushPinSimple, Trash } from '@phosphor-icons/react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -91,7 +92,7 @@ export function ViewContextMenu(options: {
   const { pos, canCustomize, canDelete, canEdit, canPin, locale, innerRef, onCustomize, onDelete, onEdit, onPin } = options
   if (!pos) return null
 
-  return (
+  return createPortal(
     <div
       ref={innerRef}
       className={VIEW_CONTEXT_MENU_SURFACE_CLASSNAME}
@@ -125,7 +126,8 @@ export function ViewContextMenu(options: {
           </ViewMenuButton>
         </>
       )}
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -146,7 +148,7 @@ export function ViewCustomizePanel({
 }) {
   if (!pos || !onUpdateViewDefinition) return null
 
-  return (
+  return createPortal(
     <div ref={innerRef} className="fixed z-50" style={getContextMenuPositionStyle(pos)}>
       <TypeCustomizePopover
         currentIcon={view.definition.icon}
@@ -159,6 +161,7 @@ export function ViewCustomizePanel({
         showTemplate={false}
         locale={locale}
       />
-    </div>
+    </div>,
+    document.body,
   )
 }
