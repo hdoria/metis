@@ -329,6 +329,8 @@
   "settings.releaseChannelDescription": "Stable segue le release promosse; Alpha al momento riceve le stesse release di Stable.",
   "settings.releaseStable": "Stable",
   "settings.releaseAlpha": "Alpha",
+  "settings.alwaysShowScrollbars": "Mostra sempre le barre di scorrimento",
+  "settings.alwaysShowScrollbarsDescription": "Mostra una barra di scorrimento trascinabile in ogni area scorrevole, per pen tablet e mouse senza rotellina.",
   "settings.automaticUpdateChecks": "Verifica automaticamente la disponibilità di aggiornamenti",
   "settings.automaticUpdateChecksDescription": "Cerca le versioni di Métis in background e mostra un messaggio di aggiornamento quando una è disponibile.",
   "settings.workspaces.title": "Vault",

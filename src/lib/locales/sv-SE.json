@@ -329,6 +329,8 @@
   "settings.releaseChannelDescription": "Stable följer godkända versioner; Alpha får just nu samma versioner som Stable.",
   "settings.releaseStable": "Stable",
   "settings.releaseAlpha": "Alpha",
+  "settings.alwaysShowScrollbars": "Visa alltid rullningslister",
+  "settings.alwaysShowScrollbarsDescription": "Visa en rullningslist som du kan dra i alla områden som kan rullas, för ritplattor och möss utan rullhjul.",
   "settings.automaticUpdateChecks": "Sök efter uppdateringar automatiskt",
   "settings.automaticUpdateChecksDescription": "Sök efter Métis-utgåvor i bakgrunden och visa en uppdateringsprompt när en är tillgänglig.",
   "settings.workspaces.title": "Valv",

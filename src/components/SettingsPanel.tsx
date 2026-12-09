@@ -354,7 +354,7 @@ function SettingsBody(props: SettingsBodyProps) {
 }
 
 function SettingsSyncAndAppearanceSections(options: SettingsBodyProps) {
-  const { t, locale, systemLocale, multiWorkspaceEnabled, setMultiWorkspaceEnabled, vaults, defaultWorkspacePath, onRemoveVault, onReorderVaults, onSetDefaultWorkspace, onUpdateWorkspaceIdentity, themeMode, setThemeMode, uiLanguage, setUiLanguage, dateDisplayFormat, setDateDisplayFormat } = options
+  const { t, locale, systemLocale, multiWorkspaceEnabled, setMultiWorkspaceEnabled, vaults, defaultWorkspacePath, onRemoveVault, onReorderVaults, onSetDefaultWorkspace, onUpdateWorkspaceIdentity, themeMode, setThemeMode, uiLanguage, setUiLanguage, dateDisplayFormat, setDateDisplayFormat, alwaysShowScrollbars, setAlwaysShowScrollbars } = options
   return (
     <>
       <SettingsSection id={SETTINGS_SECTION_IDS.sync} showDivider={false}>
@@ -391,6 +391,8 @@ function SettingsSyncAndAppearanceSections(options: SettingsBodyProps) {
             setThemeMode={setThemeMode}
             dateDisplayFormat={dateDisplayFormat}
             setDateDisplayFormat={setDateDisplayFormat}
+            alwaysShowScrollbars={alwaysShowScrollbars}
+            setAlwaysShowScrollbars={setAlwaysShowScrollbars}
           />
           <LanguageSettingsSection
             t={t}

@@ -329,6 +329,8 @@
   "settings.releaseChannelDescription": "Stable слідує за підвищеними вручну випусками; Alpha наразі отримує ті самі випуски, що й Stable.",
   "settings.releaseStable": "Stable",
   "settings.releaseAlpha": "Alpha",
+  "settings.alwaysShowScrollbars": "Завжди показувати смуги прокручування",
+  "settings.alwaysShowScrollbarsDescription": "Показувати смугу прокручування, яку можна перетягувати, у кожній області, що прокручується, – для планшетів із пером і мишей без коліщатка.",
   "settings.automaticUpdateChecks": "Автоматично перевіряти наявність оновлень",
   "settings.automaticUpdateChecksDescription": "Шукати випуски Métis у фоновому режимі та показувати запит на оновлення, коли випуск доступний.",
   "settings.workspaces.title": "Сховища",

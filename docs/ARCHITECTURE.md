@@ -90,6 +90,8 @@ Two Métis choices sit on top, from [ADR 0017](adr/0017-metis-adopts-the-upstrea
 
 The desktop workspace has three panel levels ([ADR 0313](adr/0313-desktop-panel-altitude.md)). The lowest is chrome (sidebar, docked AI panel): frosted glass on macOS, a solid surface elsewhere (ivory in light mode, warm gray in dark) or when reduced transparency is on. Next come the note list and Properties, then the editor on top. `useNativeWindowTheme` (`src/hooks/useNativeWindowTheme.ts`) gives the native window the app's theme, so the glass does not follow the system appearance. Sidebar header and footer controls are in `src/components/sidebar/SidebarChrome.tsx`, and `AppWorkspacePanes.tsx` and `AppWorkspaceChrome.tsx` lay the panes out. Docked panes move a few pixels in and out over about 120 ms, and reduced motion gets the immediate layout ([ADR 0314](adr/0314-desktop-workspace-motion.md), still proposed).
 
+Scrollbars are hidden app-wide by default; the note editor keeps a thin one. Settings > Appearance > Always show scrollbars (`always_show_scrollbars`) sets `data-always-show-scrollbars` on `<html>`, and rules in `src/index.css` give every scroll area that draggable scrollbar. `src/lib/scrollbarVisibility.ts` and `src/lib/scrollbarPaintWatcher.ts` rebuild scroll containers so WebKit repaints them after the setting, the theme or the layout changes ([ADR 0322](adr/0322-always-show-scrollbars-setting.md)).
+
 ## Indexing and search
 
 There are two indexers, and that is deliberate.
