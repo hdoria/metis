@@ -415,9 +415,9 @@ In a firm where everyone reads `11/5` as the 11th of May, the US option is a tra
 
 ## Theme
 
-Under **Appearance** there are four choices. **Light** and **Dark** do what they say. **Hybrid** keeps the sidebar dark and the note light. **System** tracks the operating system and switches with it during the day.
+Under **Appearance** there are three choices. **Light** and **Dark** do what they say. **System** tracks the operating system and switches with it during the day. If you had picked the old **Hybrid** option, Métis opens in Light.
 
-From the command palette you can reach **Use Light Mode**, **Use Dark Mode** and **Use System Theme**. Hybrid has no palette command, so pick it in Settings.
+The command palette has the same three: **Use Light Mode**, **Use Dark Mode** and **Use System Theme**.
 
 ## How much fits on screen
 
