@@ -114,6 +114,7 @@ The hard problem is fidelity. You open a note, change one word, save, and the fi
 - `src/utils/richEditorMarkdown.ts` is the serializer pipeline. It pre-processes Markdown that BlockNote cannot represent natively (callouts, highlights, linked code, durable blocks like math and HTML) and reinjects it on the way out.
 - `src/utils/blockNoteDirectMarkdown.ts` and `compact-markdown.ts` keep the output close to what a person would type.
 - `packages/markdown-yjs/src/sourcePreserve.ts` keeps lines you did not touch byte-identical to the original file.
+- Table column alignment is kept in the GFM separator row (`:---`, `:---:`, `---:`). BlockNote's parser and the direct serializer drop those markers, so `src/utils/markdownTableAlignment.ts` reads them on the way in and `src/utils/blockNoteDirectTableMarkdown.ts` writes them back. The column handle menu (`MetisTableHandles.tsx`) aligns a column or moves it left or right ([ADR 0323](adr/0323-desktop-table-column-alignment-and-moves.md)).
 
 Wikilinks (`[[project-lins-estate]]`) are parsed in `src/utils/wikilinks.ts`. Cmd-click follows them and keeps navigation history.
 
