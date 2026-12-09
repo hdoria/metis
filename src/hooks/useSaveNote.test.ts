@@ -5,7 +5,8 @@ import { invoke } from '@tauri-apps/api/core'
 import { isTauri } from '../mock-tauri'
 import { inDocumentWriteLane } from '../utils/documentWriteLane'
 import { useSaveNote, type NativeSaveAttempt } from './useSaveNote'
-import { clearNoteContentCache, getCachedNoteContentEntry } from './noteContentCache'
+import { cacheNoteContent, clearNoteContentCache, getCachedNoteContentEntry } from './noteContentCache'
+import { takeSettledHeadingRename } from './headingRenameLinks'
 
 const mockInvokeFn = vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<null>>(() => Promise.resolve(null))
 
@@ -148,6 +149,18 @@ describe('useSaveNote', () => {
     })
 
     expect(getCachedNoteContentEntry('/test/swap.md')?.value).toBe('# Draft saved before swapping tabs')
+  })
+
+  it('records the content from before the first save so a settled heading rename can be found', async () => {
+    cacheNoteContent('/test/plan.md', '# Plan\n\n## Setup\n')
+    const { result } = renderHook(() => useSaveNote(updateContent))
+
+    await act(async () => {
+      await result.current.saveNote('/test/plan.md', '# Plan\n\n## Ins\n')
+      await result.current.saveNote('/test/plan.md', '# Plan\n\n## Installation\n')
+    })
+
+    expect(takeSettledHeadingRename('/test/plan.md')).toEqual({ path: '/test/plan.md', from: 'Setup', to: 'Installation' })
   })
 
   it('propagates save errors to the caller', async () => {

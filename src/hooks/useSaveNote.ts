@@ -8,6 +8,8 @@ import {
 	savesToRemoteVault,
 } from "../lib/offline/offlineNoteWrites";
 import { isTauri, mockInvoke, updateMockContent } from "../mock-tauri";
+import { notifyNoteContentSaved } from "./headingRenameLinks";
+import { getCachedNoteContentEntry } from "./noteContentCache";
 import { cacheNoteContent } from "./useTabManagement";
 
 const MAX_JSON_NOTE_CHARS = 256 * 1024;
@@ -104,7 +106,7 @@ async function persistSaveAttempt(write: NoteWrite) {
 	const { path, content, base } = write;
 	if (!isTauri()) {
 		if (savesToRemoteVault()) {
-			// Métis remote (TOL-422): the server, or the offline outbox without a network.
+			// Métis remote: the server, or the offline outbox without a network.
 			await saveRemoteNoteContent({ path, content });
 		} else {
 			await mockInvoke<void>("save_note_content", { path, content });
@@ -134,9 +136,11 @@ export function useSaveNote(
 ) {
 	const saveNoteAttempt = useCallback(
 		async ({ path, content, base, attempt }: NoteWrite) => {
+			const previousContent = getCachedNoteContentEntry(path)?.value;
 			if (!await persistSaveAttempt({ path, content, base, attempt })) return false;
 			onContentConfirmed?.(path, content);
 			cacheNoteContent(path, content);
+			notifyNoteContentSaved({ path, previousContent, content });
 			if (!isTauri()) {
 				updateMockContent(path, content);
 			}

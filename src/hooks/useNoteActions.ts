@@ -6,8 +6,10 @@ import {
   GITIGNORED_VISIBILITY_APPLIED_EVENT,
   type GitignoredVisibilityAppliedEvent,
 } from '../lib/gitignoredVisibilityEvents'
-import { resolveEntry } from '../utils/wikilink'
+import { resolveEntry, wikilinkHeadingParts } from '../utils/wikilink'
+import { requestHeadingReveal } from '../utils/wikilinkHeadingNavigation'
 import { useNoteCreation } from './useNoteCreation'
+import { useVaultHeadingRenameLinks } from './useVaultHeadingRenameLinks'
 import {
   useNoteRename,
   performRename,
@@ -243,14 +245,22 @@ interface NavigateWikilinkParams {
   selectNote: (entry: VaultEntry) => Promise<void>
 }
 
+function wikilinkDestination({ entries, sourceEntry, target }: Pick<NavigateWikilinkParams, 'entries' | 'sourceEntry' | 'target'>) {
+  const { noteTarget, heading } = wikilinkHeadingParts(entries, target, sourceEntry)
+  const found = noteTarget ? resolveEntry(entries, noteTarget, sourceEntry) : sourceEntry
+  return { found, heading, noteTarget }
+}
+
 async function navigateWikilink({ createNote, entries, sourceEntry, target, selectNote }: NavigateWikilinkParams): Promise<void> {
-  const found = resolveEntry(entries, target, sourceEntry)
+  const { found, heading, noteTarget } = wikilinkDestination({ entries, sourceEntry, target })
   if (found) {
     await selectNote(found)
+    if (heading) requestHeadingReveal({ path: found.path, heading })
     return
   }
+  if (!noteTarget) return
   console.warn(`Navigation target not found: ${target}`)
-  await createNote(target, sourceEntry)
+  await createNote(heading ? noteTarget : target, sourceEntry)
 }
 
 interface MaybeRenameAfterFrontmatterUpdateParams {
@@ -959,6 +969,7 @@ export function useNoteActions(config: NoteActionsConfig) {
   const creation = useNoteCreation(config, { openTabWithContent: tabMgmt.openTabWithContent })
   const rename = useConfiguredNoteRename({ config, handlePathRenamed, tabMgmt, updateTabContent })
   const handleNavigateWikilink = useWikilinkNavigation({ creation, entries, handleSelectNote, tabMgmt })
+  useVaultHeadingRenameLinks({ ...config, activePath: tabMgmt.activeTabPath, updateTabContent })
   const runFrontmatterOp = useFrontmatterRunner({
     onContentConfirmed: config.onContentConfirmed,
     cancelPendingMetadata: config.cancelPendingMetadata,

@@ -169,6 +169,9 @@ Wikilink forms:
 - `[[Lins estate]]` by title or alias
 - `[[project-lins-estate|the Lins inventory]]` with display text
 - `[[clients/lins/inventory]]` by path suffix
+- `[[Lins estate#Inventory]]`, `[[clients/lins/inventory#Inventory|the list]]` and `[[#Inventory]]` point at a heading
+
+Heading links follow [ADR 0329](adr/0329-heading-wikilinks-and-settled-heading-rename-rewrites.md). `src/utils/wikilinkHeadings.ts` owns the split, the loose heading key and the rewrites; `wikilinkHeadingParts` in `src/utils/wikilink.ts` tries the whole target as a note first, so `[[C# Notes]]` still links to the note "C# Notes". Resolution, backlinks and the note-rename rewrite in `src-tauri/src/vault/rename_links.rs` ignore or carry the `#Heading` part. Opening one reveals the heading once the note loads; a missing heading renders the link with a dashed style. When the user leaves a note whose single heading was renamed, `useVaultHeadingRenameLinks` rewrites `[[Note#Old]]` in the notes that link to it.
 
 Resolution is `resolveEntry` in `src/utils/wikilink.ts`. It is case-insensitive and tries, in order: path suffix (only when the target has a `/`), filename stem, alias, exact title, then a humanized title (`lins-estate` matching "Lins Estate"). The first pass that finds something wins, and entries in the source note's workspace are preferred.
 
