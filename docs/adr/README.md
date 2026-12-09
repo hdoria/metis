@@ -43,5 +43,6 @@ These are the decisions Métis is built on. Each record says what I chose, why, 
 | [0321](0321-shared-kanban-layout-rules.md) | Share Kanban layout rules across desktop and mobile | accepted |
 | [0322](0322-always-show-scrollbars-setting.md) | Always show scrollbars is an installation-local Settings switch | active |
 | [0323](0323-desktop-table-column-alignment-and-moves.md) | Desktop table column alignment lives in Markdown separator markers | active |
+| [0324](0324-editor-font-and-size-settings.md) | Editor font and font size are installation-local Settings choices | active |
 
 Numbers 0001 to 0299 are decisions made for Métis. Numbers from 0301 come from upstream Tolaria and keep its numbering, so later ports line up; Métis never writes a new record in that range.

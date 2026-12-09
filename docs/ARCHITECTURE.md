@@ -92,6 +92,8 @@ The desktop workspace has three panel levels ([ADR 0313](adr/0313-desktop-panel-
 
 Scrollbars are hidden app-wide by default; the note editor keeps a thin one. Settings > Appearance > Always show scrollbars (`always_show_scrollbars`) sets `data-always-show-scrollbars` on `<html>`, and rules in `src/index.css` give every scroll area that draggable scrollbar. `src/lib/scrollbarVisibility.ts` and `src/lib/scrollbarPaintWatcher.ts` rebuild scroll containers so WebKit repaints them after the setting, the theme or the layout changes ([ADR 0322](adr/0322-always-show-scrollbars-setting.md)).
 
+Settings > Appearance > Editor font and Editor font size (`editor_font_family`, `editor_font_size`) set `--editor-user-font-family` and `--editor-font-scale` on `<html>` through `useEditorTypography`. `useEditorTheme` wraps the `theme.json` font family and every editor font size around those two properties, so the rich editor scales as one while whole-app zoom stays on top ([ADR 0324](adr/0324-editor-font-and-size-settings.md)).
+
 ## Indexing and search
 
 There are two indexers, and that is deliberate.
