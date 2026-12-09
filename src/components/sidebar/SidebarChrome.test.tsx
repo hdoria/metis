@@ -26,7 +26,7 @@ function renderSyncMenu(status: SyncStatus) {
 			}}
 			onOpenSettings={vi.fn()}
 			onContribute={vi.fn()}
-			onDiscord={vi.fn()}
+			onGithub={vi.fn()}
 		/>,
 		{ wrapper: TooltipProvider },
 	);
@@ -57,7 +57,7 @@ describe("SidebarUtilities sync count", () => {
 				}}
 				onOpenSettings={vi.fn()}
 				onContribute={vi.fn()}
-				onDiscord={vi.fn()}
+				onGithub={vi.fn()}
 			/>,
 		);
 		expect(screen.queryByTestId("sidebar-sync-count")).not.toBeInTheDocument();
@@ -86,7 +86,7 @@ describe("SidebarUtilities sync count", () => {
 				}}
 				onOpenSettings={vi.fn()}
 				onContribute={vi.fn()}
-				onDiscord={vi.fn()}
+				onGithub={vi.fn()}
 			/>,
 		);
 		expect(screen.queryByTestId("sidebar-sync-count")).not.toBeInTheDocument();
