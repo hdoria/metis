@@ -120,6 +120,30 @@ function ContributionLinkButton({
   )
 }
 
+function ContributionCardHeading({
+  title,
+  icon: Icon,
+  tone,
+  inlineAction,
+}: Pick<ContributionCardProps, 'title' | 'icon' | 'tone'> & { inlineAction: ReactNode }) {
+  return (
+    <div
+      className={cn(
+      'flex gap-3',
+      inlineAction ? 'flex-col sm:flex-row sm:items-center sm:justify-between' : 'items-center',
+      )}
+    >
+      <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+        <span className={cn('rounded-md p-2', Reflect.get(CONTRIBUTION_TONE_CLASSES, tone))}>
+          <Icon size={16} />
+        </span>
+        <CardTitle className="text-sm font-semibold">{title}</CardTitle>
+      </div>
+      {inlineAction}
+    </div>
+  )
+}
+
 function ContributionCard(options: ContributionCardProps) {
   const {
     title,
@@ -147,20 +171,7 @@ function ContributionCard(options: ContributionCardProps) {
   return (
     <Card className={cn('gap-4 border-border py-4 shadow-none', className)}>
       <CardHeader className="gap-3 px-4">
-        <div
-          className={cn(
-          'flex gap-3',
-          inlineAction ? 'flex-col sm:flex-row sm:items-center sm:justify-between' : 'items-center',
-          )}
-        >
-          <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-            <span className={cn('rounded-md p-2', Reflect.get(CONTRIBUTION_TONE_CLASSES, tone))}>
-              <Icon size={16} />
-            </span>
-            <CardTitle className="text-sm font-semibold">{title}</CardTitle>
-          </div>
-          {inlineAction ? primaryAction : null}
-        </div>
+        <ContributionCardHeading title={title} icon={Icon} tone={tone} inlineAction={inlineAction ? primaryAction : null} />
         <CardDescription className="whitespace-pre-line text-sm leading-6 text-muted-foreground">
           {description}
         </CardDescription>
@@ -277,13 +288,9 @@ function useFeedbackDialogActions(diagnosticsBundle: string) {
   const canCopyDiagnostics = typeof navigator !== 'undefined' && typeof navigator.clipboard?.writeText === 'function'
 
   const handleOpenLink = (label: string, url: string) => {
-    void openExternalUrl(url)
-      .then(() => {
-        setLinkFallback(null)
-      })
-      .catch(() => {
-        setLinkFallback({ label, url })
-      })
+    void openExternalUrl(url, { reportFailure: false }).then((result) => {
+      setLinkFallback(result === 'failed' ? { label, url } : null)
+    })
   }
 
   const handleCopyDiagnostics = () => {

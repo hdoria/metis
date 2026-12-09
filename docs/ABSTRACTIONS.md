@@ -535,6 +535,7 @@ Things that bite:
 
 - Checking `isTauri()` inside a component bypasses this table, and a `mock` test run will not catch what the `remote` build then shows. Add a capability instead.
 - `resolveBrowserBackendKind` and `hasRemoteVault` both look at the same two window globals. If you add a third way to configure a remote, update both.
+- Opening a link or file through the system opener can fail (Linux without `xdg-open` reports "No such file or directory"). `openExternalUrl` in `src/utils/url.ts` never rejects: it returns `"failed"`, copies the link to the clipboard and calls `reportExternalOpenFailure`, which `useExternalOpenFailureToast` shows as a toast. Fire-and-forget file opens go through `openLocalFileOrReport`.
 
 ## The MCP tool surface
 
