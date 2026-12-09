@@ -6,6 +6,7 @@ import { portableViewYaml, requiredView } from './mobileSavedViewsTestFixtures'
 import { describe, expect, it } from 'vitest'
 import { workspaceScenarioForId } from '../fixtures/workspaceFixtures'
 import { evaluateMobileSavedView, parseMobileSavedViewFile } from './mobileSavedViews'
+import { mobileKanbanPresentation } from './mobileKanbanModel'
 
 describe('desktop YAML view interoperability', () => {
   it('preserves the Kanban presentation for a saved view', () => {
@@ -18,6 +19,21 @@ describe('desktop YAML view interoperability', () => {
       groupBy: 'status',
       properties: ['priority'],
       columnOrder: ['Active'],
+    })
+  })
+
+  it('shares all common presentation fields with collection layout parsing', () => {
+    const view = parseMobileSavedViewFile({
+      relativePath: 'views/board.yml',
+      content: 'presentation: { type: kanban, groupBy: status, properties: [priority], columnOrder: [Done], collapsedColumns: [Todo], hiddenColumns: [Archived] }\n',
+    }, 0)
+    expect(mobileKanbanPresentation(view?.definition.presentation)).toEqual({
+      type: 'kanban',
+      groupBy: 'status',
+      properties: ['priority'],
+      columnOrder: ['Done'],
+      collapsedColumns: ['Todo'],
+      hiddenColumns: ['Archived'],
     })
   })
 

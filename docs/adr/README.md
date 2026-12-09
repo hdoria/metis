@@ -40,6 +40,7 @@ These are the decisions Métis is built on. Each record says what I chose, why, 
 | [0319](0319-obsidian-bases-as-the-saved-view-format.md) | Obsidian Bases files become the saved View format | active |
 | [0320](0320-desktop-pdf-paper-size-control.md) | Selected paper size reaches the desktop PDF print operation | accepted |
 | [0320](0320-mobile-kanban-read-projection.md) | Mobile Kanban is a read-only projection of shared collection layouts | accepted |
+| [0321](0321-shared-kanban-layout-rules.md) | Share Kanban layout rules across desktop and mobile | accepted |
 | [0322](0322-always-show-scrollbars-setting.md) | Always show scrollbars is an installation-local Settings switch | active |
 
 Numbers 0001 to 0299 are decisions made for Métis. Numbers from 0301 come from upstream Tolaria and keep its numbering, so later ports line up; Métis never writes a new record in that range.

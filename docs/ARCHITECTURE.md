@@ -210,6 +210,8 @@ The app opens a vault from a local folder through the Expo file system (`fileSys
 
 Saved Kanban layouts render on mobile as a read-only board (`mobileKanbanLayouts.ts`, `mobileKanbanModel.ts`): a saved view's `presentation`, or a collection's `layouts/*.yml` record, groups the already resolved note list into the desktop column order. Opening a board never writes layout files; anything else falls back to the list. See ADR 0320 (mobile Kanban).
 
+Desktop and mobile share the collection key, layout filename, presentation parsing, group-value and column-order rules in `src/shared/collectionPresentation.ts`. The Rust layout writer stays the only desktop writer, and a test pins its URL-safe filename encoding to the same fixture mobile reads ([ADR 0321](adr/0321-shared-kanban-layout-rules.md)).
+
 Mobile OTA updates and analytics are off by default. They stay off until Métis-owned configuration is supplied (`updates.config.js`, `app.config.js`).
 
 ## Settings and config locations
