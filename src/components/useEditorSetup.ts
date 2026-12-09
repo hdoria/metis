@@ -44,6 +44,7 @@ import { createRichEditorMarkdownInputTransformExtension } from "./richEditorInp
 import { createRichEditorListTabExtension } from "./richEditorListTabExtension";
 import { handleRemoteRichEditorPaste } from "./richEditorPaste";
 import { createRichEditorTextDirectionExtension } from "./richEditorTextDirection";
+import { createRichEditorTextTabExtension } from "./richEditorTextTabExtension";
 import { createRichEditorTransformErrorRecoveryExtension } from "./richEditorTransformErrorRecoveryExtension";
 import { createTodoBlockShortcutExtension } from "./todoBlockShortcutExtension";
 import { useFilenameAutolinkGuard } from "./useFilenameAutolinkGuard";
@@ -272,6 +273,7 @@ export function useEditorSetup(options: EditorSetupParams) {
 			createRichEditorEmptyListNavigationExtension(),
 			createRichEditorCodeBlockTabExtension(),
 			createRichEditorListTabExtension(),
+			createRichEditorTextTabExtension(),
 			createRichEditorCodeBlockShortcutExtension(),
 			createMarkdownHighlightShortcutExtension(),
 			createTodoBlockShortcutExtension(),

@@ -94,6 +94,8 @@ Scrollbars are hidden app-wide by default; the note editor keeps a thin one. Set
 
 Settings > Appearance > Editor font and Editor font size (`editor_font_family`, `editor_font_size`) set `--editor-user-font-family` and `--editor-font-scale` on `<html>` through `useEditorTypography`. `useEditorTheme` wraps the `theme.json` font family and every editor font size around those two properties, so the rich editor scales as one while whole-app zoom stays on top ([ADR 0324](adr/0324-editor-font-and-size-settings.md)).
 
+Settings > Appearance > Tab indent width (`editor_tab_indent_width`) is installation-local and accepts 2, 4 (default) or 8 spaces. Rich prose and code blocks read the live value for Tab and Shift+Tab, and the raw CodeMirror editor reconfigures its indentation when the preference changes. List indentation stays structural, so existing note indentation is never rewritten.
+
 ## Indexing and search
 
 There are two indexers, and that is deliberate.
