@@ -25,6 +25,21 @@ export async function readLinkingNote(entry: VaultEntry): Promise<string> {
 	return (await backend.files.read(entry.path)).content;
 }
 
+/**
+ * Write a rewritten linking note. Native Markdown saves need the document base,
+ * so the write is guarded by the content read just before the rewrite.
+ */
+export async function writeLinkingNote(
+	entry: VaultEntry,
+	content: string,
+	previous: string,
+): Promise<void> {
+	await persistContent(entry.path, content, {
+		content: previous,
+		vaultPath: workspacePathForEntry(entry),
+	});
+}
+
 /** Rewrite links in the vault when a heading of a note is renamed. */
 export function useVaultHeadingRenameLinks({
 	activePath,
@@ -41,9 +56,9 @@ export function useVaultHeadingRenameLinks({
 				await flushBeforeNoteMutation?.(entry.path);
 			},
 			readNote: readLinkingNote,
-			writeNote: async (entry, content) => {
+			writeNote: async (entry, content, previous) => {
 				onInternalVaultWrite?.(entry.path);
-				await persistContent(entry.path, content);
+				await writeLinkingNote(entry, content, previous);
 				cacheNoteContent(entry.path, content, entry);
 			},
 			onNoteRewritten: (entry, content) => {

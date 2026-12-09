@@ -37,7 +37,12 @@ export interface HeadingRenameVault {
 	/** Saves pending editor edits of a note before it is read and rewritten. */
 	prepareNote?: (entry: VaultEntry) => Promise<void>;
 	readNote: (entry: VaultEntry) => Promise<NoteMarkdown>;
-	writeNote: (entry: VaultEntry, content: NoteMarkdown) => Promise<void>;
+	/** `previous` is the content `readNote` returned, so the write can guard against edits made since the read. */
+	writeNote: (
+		entry: VaultEntry,
+		content: NoteMarkdown,
+		previous: NoteMarkdown,
+	) => Promise<void>;
 	onNoteRewritten: (entry: VaultEntry, content: NoteMarkdown) => void;
 }
 
@@ -150,7 +155,7 @@ async function rewriteLinkingNote(
 		splitTarget: (target) => wikilinkHeadingParts(vault.entries, target, entry),
 	});
 	if (next === content) return false;
-	await vault.writeNote(entry, next);
+	await vault.writeNote(entry, next, content);
 	vault.onNoteRewritten(entry, next);
 	return true;
 }
