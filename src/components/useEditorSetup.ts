@@ -10,6 +10,7 @@ import {
 	type UploadImageFileResult,
 	uploadImageFile,
 } from "../hooks/useImageDrop";
+import { type AppLocale, DEFAULT_APP_LOCALE, translate } from "../lib/i18n";
 import { localPresenceUser } from "../lib/presenceIdentity";
 import { RUNTIME_STYLE_NONCE } from "../lib/runtimeStyleNonce";
 import { markStartupPhase } from "../lib/startupPerformance";
@@ -117,21 +118,26 @@ interface EditorSetupParams {
 	rawToggleRef?: React.MutableRefObject<() => void>;
 	diffToggleRef?: React.MutableRefObject<() => void>;
 	onImageImportError?: ImageImportErrorHandler;
-	locale?: import("../lib/i18n").AppLocale;
+	locale?: AppLocale;
 }
 
 const NO_SWAP_TABS: Tab[] = [];
 
 /** The collaboration option of a bound editor: BlockNote edits the live document. */
-function blockNoteCollaboration(binding: CollabEditorBinding) {
+function blockNoteCollaboration(
+	binding: CollabEditorBinding,
+	locale: AppLocale,
+) {
 	if (binding.kind !== "bound") return undefined;
+	const linkVisitor = translate(locale, "collab.presence.linkVisitorShort");
 	return {
 		fragment: binding.doc.fragment,
 		provider: binding.doc.provider,
 		user: localPresenceUser(binding.doc.doc.clientID),
 		// A name shows while its person types or moves, then folds back to the caret.
 		showCursorLabels: "activity" as const,
-		renderCursor: renderCollabCursor,
+		renderCursor: (user: Record<string, unknown>) =>
+			renderCollabCursor(user, linkVisitor),
 	};
 }
 
@@ -230,7 +236,10 @@ export function useEditorSetup(options: EditorSetupParams) {
 		onImageImportErrorRef.current = onImageImportError;
 	}, [activeTabPath, onImageImportError, vaultPath]);
 
-	const collaboration = blockNoteCollaboration(collabBinding);
+	const collaboration = blockNoteCollaboration(
+		collabBinding,
+		options.locale ?? DEFAULT_APP_LOCALE,
+	);
 	const editor = useCreateBlockNote({
 		...RICH_EDITOR_BLOCKNOTE_PERFORMANCE_OPTIONS,
 		schema,

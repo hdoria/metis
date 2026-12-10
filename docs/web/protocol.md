@@ -1,6 +1,6 @@
 # Métis remote protocol
 
-Version 1.11. The HTTP and websocket protocol between a Métis client and a server that hosts one vault as a git working clone. `packages/protocol/src/index.ts` carries the wire types, the version constant, the capability list and the error codes; when this page and that file disagree, the file is right. The reference server is `apps/server`, the reference client `packages/collab-client`.
+Version 1.12. The HTTP and websocket protocol between a Métis client and a server that hosts one vault as a git working clone. `packages/protocol/src/index.ts` carries the wire types, the version constant, the capability list and the error codes; when this page and that file disagree, the file is right. The reference server is `apps/server`, the reference client `packages/collab-client`.
 
 Two ideas hold the whole thing together. A vault stays a git repository of markdown files and attachments, so the desktop app, the server and `git log` all see the same bytes ([ADR 0004](../adr/0004-git-is-the-sync-mechanism.md), [ADR 0009](../adr/0009-web-build-talks-to-a-remote-vault-server.md)). And every file carries a revision that anyone can recompute: the `etag` is the git blob id, `sha1("blob <size>\0" + bytes)`.
 
@@ -22,7 +22,7 @@ metis "$METIS_URL/v1/vault"
 
 ```json
 {
-  "protocolVersion": "1.11",
+  "protocolVersion": "1.12",
   "capabilities": ["files.read", "files.write", "sync.git", "collab.yjs", "access.tickets"],
   "vault": { "name": "sumi", "branch": "main", "head": "9f2c7b1e…" },
   "collab": {
@@ -252,6 +252,10 @@ Roles are ordered. `viewer` reads what its scope covers, `editor` also writes th
 | `POST /v1/sync` | Any `editor` grant. |
 | `POST /v1/access/revocations` | `owner`, so the token or a vault-scoped owner ticket. |
 
+### Public-link visitors
+
+A subject that starts with `link:`, such as `link:l_8f3…`, is an anonymous visitor of an anyone-with-the-link URL of one note ([ADR 0327](../adr/0327-members-guests-and-public-link-visitors.md)). Every visitor of one link shares that subject, so one revocation closes them all. Such a ticket holds exactly one grant, `viewer` or `editor` on one `.md` note. A `link:` ticket with the vault scope `*`, a second grant or any other file is refused with `401`, so a link visitor never lists the vault, never sees another note, and never adds, moves or deletes files.
+
 ### Who the commit names
 
 Commits are made by the server, as `Metis Remote <remote@metis.invalid>` unless the host sets another committer. With `author` on the ticket, the commits a subject's changes cause name the person in a trailer:
@@ -354,3 +358,4 @@ Minor versions only add. A client that stays inside an older minor keeps working
 | 1.9 | Access tickets, the `forbidden` code, `POST /v1/access/revocations`, the `4403` close code, and `access` in `GET /v1/vault`. |
 | 1.10 | The optional `author` of an access ticket and its `Co-authored-by` trailer. |
 | 1.11 | Note history: `GET /v1/history/<path>` lists a note's checkpoints (`?checkpoint=<id>` serves one) and `POST /v1/restore` writes one back as a new commit, behind `history.read` and `history.restore` (ADR 0312). |
+| 1.12 | The `link:` subject prefix for public-link visitors, whose tickets carry exactly one note grant (ADR 0327). |

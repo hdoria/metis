@@ -1,5 +1,6 @@
 import { trackEvent } from '../telemetry'
 import type { ShareErrorCode } from './sharesApi'
+import type { LinkRole } from './shareRecords'
 import type { SharedRole } from './vaultAccess'
 
 /** Product analytics of sharing. No addresses, logins, ids or note paths. */
@@ -25,4 +26,21 @@ export function trackShareRevoked(scope: ShareScopeKind): void {
 
 export function trackSharedWithMeOpened(scope: ShareScopeKind, role: SharedRole): void {
   trackEvent('shared_with_me_opened', { scope, role })
+}
+
+/** The owner was shown that full vault access adds a paid seat, and what they chose. */
+export function trackShareSeat(choice: 'prompted' | 'confirmed' | 'cancelled'): void {
+  trackEvent('share_seat_confirmation', { choice })
+}
+
+export function trackShareLinkSet(role: LinkRole): void {
+  trackEvent('share_link_set', { role })
+}
+
+export function trackShareLinkRevoked(): void {
+  trackEvent('share_link_revoked', {})
+}
+
+export function trackShareLinkCopied(role: LinkRole): void {
+  trackEvent('share_link_copied', { role })
 }
