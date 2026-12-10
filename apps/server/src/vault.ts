@@ -20,7 +20,7 @@ import { GitSync, type VaultChange } from './gitSync.ts'
 import { blobEtag, conflictCopyPath, type VaultPath } from './paths.ts'
 import { type StagedFolderChange, stageFolderCreate, stageFolderDelete } from './folderLifecycle.ts'
 import { FolderRenameTransaction } from './folderRenameTransaction.ts'
-import { checkpointsOf, contentAt, restoreMessage } from './noteHistory.ts'
+import { checkpointsOf, contentAt, requestCommitId, restoreMessage } from './noteHistory.ts'
 import { type RenameOptions, RenameTransaction } from './renameTransaction.ts'
 import { searchVault } from './search.ts'
 import { type MirrorTiming, RemoteMirror, type VaultEvent } from './remoteMirror.ts'
@@ -397,9 +397,10 @@ export class Vault {
     await this.queue
   }
 
-  /** Returns paths that changed between two commits. */
+  /** Returns paths that changed between two commits; `from` comes from requests, so only a full commit id is accepted. */
   async diff(from: string, to: string): Promise<string[]> {
-    const result = await this.repo.run(['diff', '--name-only', '-z', `${from}..${to}`])
+    const range = `${requestCommitId(from, 'since')}..${to}`
+    const result = await this.repo.run(['diff', '--name-only', '-z', '--end-of-options', range])
     return result.stdout.split('\0').filter(Boolean)
   }
 

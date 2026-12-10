@@ -18,6 +18,12 @@ const LOG_FORMAT = `${['%H', '%cI', '%an', '%s', '%(trailers:key=Co-authored-by,
 /** `git cat-file` exits with 128 when the object (here the note at a commit) does not exist. */
 const MISSING_OBJECT = 128
 
+/** A commit id from a request: a full commit id, refused otherwise, so git never reads it as an option or expression. */
+export function requestCommitId(value: unknown, name: string): string {
+  if (typeof value === 'string' && COMMIT_ID.test(value)) return value
+  throw new VaultError(400, 'invalid_request', `${name} must be a full commit id`)
+}
+
 /** A checkpoint id from a request: a full commit id, refused otherwise. */
 export function checkpointId(value: unknown): string {
   if (typeof value === 'string' && COMMIT_ID.test(value)) return value

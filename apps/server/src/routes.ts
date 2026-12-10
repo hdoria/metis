@@ -263,8 +263,8 @@ function searchQuery(query: string): string {
 
 async function search({ url, access }: ApiRequest, { search }: Services): Promise<Reply> {
   const query = searchQuery(url.searchParams.get('q') ?? '')
-  const found = await search.search(query, searchLimit(url.searchParams.get('limit')))
-  return { status: 200, body: { ...found, results: access.visible(found.results, (result) => result.path) } }
+  const canRead = (path: string) => access.isOwner || access.canRead(path)
+  return { status: 200, body: await search.search(query, searchLimit(url.searchParams.get('limit')), canRead) }
 }
 
 async function sync({ access }: ApiRequest, { vault }: Services): Promise<Reply> {

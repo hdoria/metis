@@ -202,11 +202,13 @@ export class SearchIndex {
     return notes
   }
 
-  async search(query: string, limit: number): Promise<SearchResponse> {
+  /** `canRead` filters before the limit, so neither results nor `truncated` reveal notes the caller cannot read. */
+  async search(query: string, limit: number, canRead: (path: string) => boolean = () => true): Promise<SearchResponse> {
     const queryLower = query.toLowerCase()
     const hits: SearchHit[] = []
     
     for (const note of this.notes) {
+      if (!canRead(note.path)) continue
       const titleMatch = note.title.toLowerCase().includes(queryLower)
       const contentMatches = findMatches(note.contentLower, queryLower)
       
