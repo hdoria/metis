@@ -33,10 +33,11 @@ async function responseError(response: Response, failure: string): Promise<strin
 
 async function requestTurn(turn: AiChatRequest, callbacks: AgentStreamCallbacks, failure: string, signal?: AbortSignal): Promise<string | null> {
   const response = await remoteAiRequest(ROUTES.aiChat, { method: 'POST', signal, body: JSON.stringify(turn) })
-  if (!response.ok || !response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) {
-    return responseError(response, failure)
-  }
-  return relayTurn(response.body, callbacks.onText, failure)
+  if (!response.ok) return responseError(response, failure)
+  const { body } = response
+  const contentType = response.headers.get('content-type') ?? ''
+  if (!body || !contentType.startsWith('text/event-stream')) return responseError(response, failure)
+  return relayTurn(body, callbacks.onText, failure)
 }
 
 export async function streamRemoteAi(turn: AiChatRequest, callbacks: AgentStreamCallbacks, errorMessage: string, signal?: AbortSignal): Promise<void> {

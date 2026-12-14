@@ -32,10 +32,12 @@ export function aiProviderEvent(data: string): ProviderEvent | null {
 }
 
 function completionEvent(choice?: Record<string, unknown>): ProviderEvent | null {
-  if (choice?.finish_reason === 'error') return providerFailure()
-  const delta = choice?.delta as Record<string, unknown> | undefined
-  if (typeof choice?.finish_reason !== 'string') return textDelta(delta?.content)
-  return typeof delta?.content === 'string'
-    ? { kind: 'TextDelta', text: delta.content, completesTurn: true }
+  if (!choice) return null
+  if (choice.finish_reason === 'error') return providerFailure()
+  const delta = choice.delta as Record<string, unknown> | undefined
+  const text = delta?.content
+  if (typeof choice.finish_reason !== 'string') return textDelta(text)
+  return typeof text === 'string'
+    ? { kind: 'TextDelta', text, completesTurn: true }
     : { kind: 'Done' }
 }
