@@ -126,13 +126,19 @@ async function forwardReply(body: ReadableStream<Uint8Array>, emit: EmitAiEvent)
     if (!event) continue
     if (event.kind === 'TextDelta') {
       answered ||= event.text.trim().length > 0
-      emit(event)
-      continue
+      emit({ kind: 'TextDelta', text: event.text })
+      if (!('completesTurn' in event)) continue
     }
-    emit(event.kind === 'Done' && !answered ? incomplete() : event)
+    emit(event.kind === 'Error' ? event : finishedReply(answered))
     return
   }
   emit(incomplete())
+}
+
+function finishedReply(answered: boolean): AiChatStreamEvent {
+  return answered
+    ? { kind: 'Done' }
+    : { kind: 'Error', message: 'the configured provider returned an empty reply' }
 }
 
 function turnSignal(signal?: AbortSignal): AbortSignal {

@@ -1,6 +1,8 @@
 import type { AiChatStreamEvent } from '../../../packages/protocol/src/index.ts'
 import { parseSseObject } from '../../../packages/protocol/src/sse.ts'
 
+type ProviderEvent = AiChatStreamEvent | { kind: 'TextDelta'; text: string; completesTurn: true }
+
 function firstChoice(event: Record<string, unknown>): Record<string, unknown> | undefined {
   return (event.choices as Array<Record<string, unknown>> | undefined)?.[0]
 }
@@ -19,7 +21,7 @@ function textDelta(text: unknown): AiChatStreamEvent | null {
   return typeof text === 'string' ? { kind: 'TextDelta', text } : null
 }
 
-export function aiProviderEvent(data: string): AiChatStreamEvent | null {
+export function aiProviderEvent(data: string): ProviderEvent | null {
   if (data === '[DONE]') return { kind: 'Done' }
   const event = parseSseObject(data)
   if (!event) return null
@@ -29,10 +31,11 @@ export function aiProviderEvent(data: string): AiChatStreamEvent | null {
   return completionEvent(firstChoice(event))
 }
 
-function completionEvent(choice?: Record<string, unknown>): AiChatStreamEvent | null {
+function completionEvent(choice?: Record<string, unknown>): ProviderEvent | null {
   if (choice?.finish_reason === 'error') return providerFailure()
   const delta = choice?.delta as Record<string, unknown> | undefined
-  const text = textDelta(delta?.content)
-  if (text) return text
-  return typeof choice?.finish_reason === 'string' ? { kind: 'Done' } : null
+  if (typeof choice?.finish_reason !== 'string') return textDelta(delta?.content)
+  return typeof delta?.content === 'string'
+    ? { kind: 'TextDelta', text: delta.content, completesTurn: true }
+    : { kind: 'Done' }
 }

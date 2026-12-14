@@ -59,8 +59,7 @@ it('exposes only provider and model to the server-token holder and excludes acce
 
 it('streams text using only the configured provider and server credentials', async () => {
   providerFetch.mockResolvedValue(new Response([
-    'data: {"choices":[{"delta":{"content":"See [[Plan]]."}}]}',
-    'data: {"choices":[{"finish_reason":"stop"}]}',
+    'data: {"choices":[{"delta":{"content":"See [[Plan]]."},"finish_reason":"stop"}]}',
     '',
   ].join('\r\n\r\n')))
   const response = await chat(TOKEN, { message: 'What was decided?', systemPrompt: 'Use this note.' })

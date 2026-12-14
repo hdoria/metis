@@ -1,7 +1,10 @@
+import { released } from '../../packages/collab-client/src/remoteHttp'
 import { AI_PROVIDER_KINDS, ROUTES, type AiCapabilitiesResponse, type AiProviderKind } from '../../packages/protocol/src/index'
 import { aiModelProviderCatalogEntry, DEFAULT_MODEL_CAPABILITIES, modelTargetId, type AiModelProvider, type AiModelTarget, type AiTarget } from './aiTargets'
 import { remoteVaultConfig } from './vaultBackend/remoteConfig'
 import type { Settings } from '../types'
+
+export const REMOTE_AI_MODEL_CHANGED = 'metis:remote-ai-model-changed'
 
 const SERVER_MODEL_PROVIDER = 'metis-server'
 
@@ -29,7 +32,10 @@ export function remoteAiRequest(path: string, init: RequestInit): Promise<Respon
 
 export async function readRemoteAiModel(signal: AbortSignal): Promise<AiModelProvider | null> {
   const response = await remoteAiRequest(ROUTES.aiCapabilities, { signal })
-  if (!response.ok) return null
+  if (!response.ok) {
+    await released(response)
+    return null
+  }
   const { available, provider, model } = await response.json() as AiCapabilitiesResponse
   if (available !== true || !provider) return null
   if (!AI_PROVIDER_KINDS.includes(provider) || typeof model !== 'string') return null

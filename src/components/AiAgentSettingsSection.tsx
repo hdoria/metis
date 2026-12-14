@@ -115,13 +115,14 @@ export function AiAgentSettingsSection(options: AiAgentSettingsSectionProps) {
         />
       </SettingsGroup>
 
-      {remote ? (
+      {provider && (
         <SettingsGroup>
-          <SettingsRow label={provider?.name ?? t('settings.aiAgents.title')} description={t('ai.serverModel.managed')}>
-            {provider?.models[0]?.id}
+          <SettingsRow label={provider.name} description={t('ai.serverModel.managed')}>
+            {provider.models[0]?.id}
           </SettingsRow>
         </SettingsGroup>
-      ) : aiFeaturesEnabled ? (
+      )}
+      {!remote && aiFeaturesEnabled && (
         <>
           <DefaultAiTargetRow {...options} />
           <AiTargetManagementTabs
@@ -133,7 +134,7 @@ export function AiAgentSettingsSection(options: AiAgentSettingsSectionProps) {
             platformCapabilities={options.platformCapabilities}
           />
         </>
-      ) : null}
+      )}
     </>
   )
 }

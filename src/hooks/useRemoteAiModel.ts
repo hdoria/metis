@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AiModelProvider } from '../lib/aiTargets'
-import { readRemoteAiModel } from '../lib/remoteAi'
+import { readRemoteAiModel, REMOTE_AI_MODEL_CHANGED } from '../lib/remoteAi'
 import { remoteVaultConfig } from '../lib/vaultBackend/remoteConfig'
 import { isTauri } from '../mock-tauri'
 
@@ -19,9 +19,11 @@ export function useRemoteAiModel(): AiModelProvider | null {
     }
     update()
     window.addEventListener('online', update)
+    window.addEventListener(REMOTE_AI_MODEL_CHANGED, update)
     return () => {
       current?.abort()
       window.removeEventListener('online', update)
+      window.removeEventListener(REMOTE_AI_MODEL_CHANGED, update)
     }
   }, [])
   return model

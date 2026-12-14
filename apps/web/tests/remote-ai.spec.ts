@@ -10,12 +10,17 @@ test('the web chat discloses its provider and sends the active and cited note co
     window.METIS_REMOTE_URL = window.location.origin
     window.METIS_REMOTE_TOKEN = token
   }, COLLAB_TOKEN)
+  let model = { provider: 'open_ai', model: 'fixture-model' }
   await page.route('**/v1/ai/capabilities', (route) => route.fulfill({
-    json: { available: true, provider: 'open_ai', model: 'fixture-model' },
+    json: { available: true, ...model },
   }))
   const turns: AiChatRequest[] = []
   await page.route('**/v1/ai/chat', (route) => {
-    turns.push(route.request().postDataJSON() as AiChatRequest)
+    const turn = route.request().postDataJSON() as AiChatRequest
+    turns.push(turn)
+    if (turn.model !== model.model) {
+      return route.fulfill({ status: 412, json: { error: { code: 'precondition_failed' } } })
+    }
     return route.fulfill({
       contentType: 'text/event-stream',
       body: 'data: {"kind":"TextDelta","text":"The note is [[Heron]]."}\n\ndata: {"kind":"Done"}\n\n',
@@ -37,4 +42,14 @@ test('the web chat discloses its provider and sends the active and cited note co
   expect(turns[0].message).toContain('Owned by [[people/ada]]')
   expect(turns[0].systemPrompt).toContain('A throwaway vault.')
   expect(turns[0].systemPrompt).not.toContain('Sketched the sync protocol.')
+
+  model = { provider: 'anthropic', model: 'new-fixture-model' }
+  await input.pressSequentially('Has the configuration changed?')
+  await page.getByTestId('agent-send').click()
+  await expect(page.getByText(/shares this conversation.*with Anthropic/i)).toBeVisible()
+  expect(turns).toHaveLength(2)
+
+  await input.pressSequentially('Try with the updated model')
+  await page.getByTestId('agent-send').click()
+  await expect.poll(() => turns.at(-1)?.model).toBe('new-fixture-model')
 })
