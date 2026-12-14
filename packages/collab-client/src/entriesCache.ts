@@ -9,6 +9,7 @@ import type { VaultEntry as ProtocolVaultEntry } from "../../protocol/src/index.
 const DB_NAME = "metis-entries";
 const DB_VERSION = 1;
 const STORE_NAME = "entries";
+export const ENTRIES_SNAPSHOT_VERSION = 2;
 /** The key of the page's own vault; a shared vault is cached under a key of its own. */
 export const DEFAULT_CACHE_KEY = "snapshot";
 
@@ -22,6 +23,7 @@ export function entriesCacheKey(baseUrl: string): string {
 }
 
 export interface CachedEntries {
+	version?: number;
 	head: string;
 	entries: ProtocolVaultEntry[];
 	cachedAt: number;
@@ -99,6 +101,7 @@ export async function writeCache(
 			const tx = db.transaction(STORE_NAME, "readwrite");
 			const store = tx.objectStore(STORE_NAME);
 			const snapshot: CachedEntries = {
+				version: ENTRIES_SNAPSHOT_VERSION,
 				head,
 				entries,
 				cachedAt: Date.now(),

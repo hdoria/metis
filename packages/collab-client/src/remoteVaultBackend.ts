@@ -35,6 +35,7 @@ import { BROWSER_PRESENCE_PACING } from "./awarenessPacing.ts";
 import { CollabProvider, type SocketLike } from "./collabProvider.ts";
 import {
 	DEFAULT_CACHE_KEY,
+	ENTRIES_SNAPSHOT_VERSION,
 	entriesCacheKey,
 	writeCache,
 } from "./entriesCache.ts";
@@ -215,7 +216,8 @@ async function listFromCache(
 	);
 	// Start background revalidation
 	if (!revalidating) {
-		revalidateInBackground(request, cached.head);
+		const since = cached.version === ENTRIES_SNAPSHOT_VERSION ? cached.head : null;
+		revalidateInBackground(request, since);
 	}
 	return visibleEntries(Array.from(cachedEntries.values()));
 }
@@ -282,12 +284,17 @@ function isUnchanged(delta: EntriesDeltaResponse, since: string): boolean {
  */
 async function revalidateInBackground(
 	request: Request,
-	since: string,
+	since: string | null,
 ): Promise<void> {
 	if (revalidating) return;
 	revalidating = true;
 
 	try {
+		if (since === null) {
+			await reloadEntries(request);
+			publishRevalidatedEntries();
+			return;
+		}
 		const url = `${ROUTES.entries}?since=${encodeURIComponent(since)}`;
 		const response = await ok(await request(url));
 		const delta = (await response.json()) as EntriesDeltaResponse;
@@ -306,13 +313,17 @@ async function revalidateInBackground(
 			mapAppEntryToProtocol,
 		);
 		await writeCache(delta.head, protocolEntries, cacheKey);
-		if (typeof window !== "undefined") {
-			window.dispatchEvent(new Event("metis:vault-entries-stale"));
-		}
+		publishRevalidatedEntries();
 	} catch {
 		// Revalidation failures are silent; the cached data remains valid
 	} finally {
 		revalidating = false;
+	}
+}
+
+function publishRevalidatedEntries(): void {
+	if (typeof window !== "undefined") {
+		window.dispatchEvent(new Event("metis:vault-entries-stale"));
 	}
 }
 

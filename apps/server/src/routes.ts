@@ -275,20 +275,15 @@ async function sync({ access }: ApiRequest, { vault }: Services): Promise<Reply>
 /** Entries of the vault this access may read; the entity tag tells apart what different accesses see. */
 async function listEntries({ url, headers, access }: ApiRequest, { index }: Services): Promise<Reply> {
   const since = url.searchParams.get('since')
-  const byPath = (entry: { path: string }) => entry.path
+  const canRead = (path: string) => access.isOwner || access.canRead(path)
 
   if (since) {
-    const delta = await index.getDelta(since)
-    const body: EntriesDeltaResponse = {
-      ...delta,
-      changed: access.visible(delta.changed, byPath),
-      deleted: access.visible(delta.deleted, (path) => path),
-    }
-    return { status: 200, headers: { etag: quoted(delta.head + access.viewTag()) }, body }
+    const body: EntriesDeltaResponse = await index.getDelta(since, canRead)
+    return { status: 200, headers: { etag: quoted(body.head + access.viewTag()) }, body }
   }
 
-  const { head, entries } = index.getAll()
-  const body: EntriesResponse = { head, entries: access.visible(entries, byPath) }
+  const { head, entries } = index.getAll(canRead)
+  const body: EntriesResponse = { head, entries }
   const tag = head + access.viewTag()
   const replyHeaders: Record<string, string> = { etag: quoted(tag) }
 

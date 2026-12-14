@@ -51,4 +51,29 @@ describe('stored indexes', () => {
     const flushed = JSON.parse(Buffer.from((await store.get(SEARCH_INDEX_KEY)) as Uint8Array).toString())
     expect(flushed.head).toBe(await vault.head())
   })
+
+  it('resolves Markdown links across restarts and target creation within the reader’s scope', async () => {
+    const vault = await fixture.openVault({ fetchIntervalMs: 0 })
+    const store = new LocalDiskStore(join(fixture.root, 'state'))
+    const source = 'welcome.md' as VaultPath
+    const target = 'target.md' as VaultPath
+    const { index } = await openBoth(vault, store)
+    vault.onChange((changes) => index.apply(changes))
+    const { etag } = await vault.read(source)
+    await vault.write(source, text('# Welcome\n\n[Target](/target.md) and [[other]].\n'), { kind: 'match', etag })
+    const beforeCreate = index.getAll().head
+    const onlySource = (path: string) => path === source
+    expect(index.getAll().entries.find((entry) => entry.path === source)?.outgoingLinks).toEqual(['other'])
+
+    await vault.write(target, text('# Target\n'), { kind: 'absent' })
+    const ownerDelta = await index.getDelta(beforeCreate)
+    expect(ownerDelta.changed.find((entry) => entry.path === source)?.outgoingLinks).toEqual(['other', 'target'])
+    expect((await index.getDelta(beforeCreate, onlySource)).changed).toEqual([])
+    expect(index.getAll(onlySource).entries[0]?.outgoingLinks).toEqual(['other'])
+    expect(index.getAll().entries.find((entry) => entry.path === source)).not.toHaveProperty('markdownLinks')
+
+    await index.flush()
+    const { index: restarted } = await openBoth(vault, store)
+    expect(restarted.getAll().entries.find((entry) => entry.path === source)?.outgoingLinks).toEqual(['other', 'target'])
+  })
 })

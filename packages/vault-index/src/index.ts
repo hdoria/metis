@@ -14,6 +14,9 @@ import {
 	hasH1,
 } from "./markdown";
 
+import { extractMarkdownLinkDestinations, type MarkdownLinkDestination } from "./markdownLinkDestinations.ts";
+import { relativeMarkdownNotePath, resolveMarkdownLinkDestinations } from "./markdownLinkTargets.ts";
+
 export type FileKind = "markdown" | "text" | "binary";
 
 export type VaultFile = {
@@ -43,13 +46,29 @@ export type VaultEntry = {
 	favoriteIndex?: number;
 };
 
+/** Internal index data. Unresolved destinations never appear on the wire. */
+export type IndexedVaultEntry = VaultEntry & { markdownLinks?: MarkdownLinkDestination[] };
+
 export function buildVaultIndex(files: VaultFile[]): VaultEntry[] {
-	return files
-		.map(parseVaultEntry)
-		.sort((a, b) => a.path.localeCompare(b.path));
+	const entries = files.map(indexVaultEntry).sort((a, b) => a.path.localeCompare(b.path));
+	const paths = new Set(entries.map((entry) => entry.path));
+	return entries.map((entry) => resolveEntryLinks(entry, (path) => paths.has(path)));
 }
 
-function parseVaultEntry(file: VaultFile): VaultEntry {
+export function resolveEntryLinks(entry: IndexedVaultEntry, hasVisibleNote: (path: string) => boolean): VaultEntry {
+	if (!entry.markdownLinks) return entry;
+	const { markdownLinks, ...visibleEntry } = entry;
+	const resolved = resolveMarkdownLinkDestinations(markdownLinks, (candidate) => {
+		const path = relativeMarkdownNotePath(entry.path, candidate);
+		return path !== null && hasVisibleNote(path) ? path.slice(0, -".md".length) : null;
+	});
+	if (resolved.length > 0) {
+		visibleEntry.outgoingLinks = [...new Set([...(entry.outgoingLinks ?? []), ...resolved])].sort();
+	}
+	return visibleEntry;
+}
+
+export function indexVaultEntry(file: VaultFile): IndexedVaultEntry {
 	const fileKind = determineFileKind({ path: file.relativePath });
 	const filename = file.relativePath.split("/").at(-1) ?? file.relativePath;
 
@@ -78,7 +97,7 @@ function parseMarkdownEntry(input: {
 	filename: string;
 	fileKind: FileKind;
 	document: ReturnType<typeof parseDocument>;
-}): VaultEntry {
+}): IndexedVaultEntry {
 	const { file, filename, fileKind, document } = input;
 	const type = cleanTypeName({
 		value:
@@ -92,7 +111,7 @@ function parseMarkdownEntry(input: {
 		filename,
 	});
 
-	const entry: VaultEntry = {
+	const entry: IndexedVaultEntry = {
 		path: file.relativePath,
 		filename,
 		title,
@@ -103,6 +122,10 @@ function parseMarkdownEntry(input: {
 		hasH1: hasH1(document.body),
 		fileKind,
 	};
+	if (document.body.includes("](")) {
+		const markdownLinks = extractMarkdownLinkDestinations(document.body);
+		if (markdownLinks.length > 0) entry.markdownLinks = markdownLinks;
+	}
 	return addFrontmatterMetadata({
 		entry,
 		frontmatter: document.frontmatter,
