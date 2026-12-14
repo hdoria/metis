@@ -18,6 +18,9 @@ import { streamAiAgent } from '../utils/streamAiAgent'
 import { streamAiModel } from '../utils/streamAiModel'
 import { hydrateNoteReferences } from '../utils/ai-reference-content'
 import { createTranslator } from './i18n'
+import { isRemoteAiTarget, streamRemoteAi } from './remoteAi'
+import { remoteVaultConfig } from './vaultBackend/remoteConfig'
+import { isTauri } from '../mock-tauri'
 
 export interface AiAgentAbortState {
   aborted: boolean
@@ -91,6 +94,20 @@ async function streamWithSelectedTarget({
   callbacks,
   signal,
 }: SelectedTargetStreamRequest): Promise<void> {
+  if (!isTauri() && remoteVaultConfig()) {
+    const failure = createTranslator(context.locale ?? 'en')('ai.serverModel.failed')
+    if (!isRemoteAiTarget(context.target)) {
+      callbacks.onError(failure)
+      return
+    }
+    await streamRemoteAi({
+      provider: context.target.provider.kind,
+      model: context.target.model.id,
+      message: formattedMessage,
+      systemPrompt,
+    }, callbacks, failure, signal)
+    return
+  }
   if (context.target?.kind === 'api_model') {
     await streamAiModel({
       provider: context.target.provider,

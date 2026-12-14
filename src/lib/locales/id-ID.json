@@ -1606,5 +1606,8 @@
   "sidebar.chrome.syncRepository": "Repositori",
   "sidebar.chrome.viewChanges": "Lihat perubahan",
   "sidebar.chrome.viewHistory": "Lihat riwayat",
-  "noteList.properties.computed": "Field terhitung"
+  "noteList.properties.computed": "Field terhitung",
+  "ai.serverModel.disclosure": "Mengirim pesan membagikan percakapan ini, catatan terbuka, dan catatan rujukan dengan {provider}.",
+  "ai.serverModel.managed": "Pengelola server brankas mengatur model AI.",
+  "ai.serverModel.failed": "Server tidak dapat menyelesaikan permintaan AI ini."
 }

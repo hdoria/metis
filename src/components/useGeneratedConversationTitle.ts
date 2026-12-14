@@ -3,6 +3,7 @@ import type { AiAgentMessage } from '../hooks/useCliAiAgent'
 import type { AiAgentPermissionMode } from '../lib/aiAgentPermissionMode'
 import type { AiAgentsStatus } from '../lib/aiAgents'
 import { type AiTarget, resolveAiTargetReadiness } from '../lib/aiTargets'
+import { isRemoteAiTarget } from '../lib/remoteAi'
 import type { GenerateAiConversationTitleRequest } from '../utils/aiConversationTitle'
 import type { AiConversation } from './aiWorkspaceConversations'
 
@@ -40,7 +41,7 @@ export function useGeneratedConversationTitle(options: {
   const requestedTitleKeysRef = useRef(new Set<string>())
 
   useEffect(() => {
-    if (!conversation.usesDefaultTitle) return
+    if (!conversation.usesDefaultTitle || isRemoteAiTarget(target)) return
 
     const firstMessage = firstCompletedAssistantMessage(messages)
     if (!firstMessage) return

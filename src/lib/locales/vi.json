@@ -1606,5 +1606,8 @@
   "sidebar.chrome.syncRepository": "Kho lưu trữ",
   "sidebar.chrome.viewChanges": "Xem các thay đổi",
   "sidebar.chrome.viewHistory": "Xem lịch sử",
-  "noteList.properties.computed": "Các trường được tính toán"
+  "noteList.properties.computed": "Các trường được tính toán",
+  "ai.serverModel.disclosure": "Khi gửi, cuộc trò chuyện này, ghi chú đang mở và các ghi chú được nhắc đến sẽ được chia sẻ với {provider}.",
+  "ai.serverModel.managed": "Quản trị viên máy chủ kho lưu trữ cấu hình mô hình AI.",
+  "ai.serverModel.failed": "Máy chủ không thể hoàn thành yêu cầu AI này."
 }

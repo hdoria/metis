@@ -8,6 +8,7 @@ import { CollabHub } from './collab/hub.ts'
 import { TicketBook } from './collab/tickets.ts'
 import { attachCollab } from './collab/upgrade.ts'
 import { Revocations } from './accessRevocations.ts'
+import type { AiConfig } from './config.ts'
 import { type Credential, Credentials } from './credentials.ts'
 import { DocIndex } from './docIndex.ts'
 import { VaultError } from './errors.ts'
@@ -33,6 +34,9 @@ export interface ServerOptions {
   onReady?: () => void
   /** Requests per account on every route but `/healthz` and websocket upgrades; `DEFAULT_RATE_LIMIT` by default. */
   rateLimit?: RateLimit
+  ai?: AiConfig
+  /** Provider transport seam for isolated tests. */
+  aiFetch?: typeof fetch
 }
 
 export interface CollabOptions {
@@ -96,7 +100,7 @@ async function answer(request: IncomingMessage, response: ServerResponse, handli
       method: request.method ?? 'GET',
       url,
       headers: request.headers,
-      body: () => readBody(request, options.maxBodyBytes),
+      body: (limit = options.maxBodyBytes) => readBody(request, Math.min(limit, options.maxBodyBytes)),
       response,
       access,
     },
@@ -132,7 +136,10 @@ export async function createVaultServer(options: ServerOptions): Promise<Server>
   vault.onChange((vaultChanges) => search.apply(vaultChanges))
   const tickets = options.collab === false ? undefined : new TicketBook()
   const revocations = new Revocations()
-  const services: Services = { vault, docs, index, search, collab: tickets !== undefined, tickets, changes, revocations }
+  const services: Services = {
+    vault, docs, index, search, collab: tickets !== undefined, tickets, changes, revocations,
+    ai: options.ai, aiFetch: options.aiFetch, aiLog: log,
+  }
   const limiter = new RateLimiter(options.rateLimit ?? DEFAULT_RATE_LIMIT)
   const credentials = new Credentials(options.token, revocations)
 

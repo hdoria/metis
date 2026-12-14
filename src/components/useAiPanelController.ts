@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import type { AiAgentId, AiAgentReadiness } from '../lib/aiAgents'
+import { isRemoteAiTarget } from '../lib/remoteAi'
 import type { AiTarget } from '../lib/aiTargets'
 import type { AppLocale } from '../lib/i18n'
 import { trackAiAgentPermissionModeChanged } from '../lib/productAnalytics'
@@ -175,7 +176,9 @@ export function useAiPanelController(options: UseAiPanelControllerArgs): AiPanel
   const { agent, permissionMode } = usePanelAgent({
     vaultPath,
     vaultPaths,
-    contextPrompt,
+    contextPrompt: isRemoteAiTarget(defaultAiTarget)
+      ? (activeEntry ? JSON.stringify({ title: activeEntry.title, content: activeNoteContent?.slice(0, 24_000) }) : undefined)
+      : contextPrompt,
     defaultAiAgent,
     defaultAiTarget,
     defaultAiAgentReady,

@@ -1606,5 +1606,8 @@
   "sidebar.chrome.syncRepository": "Úložisko",
   "sidebar.chrome.viewChanges": "Zobraziť zmeny",
   "sidebar.chrome.viewHistory": "Zobraziť históriu",
-  "noteList.properties.computed": "Vypočítavané polia"
+  "noteList.properties.computed": "Vypočítavané polia",
+  "ai.serverModel.disclosure": "Odoslaním správy zdieľate s {provider} túto konverzáciu, otvorenú poznámku a uvedené poznámky.",
+  "ai.serverModel.managed": "Model AI nastavuje správca servera úložiska.",
+  "ai.serverModel.failed": "Server nedokázal dokončiť túto požiadavku AI."
 }

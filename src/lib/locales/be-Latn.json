@@ -1606,5 +1606,8 @@
   "settings.graphLayout": "Makiet hrafa (ekspierymientaĺna)",
   "settings.graphLayoutDescription": "Dadaje «Hraf» da makietaŭ spisu natatak. Dziejničaje toĺki na hetaj pryladzie.",
   "graph.unsupported.title": "Hraf niemahčyma adliustravać tut",
-  "graph.unsupported.body": "Dlia hrafa patrebny WebGL 2, jaki niedastupny ŭ hetym aknie. Pakažycie hety spis inačaj."
+  "graph.unsupported.body": "Dlia hrafa patrebny WebGL 2, jaki niedastupny ŭ hetym aknie. Pakažycie hety spis inačaj.",
+  "ai.serverModel.disclosure": "Pry adpraŭcy {provider} atrymaje hetuju razmovu, adkrytuju i zhadanyja natatki.",
+  "ai.serverModel.managed": "Madel ŠI naładžvaje administratar sieraŭera schovišča.",
+  "ai.serverModel.failed": "Sieravier nie zmoh vykanać hety zapyt da ŠI."
 }

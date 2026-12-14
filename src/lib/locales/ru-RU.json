@@ -1606,5 +1606,8 @@
   "sidebar.chrome.syncRepository": "Репозиторий",
   "sidebar.chrome.viewChanges": "Просмотреть изменения",
   "sidebar.chrome.viewHistory": "Просмотреть историю",
-  "noteList.properties.computed": "Вычисляемые поля"
+  "noteList.properties.computed": "Вычисляемые поля",
+  "ai.serverModel.disclosure": "При отправке сообщения {provider} получает этот разговор, открытую и упомянутые заметки.",
+  "ai.serverModel.managed": "Модель ИИ настраивает администратор сервера хранилища.",
+  "ai.serverModel.failed": "Серверу не удалось завершить запрос к ИИ."
 }

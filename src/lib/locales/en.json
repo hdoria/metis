@@ -1606,5 +1606,8 @@
   "sidebar.chrome.syncRepository": "Repository",
   "sidebar.chrome.viewChanges": "View changes",
   "sidebar.chrome.viewHistory": "View history",
-  "noteList.properties.computed": "Computed fields"
+  "noteList.properties.computed": "Computed fields",
+  "ai.serverModel.disclosure": "Sending a message shares this conversation, the open note and referenced notes with {provider}.",
+  "ai.serverModel.managed": "The vault server operator configures the AI model.",
+  "ai.serverModel.failed": "The server could not complete this AI request."
 }

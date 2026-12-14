@@ -1,6 +1,6 @@
 import { isIP } from 'node:net'
 import { join, resolve } from 'node:path'
-import { COLLAB_MAX_MESSAGE_BYTES } from '../../../packages/protocol/src/index.ts'
+import { AI_PROVIDER_KINDS, type AiProviderKind, COLLAB_MAX_MESSAGE_BYTES } from '../../../packages/protocol/src/index.ts'
 import { type ConnectionLimits, DEFAULT_CONNECTION_LIMITS } from './collab/connectionLimits.ts'
 import { DEFAULT_FLUSH_POLICY, type FlushPolicy } from './collab/flush.ts'
 import { DEFAULT_RATE_LIMIT, type RateLimit } from './rateLimit.ts'
@@ -35,6 +35,15 @@ export interface ServerConfig {
   indexSnapshots: { r2: R2Config; prefix: string } | null
   /** Whether the R2 endpoints may be private or loopback addresses (development only); see `storeEndpoint.ts`. */
   allowPrivateR2Endpoint: boolean
+  /** The operator's server-only AI model (TOL-423 adapted); null when none is configured. */
+  ai: AiConfig | null
+}
+
+export interface AiConfig {
+  provider: AiProviderKind
+  model: string
+  /** Never logged, never sent to the browser: held only to call the provider from this process. */
+  apiKey: string
 }
 
 type Env = Record<string, string | undefined>
@@ -130,6 +139,25 @@ function collabSettings(env: Env): ServerConfig['collab'] {
   }
 }
 
+/**
+ * All three of `METIS_AI_PROVIDER`, `METIS_AI_MODEL` and `METIS_AI_API_KEY`, or none: a server
+ * offers AI chat only when the operator supplied a complete, server-only model (TOL-423 adapted;
+ * ADR 0020). There is no partial or per-request configuration and no browser-supplied key.
+ */
+function aiSettings(env: Env): AiConfig | null {
+  const provider = setting(env, 'METIS_AI_PROVIDER')
+  const model = setting(env, 'METIS_AI_MODEL')
+  const apiKey = setting(env, 'METIS_AI_API_KEY')
+  if (!provider && !model && !apiKey) return null
+  if (!provider || !model || !apiKey) {
+    throw new Error('METIS_AI_PROVIDER, METIS_AI_MODEL and METIS_AI_API_KEY must all be set, or none of them')
+  }
+  if (!(AI_PROVIDER_KINDS as readonly string[]).includes(provider)) {
+    throw new Error(`METIS_AI_PROVIDER must be one of ${AI_PROVIDER_KINDS.join(', ')}`)
+  }
+  return { provider: provider as AiProviderKind, model, apiKey }
+}
+
 function required(env: Env, name: string, purpose: string): string {
   const value = setting(env, name)
   if (!value) throw new Error(`${name} is required when ${purpose}`)
@@ -209,5 +237,6 @@ export function loadConfig(env: Env): ServerConfig {
     blobStore: blobStoreSettings(env, stateDir),
     indexSnapshots: indexSnapshotSettings(env),
     allowPrivateR2Endpoint: allowPrivateR2Endpoint(env),
+    ai: aiSettings(env),
   }
 }

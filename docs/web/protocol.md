@@ -1,6 +1,6 @@
 # Métis remote protocol
 
-Version 1.12. The HTTP and websocket protocol between a Métis client and a server that hosts one vault as a git working clone. `packages/protocol/src/index.ts` carries the wire types, the version constant, the capability list and the error codes; when this page and that file disagree, the file is right. The reference server is `apps/server`, the reference client `packages/collab-client`.
+Version 1.13. The HTTP and websocket protocol between a Métis client and a server that hosts one vault as a git working clone. `packages/protocol/src/index.ts` carries the wire types, the version constant, the capability list and the error codes; when this page and that file disagree, the file is right. The reference server is `apps/server`, the reference client `packages/collab-client`.
 
 Two ideas hold the whole thing together. A vault stays a git repository of markdown files and attachments, so the desktop app, the server and `git log` all see the same bytes ([ADR 0004](../adr/0004-git-is-the-sync-mechanism.md), [ADR 0009](../adr/0009-web-build-talks-to-a-remote-vault-server.md)). And every file carries a revision that anyone can recompute: the `etag` is the git blob id, `sha1("blob <size>\0" + bytes)`.
 
@@ -22,7 +22,7 @@ metis "$METIS_URL/v1/vault"
 
 ```json
 {
-  "protocolVersion": "1.12",
+  "protocolVersion": "1.13",
   "capabilities": ["files.read", "files.write", "sync.git", "collab.yjs", "access.tickets"],
   "vault": { "name": "sumi", "branch": "main", "head": "9f2c7b1e…" },
   "collab": {
@@ -341,6 +341,12 @@ Suppose Helena pushes a change to the same note from her desktop while Caio is s
 
 A rename pulled from git carries the open document along with its `docId` and its unwritten edits, and the next flush writes to the new path. A pulled deletion first writes the unwritten edits back to the old path, which brings the note back with them, and then closes the room with `4410`.
 
+## AI chat
+
+`GET /v1/ai/capabilities` returns `{ "available": true, "provider": "…", "model": "…" }` only to the server bearer credential when the operator enabled AI. Other authenticated sessions see `{ "available": false }`.
+
+`POST /v1/ai/chat` accepts `message`, the displayed `provider` and `model`, and optional `systemPrompt`. The same server bearer is required. A provider or model change returns `409` before the server shares any content. The response is `text/event-stream` with one JSON `data:` event per frame (`TextDelta`, `Done`, or `Error`). A failed or incomplete provider response does not count as a completed turn. The server accepts one in-flight turn, bounds the body, and cancels the upstream request if the browser disconnects. Neither the key nor a raw provider error is sent back. See [ADR 0020](../adr/0020-web-ai-uses-the-vault-server.md).
+
 ## Version history
 
 Minor versions only add. A client that stays inside an older minor keeps working.
@@ -359,3 +365,4 @@ Minor versions only add. A client that stays inside an older minor keeps working
 | 1.10 | The optional `author` of an access ticket and its `Co-authored-by` trailer. |
 | 1.11 | Note history: `GET /v1/history/<path>` lists a note's checkpoints (`?checkpoint=<id>` serves one) and `POST /v1/restore` writes one back as a new commit, behind `history.read` and `history.restore` (ADR 0312). |
 | 1.12 | The `link:` subject prefix for public-link visitors, whose tickets carry exactly one note grant (ADR 0327). |
+| 1.13 | The optional server-configured AI capability and streaming chat routes (ADR 0020). |

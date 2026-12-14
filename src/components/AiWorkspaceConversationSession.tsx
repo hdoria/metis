@@ -3,6 +3,7 @@ import { resolveAgentModelSelection, useAiAgentModelActions } from '../hooks/use
 import type { AgentStatus } from '../hooks/useCliAiAgent'
 import type { AiAgentModelCatalog } from '../lib/aiAgentModels'
 import type { AiAgentReadiness, AiAgentsStatus } from '../lib/aiAgents'
+import { isRemoteAiProvider } from '../lib/remoteAi'
 import { type AiTarget, resolveAiTargetReadiness, targetAgent } from '../lib/aiTargets'
 import { type AppLocale, translate } from '../lib/i18n'
 import type { VaultAiGuidanceStatus } from '../lib/vaultAiGuidance'
@@ -202,30 +203,37 @@ function ConversationSessionPanel({ options }: { options: ConversationSessionVie
   } = options
 
   return (
-    <div className="flex min-h-0 flex-1">
-      <AiPanelView
-        controller={controller}
-        defaultAiAgent={targetAgent(target)}
-        defaultAiAgentReadiness={targetReadiness.readiness}
-        defaultAiAgentReady={targetReadiness.ready}
-        defaultAiTarget={target}
-        entries={context.entries}
-        activeEntry={context.activeEntry}
-        composerControls={composerControls}
-        interactive={active}
-        locale={locale}
-        onClose={onClose}
-        onForkMessage={onForkMessage}
-        onMessageHistoryScrollStateChange={active ? onMessageHistoryScrollStateChange : undefined}
-        onOpenNote={onOpenNote}
-        onSendPrompt={() => onPromptSubmitted(conversation.id)}
-        onQueuedPromptTarget={onSelectTarget}
-        onUnsupportedAiPaste={onUnsupportedAiPaste}
-        showHeader={false}
-        showLeftBorder={false}
-        surface={mode === 'side' ? 'sidebar' : 'default'}
-        targetId={target.id}
-      />
+    <div className="flex min-h-0 flex-1 flex-col">
+      {target.kind === 'api_model' && isRemoteAiProvider(target.provider) && (
+        <p className="px-3 pt-2 text-xs text-muted-foreground">
+          {translate(locale, 'ai.serverModel.disclosure', { provider: target.provider.name })}
+        </p>
+      )}
+      <div className="flex min-h-0 flex-1">
+        <AiPanelView
+          controller={controller}
+          defaultAiAgent={targetAgent(target)}
+          defaultAiAgentReadiness={targetReadiness.readiness}
+          defaultAiAgentReady={targetReadiness.ready}
+          defaultAiTarget={target}
+          entries={context.entries}
+          activeEntry={context.activeEntry}
+          composerControls={composerControls}
+          interactive={active}
+          locale={locale}
+          onClose={onClose}
+          onForkMessage={onForkMessage}
+          onMessageHistoryScrollStateChange={active ? onMessageHistoryScrollStateChange : undefined}
+          onOpenNote={onOpenNote}
+          onSendPrompt={() => onPromptSubmitted(conversation.id)}
+          onQueuedPromptTarget={onSelectTarget}
+          onUnsupportedAiPaste={onUnsupportedAiPaste}
+          showHeader={false}
+          showLeftBorder={false}
+          surface={mode === 'side' ? 'sidebar' : 'default'}
+          targetId={target.id}
+        />
+      </div>
     </div>
   )
 }

@@ -1606,5 +1606,8 @@
   "sidebar.chrome.syncRepository": "仓库",
   "sidebar.chrome.viewChanges": "查看更改",
   "sidebar.chrome.viewHistory": "查看历史记录",
-  "noteList.properties.computed": "计算字段"
+  "noteList.properties.computed": "计算字段",
+  "ai.serverModel.disclosure": "发送消息时，此对话、打开的笔记和引用的笔记将发送给 {provider}。",
+  "ai.serverModel.managed": "AI 模型由笔记库服务器管理员配置。",
+  "ai.serverModel.failed": "服务器未能完成此 AI 请求。"
 }

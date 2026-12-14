@@ -1606,5 +1606,8 @@
   "sidebar.chrome.syncRepository": "Сховішча",
   "sidebar.chrome.viewChanges": "Прагляд змяненняў",
   "sidebar.chrome.viewHistory": "Прагляд гісторыі",
-  "noteList.properties.computed": "Вылічаныя палі"
+  "noteList.properties.computed": "Вылічаныя палі",
+  "ai.serverModel.disclosure": "Пры адпраўцы {provider} атрымае гэтую размову, адкрытую і згаданыя нататкі.",
+  "ai.serverModel.managed": "Мадэль ШІ наладжвае адміністратар сервера сховішча.",
+  "ai.serverModel.failed": "Сервер не змог выканаць гэты запыт да ШІ."
 }

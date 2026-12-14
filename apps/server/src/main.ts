@@ -67,6 +67,7 @@ async function main(): Promise<void> {
     token: config.token,
     maxBodyBytes: config.maxBodyBytes,
     rateLimit: config.rateLimit,
+    ai: config.ai ?? undefined,
     collab: config.collab ?? false,
     log,
     changes,

@@ -13,7 +13,7 @@ import type { TranslationKey } from './i18n'
 
 export type AiModelProviderKind = 'open_ai' | 'anthropic' | 'open_ai_compatible' | 'ollama' | 'lm_studio' | 'open_router' | 'gemini'
 export type AiTargetKind = 'agent' | 'api_model'
-export type AiModelApiKeyStorage = 'none' | 'env' | 'local_file'
+export type AiModelApiKeyStorage = 'none' | 'env' | 'local_file' | 'server'
 
 export interface AiModelCapabilities {
   streaming: boolean
@@ -192,7 +192,8 @@ export function normalizeAiModelProvider(provider: AiModelProvider): AiModelProv
   }
 }
 
-function normalizeApiKeyStorage(provider: AiModelProvider): 'none' | 'env' | 'local_file' {
+function normalizeApiKeyStorage(provider: AiModelProvider): AiModelApiKeyStorage {
+  if (provider.api_key_storage === 'server') return 'server'
   if (provider.api_key_storage === 'local_file') return 'local_file'
   if (provider.api_key_storage === 'env' || emptyToNull(provider.api_key_env_var)) return 'env'
   return 'none'

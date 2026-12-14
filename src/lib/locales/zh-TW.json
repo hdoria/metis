@@ -1606,5 +1606,8 @@
   "sidebar.chrome.syncRepository": "儲存庫",
   "sidebar.chrome.viewChanges": "檢視變更",
   "sidebar.chrome.viewHistory": "檢視歷史紀錄",
-  "noteList.properties.computed": "運算欄位"
+  "noteList.properties.computed": "運算欄位",
+  "ai.serverModel.disclosure": "傳送訊息時，此對話、開啟的筆記和引用的筆記會提供給 {provider}。",
+  "ai.serverModel.managed": "AI 模型由筆記庫伺服器管理員設定。",
+  "ai.serverModel.failed": "伺服器無法完成這項 AI 請求。"
 }

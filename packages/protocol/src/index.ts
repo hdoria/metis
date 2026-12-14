@@ -2,7 +2,7 @@
 // No runtime dependencies and no Node or DOM APIs: the server and the web client import it as-is.
 
 /** `major.minor`. Minor versions only add; a different major is a different protocol. */
-export const PROTOCOL_VERSION = '1.12'
+export const PROTOCOL_VERSION = '1.13'
 export const PROTOCOL_MAJOR = 1
 /** Sent by the server on every response; clients may send it to assert the major they speak. */
 export const PROTOCOL_HEADER = 'metis-protocol-version'
@@ -39,6 +39,10 @@ export const ROUTES = {
   history: `${API_PREFIX}/history`,
   /** Puts a checkpoint's content back into its note as a new checkpoint (since 1.11). */
   restore: `${API_PREFIX}/restore`,
+  /** Whether this server has an operator-configured AI provider, and which one (since 1.13). */
+  aiCapabilities: `${API_PREFIX}/ai/capabilities`,
+  /** One chat turn against the operator-configured provider, streamed as SSE (since 1.13). */
+  aiChat: `${API_PREFIX}/ai/chat`,
 } as const
 
 /**
@@ -425,6 +429,36 @@ export interface EntriesDeltaResponse {
   changed: VaultEntry[]
   deleted: string[]
 }
+
+/**
+ * AI chat (since 1.13, TOL-423 adapted for a self-hosted server): the operator may configure one
+ * model, on one of these providers, through server-only environment settings. No browser ever
+ * holds the key; the server relays the turn and streams the reply back.
+ */
+export const AI_PROVIDER_KINDS = ['anthropic', 'open_ai', 'gemini', 'open_router'] as const
+export type AiProviderKind = (typeof AI_PROVIDER_KINDS)[number]
+
+/** `GET /v1/ai/capabilities`: never carries the key, and only the vault owner sees a configured provider. */
+export interface AiCapabilitiesResponse {
+  available: boolean
+  provider?: AiProviderKind
+  model?: string
+}
+
+/** Body of `POST /v1/ai/chat`: one turn, no server-side conversation state. */
+export interface AiChatRequest {
+  provider: AiProviderKind
+  model: string
+  message: string
+  /** The client's note context, built tool-free: the model has no tools to call. */
+  systemPrompt?: string
+}
+
+/** SSE payloads of `POST /v1/ai/chat`, one JSON object per `data:` line. */
+export type AiChatStreamEvent =
+  | { kind: 'TextDelta'; text: string }
+  | { kind: 'Error'; message: string }
+  | { kind: 'Done' }
 
 export const ERROR_CODES = [
   'unauthorized',

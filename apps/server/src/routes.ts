@@ -1,6 +1,8 @@
 import type { IncomingHttpHeaders, ServerResponse } from 'node:http'
 import {
   type AccessRevocationResult,
+  type AiCapabilitiesResponse,
+  type AiChatRequest,
   COLLAB_CAPABILITIES,
   type CollabAccess,
   DOC_BLOCKS_FRAGMENT,
@@ -14,6 +16,7 @@ import {
   HISTORY_CHECKPOINT_PARAM,
   HISTORY_MAX_CHECKPOINTS,
   type NoteHistoryResponse,
+  PROTOCOL_HEADER,
   PROTOCOL_VERSION,
   ROUTES,
   type VaultResponse,
@@ -22,8 +25,10 @@ import {
 import { Access } from './access.ts'
 import type { Revocations } from './accessRevocations.ts'
 import { grantsFrom } from './accessTickets.ts'
+import { DEFAULT_AI_CHAT_LIMITS, streamAiChat, validateAiChatRequest } from './ai.ts'
 import type { ChangeEmitter } from './changeEmitter.ts'
 import type { TicketBook } from './collab/tickets.ts'
+import type { AiConfig } from './config.ts'
 import type { DocIndex } from './docIndex.ts'
 import { notFound, VaultError } from './errors.ts'
 import { entityTag, errorReply, quoted, type Reply, singleHeader } from './httpIo.ts'
@@ -50,13 +55,18 @@ export interface Services {
   revocations: Revocations
   /** Downloads images for `POST /v1/attachments/imports`; public hosts only unless a test swaps it. */
   remoteImages?: RemoteImageFetcher
+  /** The operator's server-only AI model (TOL-423 adapted); absent when none is configured. */
+  ai?: AiConfig
+  /** Told a provider kind and status or failure kind on an AI chat turn; never the prompt or key. */
+  aiLog?: (message: string) => void
+  aiFetch?: typeof fetch
 }
 
 export interface ApiRequest {
   method: string
   url: URL
   headers: IncomingHttpHeaders
-  body(): Promise<Buffer>
+  body(maxBytes?: number): Promise<Buffer>
   /** Present for SSE requests. */
   response?: ServerResponse
   /** What the request's credential allows: the owner for the bearer token. */
@@ -365,6 +375,60 @@ async function changeFeed(request: ApiRequest, { changes, revocations }: Service
   return { status: 200, sse: true }
 }
 
+async function aiCapabilities({ access }: ApiRequest, { ai }: Services): Promise<Reply> {
+  const body: AiCapabilitiesResponse = access === Access.OWNER && ai
+    ? { available: true, provider: ai.provider, model: ai.model }
+    : { available: false }
+  return { status: 200, body }
+}
+
+// The server token is shared by the operator's sessions. Keep one billed turn in flight per vault.
+const activeAiTurns = new WeakSet<AiConfig>()
+const MAX_AI_CHAT_BODY_BYTES = 1_210_000
+
+async function aiChat(request: ApiRequest, { ai, aiFetch, aiLog }: Services): Promise<Reply> {
+  if (request.access !== Access.OWNER || !ai) throw new VaultError(404, 'not_found', 'AI chat is unavailable')
+  const response = request.response
+  if (!response) throw new VaultError(500, 'internal', 'SSE response not available')
+  const body = jsonObject(await request.body(MAX_AI_CHAT_BODY_BYTES))
+  if (body.provider !== ai.provider || body.model !== ai.model) {
+    throw new VaultError(409, 'conflict', 'AI model configuration changed')
+  }
+  const turn: AiChatRequest = {
+    provider: ai.provider,
+    model: ai.model,
+    message: optionalString(body.message, 'message') ?? '',
+    systemPrompt: optionalString(body.systemPrompt, 'systemPrompt'),
+  }
+  validateAiChatRequest(turn, DEFAULT_AI_CHAT_LIMITS)
+  if (activeAiTurns.has(ai)) throw new VaultError(429, 'rate_limited', 'another AI turn is in progress')
+
+  activeAiTurns.add(ai)
+  const controller = new AbortController()
+  const onClose = () => controller.abort()
+  response.once('close', onClose)
+  try {
+    if (!response.destroyed) {
+      response.writeHead(200, {
+        [PROTOCOL_HEADER]: PROTOCOL_VERSION,
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-store, no-transform',
+        'x-content-type-options': 'nosniff',
+        'x-accel-buffering': 'no',
+      })
+      response.flushHeaders()
+      await streamAiChat(ai, turn, (event) => {
+        if (!response.destroyed) response.write(`data: ${JSON.stringify(event)}\n\n`)
+      }, { fetchImpl: aiFetch }, controller.signal, aiLog)
+    }
+  } finally {
+    activeAiTurns.delete(ai)
+    response.off('close', onClose)
+    if (!response.destroyed) response.end()
+  }
+  return { status: 200, sse: true }
+}
+
 const FILE_METHODS: Methods = new Map([
   ['GET', readFile],
   ['PUT', writeFile],
@@ -387,6 +451,8 @@ const EXACT_ROUTES = new Map<string, Methods>([
   [ROUTES.attachmentImports, new Map([['POST', importAttachment]])],
   [ROUTES.accessRevocations, new Map([['POST', revokeAccess]])],
   [ROUTES.restore, new Map([['POST', restoreCheckpoint]])],
+  [ROUTES.aiCapabilities, new Map([['GET', aiCapabilities]])],
+  [ROUTES.aiChat, new Map([['POST', aiChat]])],
 ])
 /** Routes followed by a vault path. */
 const PATH_ROUTES: [string, Methods][] = [

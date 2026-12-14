@@ -1,3 +1,4 @@
+import { PROTOCOL_VERSION } from '../../../packages/protocol/src/index.ts'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -228,7 +229,7 @@ describe('REST edits of a shared note', () => {
   it('advertise that tickets may carry an author', async () => {
     const vaultInfo = (await (await as(TOKEN, '/v1/vault')).json()) as VaultResponse
 
-    expect(vaultInfo.protocolVersion).toBe('1.12')
+    expect(vaultInfo.protocolVersion).toBe(PROTOCOL_VERSION)
     expect(vaultInfo.capabilities).toContain('access.authors')
   })
 })

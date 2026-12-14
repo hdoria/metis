@@ -7,6 +7,7 @@ import {
   type AiAgentsStatus,
 } from '../lib/aiAgents'
 import { agentTargetId, configuredModelTargets, resolveAiTarget, type AiModelProvider } from '../lib/aiTargets'
+import { isRemoteAiProvider } from '../lib/remoteAi'
 import type { PlatformCapabilities } from '../lib/platformCapabilities'
 import type { Settings } from '../types'
 import { AiAgentIcon } from './AiAgentIcon'
@@ -96,7 +97,9 @@ function DefaultAiTargetRow({
 }
 
 export function AiAgentSettingsSection(options: AiAgentSettingsSectionProps) {
-  const { t, aiFeaturesEnabled, setAiFeaturesEnabled } = options
+  const { t, aiFeaturesEnabled, setAiFeaturesEnabled, platformCapabilities } = options
+  const remote = platformCapabilities?.cliAgents === false
+  const provider = options.aiModelProviders.find(isRemoteAiProvider)
 
   return (
     <>
@@ -112,7 +115,13 @@ export function AiAgentSettingsSection(options: AiAgentSettingsSectionProps) {
         />
       </SettingsGroup>
 
-      {aiFeaturesEnabled ? (
+      {remote ? (
+        <SettingsGroup>
+          <SettingsRow label={provider?.name ?? t('settings.aiAgents.title')} description={t('ai.serverModel.managed')}>
+            {provider?.models[0]?.id}
+          </SettingsRow>
+        </SettingsGroup>
+      ) : aiFeaturesEnabled ? (
         <>
           <DefaultAiTargetRow {...options} />
           <AiTargetManagementTabs

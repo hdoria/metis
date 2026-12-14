@@ -1606,5 +1606,8 @@
   "sidebar.chrome.syncRepository": "Repository",
   "sidebar.chrome.viewChanges": "Visualizza le modifiche",
   "sidebar.chrome.viewHistory": "Visualizza cronologia",
-  "noteList.properties.computed": "Campi calcolati"
+  "noteList.properties.computed": "Campi calcolati",
+  "ai.serverModel.disclosure": "Con l’invio condividi con {provider} questa conversazione, la nota aperta e le note citate.",
+  "ai.serverModel.managed": "Il gestore del server configura il modello di IA.",
+  "ai.serverModel.failed": "Il server non ha potuto completare la richiesta di IA."
 }

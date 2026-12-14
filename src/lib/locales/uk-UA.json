@@ -1606,5 +1606,8 @@
   "sidebar.chrome.syncRepository": "Репозиторій",
   "sidebar.chrome.viewChanges": "Переглянути зміни",
   "sidebar.chrome.viewHistory": "Переглянути історію",
-  "noteList.properties.computed": "Обчислювані поля"
+  "noteList.properties.computed": "Обчислювані поля",
+  "ai.serverModel.disclosure": "Під час надсилання {provider} отримує цю розмову, відкриту й згадані нотатки.",
+  "ai.serverModel.managed": "Модель ШІ налаштовує адміністратор сервера сховища.",
+  "ai.serverModel.failed": "Сервер не зміг завершити цей запит до ШІ."
 }

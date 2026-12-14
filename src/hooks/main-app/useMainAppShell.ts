@@ -3,6 +3,9 @@ import type { NoteListMultiSelectionCommands } from '../../components/note-list/
 import { CONTRIBUTION_ANALYTICS_EVENT, METIS_GITHUB_URL, METIS_DOCS_URL } from '../../constants/feedback'
 import { areAiFeaturesEnabled } from '../../lib/aiFeatures'
 import type { AiTarget } from '../../lib/aiTargets'
+import { isRemoteAiProvider } from '../../lib/remoteAi'
+import { resolveBrowserBackendKind } from '../../lib/platformCapabilities'
+import { isTauri } from '../../mock-tauri'
 import { trackEvent } from '../../lib/telemetry'
 import type { VaultEntry } from '../../types'
 import { aiWorkspaceWindowContextForPath } from '../../utils/appOrchestration'
@@ -70,7 +73,9 @@ export function useMainAppStartup(ctx: MainAppShell, { getNotes }: MainAppLateNo
   const feedback = useMainAppFeedback()
   const networkStatus = useNetworkStatus()
   const { settings, loaded: settingsLoaded, saveSettings } = useSettings()
+  const remote = !isTauri() && resolveBrowserBackendKind() === 'remote'
   const aiFeaturesEnabled = areAiFeaturesEnabled(settings)
+    && (!remote || Boolean(settings.ai_model_providers?.some(isRemoteAiProvider)))
 
   // The switch callback is called on user interaction, after note actions are ready.
   const { vaultSwitcher, onboarding, cloneGettingStartedVault, resolvedPath } = useAppVaultStartup({
@@ -83,7 +88,7 @@ export function useMainAppStartup(ctx: MainAppShell, { getNotes }: MainAppLateNo
     onToast: setToastMessage,
   })
   const { aiAgentsStatus, aiAgentsOnboarding, modelSelectorAvailable } = useWorkspaceAiOnboarding({
-    enabled: aiFeaturesEnabled,
+    enabled: aiFeaturesEnabled && !remote,
     vaultReady: onboarding.state.status === 'ready',
     secondaryWindow,
   })

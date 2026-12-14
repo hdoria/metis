@@ -4,6 +4,7 @@ import {
 	type SetStateAction,
 	useCallback,
 	useEffect,
+	useMemo,
 	useState,
 } from "react";
 import { normalizeStoredAiAgent } from "../lib/aiAgents";
@@ -34,6 +35,8 @@ import {
 	type ThemeMode,
 } from "../lib/themeMode";
 import { isTauri, mockInvoke } from "../mock-tauri";
+import { withRemoteAiModel, withoutRemoteAiModel } from "../lib/remoteAi";
+import { useRemoteAiModel } from "./useRemoteAiModel";
 import type { Settings } from "../types";
 import { normalizeDateDisplayFormat } from "../utils/dateDisplay";
 import { normalizeNoteWidthMode } from "../utils/noteWidth";
@@ -270,7 +273,7 @@ export function useSettings() {
 		) => {
 			const previousHideGitignored = shouldHideGitignoredFiles(settings);
 			const previousThemeMode = effectiveThemeMode(settings);
-			const normalizedSettings = normalizeSettings(newSettings);
+			const normalizedSettings = normalizeSettings(withoutRemoteAiModel(newSettings, settings));
 			try {
 				await tauriCall<null>("save_settings", {
 					settings: normalizedSettings,
@@ -317,5 +320,7 @@ export function useSettings() {
 		};
 	}, [saveSettings, settings]);
 
-	return { settings, loaded, saveSettings };
+	const remoteAiModel = useRemoteAiModel();
+	const effectiveSettings = useMemo(() => withRemoteAiModel(settings, remoteAiModel), [settings, remoteAiModel]);
+	return { settings: effectiveSettings, loaded, saveSettings };
 }

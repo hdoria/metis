@@ -1606,5 +1606,8 @@
   "sidebar.chrome.syncRepository": "Dépôt",
   "sidebar.chrome.viewChanges": "Afficher les modifications",
   "sidebar.chrome.viewHistory": "Afficher l’historique",
-  "noteList.properties.computed": "Champs calculés"
+  "noteList.properties.computed": "Champs calculés",
+  "ai.serverModel.disclosure": "À l’envoi, cette conversation, la note ouverte et les notes citées sont transmises à {provider}.",
+  "ai.serverModel.managed": "Le responsable du serveur configure le modèle d’IA.",
+  "ai.serverModel.failed": "Le serveur n’a pas pu terminer cette requête d’IA."
 }

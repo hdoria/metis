@@ -1606,5 +1606,8 @@
   "sidebar.chrome.syncRepository": "Repository",
   "sidebar.chrome.viewChanges": "Änderungen anzeigen",
   "sidebar.chrome.viewHistory": "Verlauf anzeigen",
-  "noteList.properties.computed": "Berechnete Felder"
+  "noteList.properties.computed": "Berechnete Felder",
+  "ai.serverModel.disclosure": "Beim Senden werden dieses Gespräch, die offene Notiz und referenzierte Notizen mit {provider} geteilt.",
+  "ai.serverModel.managed": "Der Betreiber des Tresorservers konfiguriert das KI-Modell.",
+  "ai.serverModel.failed": "Der Server konnte diese KI-Anfrage nicht abschließen."
 }

@@ -1606,5 +1606,8 @@
   "sidebar.chrome.syncRepository": "Repozytorium",
   "sidebar.chrome.viewChanges": "Wyświetl zmiany",
   "sidebar.chrome.viewHistory": "Wyświetl historię",
-  "noteList.properties.computed": "Pola obliczane"
+  "noteList.properties.computed": "Pola obliczane",
+  "ai.serverModel.disclosure": "Wysłanie wiadomości udostępnia {provider} tę rozmowę, otwartą notatkę i przywołane notatki.",
+  "ai.serverModel.managed": "Model AI konfiguruje administrator serwera skarbca.",
+  "ai.serverModel.failed": "Serwer nie mógł ukończyć żądania AI."
 }

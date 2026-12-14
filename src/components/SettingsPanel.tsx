@@ -456,6 +456,7 @@ function SettingsAgentWorkflowSections(options: SettingsBodyProps) {
           aiModelProviders={aiModelProviders}
           setAiModelProviders={setAiModelProviders}
           onCopyMcpConfig={onCopyMcpConfig}
+          platformCapabilities={options.platformCapabilities}
         />
       </SettingsSection>
 

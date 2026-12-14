@@ -1606,5 +1606,8 @@
   "sidebar.chrome.syncRepository": "リポジトリ",
   "sidebar.chrome.viewChanges": "変更を表示",
   "sidebar.chrome.viewHistory": "履歴を表示",
-  "noteList.properties.computed": "計算フィールド"
+  "noteList.properties.computed": "計算フィールド",
+  "ai.serverModel.disclosure": "送信すると、この会話、開いているノート、参照したノートが{provider}に送られます。",
+  "ai.serverModel.managed": "AIモデルは保管庫サーバーの管理者が設定します。",
+  "ai.serverModel.failed": "サーバーがこのAIリクエストを完了できませんでした。"
 }

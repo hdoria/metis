@@ -12,6 +12,7 @@ import { formatPromptWithReferences, type NoteReference } from '../utils/ai-cont
 import type { AiAgentId } from './aiAgents'
 import { getAiAgentDefinition } from './aiAgents'
 import type { AiAgentPermissionMode } from './aiAgentPermissionMode'
+import { isRemoteAiTarget, remoteAiSystemPrompt } from './remoteAi'
 import type { AiTarget } from './aiTargets'
 import type { AppLocale } from './i18n'
 
@@ -117,7 +118,8 @@ export function buildFormattedMessage(
   messages: AiAgentMessage[],
   prompt: PendingUserPrompt,
 ): { formattedMessage: string; systemPrompt: string } {
-  const systemPrompt = buildAgentSystemPrompt({
+  const remote = isRemoteAiTarget(context.target)
+  const systemPrompt = remote ? remoteAiSystemPrompt(context.systemPromptOverride) : buildAgentSystemPrompt({
     agent: context.agent,
     agentDocsPath: context.agentDocsPath,
     permissionMode: context.permissionMode,
@@ -125,7 +127,7 @@ export function buildFormattedMessage(
     vaultContext: context.systemPromptOverride,
   })
   const chatHistory = toChatHistory(messages.filter((message) => !message.isStreaming))
-  const trimmedHistory = trimHistory(chatHistory, MAX_HISTORY_TOKENS)
+  const trimmedHistory = trimHistory(chatHistory, remote ? 16_000 : MAX_HISTORY_TOKENS)
   const promptText = formatPromptWithReferences(prompt.text, prompt.references)
 
   return {

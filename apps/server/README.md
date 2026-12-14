@@ -39,6 +39,18 @@ Everything is an environment variable, read once at startup by `src/config.ts`. 
 | `METIS_SERVER_ALLOW_NON_LOOPBACK` | unset | `1` allows a non-loopback bind. The server speaks plain HTTP, so put a TLS-terminating proxy in front of it |
 | `METIS_SERVER_MAX_BODY_BYTES` | `26214400` | Largest request body accepted |
 
+### AI chat in the browser
+
+AI chat is off until the operator configures all three variables in the server process. Only the server bearer token can start a turn. The key stays on the server. Sending a message passes the conversation, open note and explicitly referenced notes to the provider announced in the browser.
+
+| Variable | Purpose |
+|---|---|
+| `METIS_AI_PROVIDER` | `anthropic`, `open_ai`, `gemini` or `open_router` |
+| `METIS_AI_MODEL` | Model ID recognized by that provider |
+| `METIS_AI_API_KEY` | Provider credential from the operator's server secret store |
+
+The server streams one turn at a time. Update the server and web bundle together to enable the feature. See [ADR 0020](../../docs/adr/0020-web-ai-uses-the-vault-server.md) and the [protocol](../../docs/web/protocol.md#ai-chat).
+
 ### Blob store and index snapshots
 
 `state/` on disk is the default. R2 (or anything S3-compatible) lets a container start with nothing on its disk.
