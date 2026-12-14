@@ -50,8 +50,7 @@ function HeaderRadioMenu({
 	children,
 }: HeaderMenuProps) {
 	return (
-		// Non-modal like the Linux menu bar: the modal scroll lock shifts the whole WebKitGTK window while open.
-		<DropdownMenu modal={false}>
+		<DropdownMenu>
 			<ActionTooltip copy={{ label }}>
 				<span className="inline-flex">
 					<DropdownMenuTrigger asChild>
