@@ -2,27 +2,21 @@ import { SuggestionMenu } from '@blocknote/core/extensions'
 import { PositionPopover, useBlockNoteEditor, useComponentsContext, useEditorState, useExtensionState } from '@blocknote/react'
 import { flip, offset } from '@floating-ui/dom'
 import { PencilSimple } from '@phosphor-icons/react'
-import { useCallback, useEffect, useState, type KeyboardEvent } from 'react'
+import { useEffect, useState, type KeyboardEvent } from 'react'
 import { type AppLocale, createTranslator } from '../lib/i18n'
-import { trackEvent } from '../lib/telemetry'
-import { findByNotePath } from '../utils/notePathIdentity'
-import { wikilinkTargetInOriginalForm } from '../utils/wikilinkTargetForm'
 import { ActionTooltip } from './ui/action-tooltip'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { WikilinkSuggestionMenu, type WikilinkSuggestionItem } from './WikilinkSuggestionMenu'
-import { findWikilinkBeforeCursor, replaceEditedWikilink, startWikilinkEdit, type WikilinkEditSession } from './wikilinkEditing'
-import { _wikilinkEntriesRef, _wikilinkSourcePathRef } from './wikilinkRenderContext'
+import { useWikilinkEditSession, type ChooseWikilinkTarget } from './useWikilinkEditSession'
+import { findWikilinkBeforeCursor } from './wikilinkEditing'
 
-export type ChooseWikilinkTarget = (target: string) => boolean
 type GetRetargetItems = (query: string, choose: ChooseWikilinkTarget) => Promise<WikilinkSuggestionItem[]>
 
 function keepEditorFocus(event: { preventDefault: () => void }) {
   event.preventDefault()
 }
-
-type Editor = ReturnType<typeof useBlockNoteEditor>
 
 function useRetargetSearch(query: string, getItems: GetRetargetItems, choose: ChooseWikilinkTarget) {
   const [result, setResult] = useState<{ query: string; items: WikilinkSuggestionItem[] } | null>(null)
@@ -72,38 +66,9 @@ function WikilinkRetargetPicker({ initialTarget, label, getItems, choose }: {
   )
 }
 
-function focusedWikilink(editor: Editor) {
+function focusedWikilink(editor: Pick<ReturnType<typeof useBlockNoteEditor>, 'isEditable' | 'isFocused' | 'prosemirrorState'>) {
   if (!editor.isEditable || !editor.isFocused()) return null
   return findWikilinkBeforeCursor(editor.prosemirrorState)
-}
-
-function useWikilinkEditSession(editor: Editor) {
-  const [session, setSession] = useState<WikilinkEditSession | null>(null)
-  const liveSession = useEditorState({
-    editor,
-    selector: ({ editor }) => editor.prosemirrorState.doc === session?.document ? session : null,
-  })
-  const onOpenChange = (open: boolean) => {
-    const next = open ? startWikilinkEdit(editor.prosemirrorState) : null
-    setSession(next)
-    if (next) trackEvent('wikilink_edit_started', { link_kind: next.target.includes('#') ? 'heading' : 'note' })
-  }
-  const choose = useCallback<ChooseWikilinkTarget>((target) => {
-    const view = editor.prosemirrorView
-    if (!session || !view || !editor.isEditable) return false
-    const entries = _wikilinkEntriesRef.current
-    const formatted = wikilinkTargetInOriginalForm({
-      entries,
-      originalTarget: session.target,
-      pickedTarget: target,
-      sourceEntry: findByNotePath(entries, _wikilinkSourcePathRef.current),
-    })
-    const transaction = replaceEditedWikilink(view.state, session, formatted)
-    setSession(null)
-    if (transaction && formatted !== session.target) view.dispatch(transaction)
-    return transaction !== null
-  }, [editor, session])
-  return { session: liveSession, onOpenChange, choose }
 }
 
 export function WikilinkEditController({ locale, getItems }: { locale: AppLocale; getItems: GetRetargetItems }) {

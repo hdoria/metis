@@ -22,7 +22,7 @@ import {
   hasMultipleSuggestionWorkspaces,
 } from '../utils/suggestionEnrichment'
 import type { VaultEntry } from '../types'
-import type { ChooseWikilinkTarget } from './WikilinkEditController'
+import type { ChooseWikilinkTarget } from './useWikilinkEditSession'
 import type { WikilinkSuggestionItem } from './WikilinkSuggestionMenu'
 import { getMetisSlashMenuItems } from './metisEditorFormattingConfig'
 import { useHeadingSuggestionItems } from './wikilinkHeadingSuggestions'
