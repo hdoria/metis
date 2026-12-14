@@ -7,6 +7,7 @@ use super::boundary::{
     with_boundary, with_document_target, with_existing_paths, with_mutating_path,
     with_requested_root, with_validated_path, ValidatedPathMode,
 };
+use super::byte_requests::{decode_image_bytes_request, decode_note_bytes_request};
 
 const LOCALIZED_ERROR_PREFIX: &str = "metis:i18n-error:";
 const FILE_ACTION_INSPECT_PATH_ERROR_KEY: &str = "fileActions.error.inspectPath";
@@ -241,29 +242,6 @@ pub async fn validate_note_content(
     vault_path: Option<PathBuf>,
 ) -> Result<bool, String> {
     super::off_main_thread(move || validate_note_content_blocking(path, content, vault_path)).await
-}
-
-// The path header is small; note/image bytes never pass through JSON serialization.
-fn decode_note_bytes_request(
-    body: &tauri::ipc::InvokeBody,
-    headers: &tauri::http::HeaderMap,
-) -> Result<(PathBuf, String), String> {
-    use base64::Engine;
-
-    let encoded_path = headers
-        .get("x-metis-note-path")
-        .ok_or("ineligible")?
-        .to_str()
-        .map_err(|_| "ineligible")?;
-    let path_bytes = base64::engine::general_purpose::STANDARD
-        .decode(encoded_path)
-        .map_err(|_| "ineligible")?;
-    let path = String::from_utf8(path_bytes).map_err(|_| "ineligible")?;
-    let tauri::ipc::InvokeBody::Raw(bytes) = body else {
-        return Err("ineligible".to_string());
-    };
-    let content = String::from_utf8(bytes.clone()).map_err(|_| "ineligible")?;
-    Ok((PathBuf::from(path), content))
 }
 
 #[tauri::command]
@@ -514,6 +492,20 @@ pub fn save_image(
     with_image_asset_scope(&app_handle, vault_path.as_path(), |requested_root| {
         vault::guarded_write::with_worktree_mutation(&[Path::new(requested_root)], || {
             vault::save_image(requested_root, &filename, &data)
+        })
+    })
+}
+
+/// Save a pasted image using raw IPC bytes.
+#[tauri::command]
+pub fn save_image_bytes(
+    app_handle: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<String, String> {
+    let upload = decode_image_bytes_request(request.body(), request.headers())?;
+    with_image_asset_scope(&app_handle, upload.vault_path.as_path(), |requested_root| {
+        vault::guarded_write::with_worktree_mutation(&[Path::new(requested_root)], || {
+            vault::save_image_bytes(requested_root, &upload.filename, upload.bytes)
         })
     })
 }
