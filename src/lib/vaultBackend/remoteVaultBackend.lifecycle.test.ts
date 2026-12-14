@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SocketLike } from '../../../packages/collab-client/src/collabProvider'
-import { readCache, writeCache } from '../../../packages/collab-client/src/entriesCache'
+import { ENTRIES_SNAPSHOT_VERSION, readCache, writeCache } from '../../../packages/collab-client/src/entriesCache'
 import type { VaultEntry as ProtocolEntry } from '../../../packages/protocol/src/index'
 
 /**
@@ -67,6 +67,7 @@ describe('the cached note list', () => {
   it('opens from the cache and folds in what changed since, in chunks', async () => {
     vi.stubGlobal('indexedDB', {})
     vi.mocked(readCache).mockResolvedValue({
+      version: ENTRIES_SNAPSHOT_VERSION,
       head: 'h1',
       entries: [protocolEntry('gone.md'), protocolEntry('kept.md', { isA: 'Project', aliases: ['k'], relationships: { owner: ['ada'] } })],
     } as Awaited<ReturnType<typeof readCache>>)
@@ -90,7 +91,7 @@ describe('the cached note list', () => {
 describe('the cached note list at startup', () => {
   function cacheWith(head: string, paths: string[]) {
     vi.stubGlobal('indexedDB', {})
-    vi.mocked(readCache).mockResolvedValue({ head, entries: paths.map((path) => protocolEntry(path)) } as Awaited<ReturnType<typeof readCache>>)
+    vi.mocked(readCache).mockResolvedValue({ head, version: ENTRIES_SNAPSHOT_VERSION, entries: paths.map((path) => protocolEntry(path)) } as Awaited<ReturnType<typeof readCache>>)
   }
 
   it('reads the cache once for listings that start together, and they get the same entries', async () => {
@@ -116,6 +117,22 @@ describe('the cached note list at startup', () => {
 
     expect(readCache).toHaveBeenCalledTimes(1)
     expect(listed.map((entry) => entry.path)).toEqual(['early.md'])
+  })
+
+  it('renders an older snapshot before refreshing link metadata at the same head', async () => {
+    vi.stubGlobal('indexedDB', {})
+    vi.mocked(readCache).mockResolvedValue({ head: 'h1', entries: [protocolEntry('a.md')], cachedAt: 0 })
+    const requests: string[] = []
+    const fresh = protocolEntry('a.md', { outgoingLinks: ['b'] })
+    handle = (_method, path) => {
+      requests.push(path)
+      return json({ head: 'h1', entries: [fresh] })
+    }
+    const { files } = await backend()
+
+    expect((await files.list())[0]?.outgoingLinks).toEqual([])
+    await vi.waitFor(() => expect(writeCache).toHaveBeenCalledWith('h1', [fresh], 'snapshot'))
+    expect(requests).toEqual(['/v1/entries'])
   })
 
   it('leaves the snapshot alone when nothing changed since its head', async () => {

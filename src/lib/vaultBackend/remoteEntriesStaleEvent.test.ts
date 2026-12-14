@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
+	ENTRIES_SNAPSHOT_VERSION,
 	readCache,
 	writeCache,
 } from "../../../packages/collab-client/src/entriesCache";
@@ -34,6 +35,7 @@ function entry(path: string): ProtocolEntry {
 async function cachedBackend(changed: ProtocolEntry[]) {
 	vi.stubGlobal("indexedDB", {});
 	vi.mocked(readCache).mockResolvedValue({
+		version: ENTRIES_SNAPSHOT_VERSION,
 		head: "h1",
 		entries: [entry("heron.md")],
 	} as Awaited<ReturnType<typeof readCache>>);
