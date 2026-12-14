@@ -218,6 +218,10 @@ vi.mock('./metisEditorFormattingConfig', () => ({
   getMetisSlashMenuItems: vi.fn(async () => []),
 }))
 
+vi.mock('./WikilinkEditController', () => ({
+  WikilinkEditController: () => null,
+}))
+
 vi.mock('./metisEditorFormatting', () => ({
   MetisFormattingToolbar: () => <div data-testid="metis-formatting-toolbar" />,
   MetisFormattingToolbarController: (props: Record<string, unknown>) => {

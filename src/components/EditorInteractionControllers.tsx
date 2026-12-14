@@ -18,6 +18,7 @@ import { MetisSlashMenu } from './MetisSlashMenu'
 import { MetisTableHandlesController } from './MetisTableHandles'
 import { MetisCollapsedHeadingsController, MetisSideMenu } from './metisBlockNoteSideMenu'
 import { MetisFormattingToolbar, MetisFormattingToolbarController } from './metisEditorFormatting'
+import { WikilinkEditController } from './WikilinkEditController'
 import { type WikilinkSuggestionItem, WikilinkSuggestionMenu } from './WikilinkSuggestionMenu'
 
 type EditorInteractionControllersProps = ReturnType<typeof useSuggestionMenuItems> & {
@@ -97,6 +98,7 @@ function EditorToolbarControllers({
         linkToolbar={linkToolbar}
         floatingUIOptions={floatingUIOptions}
       />
+      <WikilinkEditController locale={locale} />
       <MetisFilePanelController />
       <MetisTableHandlesController locale={locale} />
     </>
