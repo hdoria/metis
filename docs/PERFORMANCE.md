@@ -32,6 +32,8 @@ Neither bench opens a real vault. The renderer bench answers the shell's fetches
 
 A scenario gets one warm-up that is thrown away and five measured samples. Change that with `--warmups` and `--iterations`, or `EDITOR_PERF_WARMUPS` and `EDITOR_PERF_ITERATIONS`. The budget is checked against the median. The p90 is printed next to it so you can see noise. The full result goes to `test-results/performance-summary.json`.
 
+Run `pnpm perf:editor --scenario code710` to measure 50 keystrokes beside a 710-line Pine code block. The report records the time from keydown to the second animation frame, p50 and p95, the note open time, and how many callback gaps exceed 50 ms. The first five keystrokes are warm-ups. This adapts Tolaria’s long-code-block probe (TOL-541) to the existing Chromium benchmark. The scenario is opt-in and report-only until Métis has its own representative budgets for it.
+
 ## The web bench
 
 `apps/server/scripts/seed-test-remote.ts` writes a bare git repository with 6,000 notes (four written by hand, 5,996 generated). A Métis server serves a clone of it on loopback, `pnpm preview:web` serves the static bundle, and one headless Chromium session runs the steps below in this order. The 5-second pause after the warm opens is there so the background reload falls inside the measured window.

@@ -20,10 +20,11 @@ test('builds explicit discarded warmups before measured samples', () => {
   ])
 })
 
-test('reports median and p90 aggregates instead of trusting one timing', () => {
+test('reports median, p90 and p95 aggregates instead of trusting one timing', () => {
   assert.deepEqual(aggregateSamples([100, 20, 30, 40, 50]), {
     median: 40,
     p90: 80,
+    p95: 90,
   })
 })
 

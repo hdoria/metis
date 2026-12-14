@@ -45,6 +45,7 @@ export function printSummary({ metricLabels, summaries, thresholds, writeLine = 
         label: Reflect.get(metricLabels, metricName) ?? metricName,
         maxMs: metricThreshold(thresholds, scenarioName, metricName)?.maxMs,
         p90: Reflect.get(summary.p90s ?? {}, metricName),
+        p95: summary.reportOnly ? Reflect.get(summary.p95s ?? {}, metricName) : null,
         value,
       }))
     }
@@ -131,11 +132,12 @@ function metricThreshold(thresholds, scenarioName, metricName) {
   return Reflect.get(scenario?.metrics ?? {}, metricName)
 }
 
-function summaryMetricLine({ label, maxMs, p90, value }) {
+function summaryMetricLine({ label, maxMs, p90, p95, value }) {
   const suffix = typeof maxMs === 'number' ? ` / max ${maxMs}ms` : ''
   const medianText = typeof value === 'number' ? `${value}ms` : 'missing'
   const p90Text = typeof p90 === 'number' ? `${p90}ms` : 'missing'
-  return `  ${label.padEnd(24)} median ${medianText.padStart(9)}  p90 ${p90Text.padStart(9)}${suffix}`
+  const tail = typeof p95 === 'number' ? `  p95 ${p95}ms` : ''
+  return `  ${label.padEnd(24)} median ${medianText.padStart(9)}  p90 ${p90Text.padStart(9)}${tail}${suffix}`
 }
 
 function thresholdFailureLine(failure, label) {

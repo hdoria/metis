@@ -19,6 +19,7 @@ export function aggregateSamples(values) {
   return {
     median: percentile(sorted, 0.5),
     p90: percentile(sorted, 0.9),
+    p95: percentile(sorted, 0.95),
   }
 }
 

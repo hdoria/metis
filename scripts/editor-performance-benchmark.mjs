@@ -36,6 +36,14 @@ const scenarios = {
     kind: 'list',
     metricNames: ['listScrollReadyMs'],
   },
+  code710: {
+    entryCount: 500,
+    fixtureLabel: 'Typing beside a 710-line code block',
+    kind: 'code',
+    metricNames: ['editFrameMs', 'fullAppliedMs'],
+    reportOnly: true,
+    title: 'Perf Long Code Block',
+  },
   small: {
     entryCount: 500,
     fixtureLabel: '5-section note in a 500-entry vault',
@@ -71,7 +79,7 @@ const scenarios = {
     title: 'Perf Large Note',
   },
 }
-const defaultScenarioNames = Object.keys(scenarios)
+const defaultScenarioNames = Object.entries(scenarios).filter(([, scenario]) => !scenario.reportOnly).map(([name]) => name)
 const metricLabels = {
   blockApplyMs: 'block apply',
   blockResolveMs: 'block resolve',
@@ -195,7 +203,7 @@ Options:
   --base-url <url>       Reuse an existing dev server instead of starting Vite.
   --iterations <count>   Runs per scenario. Default: 5.
   --warmups <count>      Discarded warmup runs per scenario. Default: 1.
-  --scenario <names>     Comma-separated scenarios: startup,list,small,large.
+  --scenario <names>     Comma-separated scenarios: startup,list,small,large,code710 (report only).
   --thresholds <path>    Threshold JSON path. Default: .editor-performance-thresholds.json.
   --update               Ratchet stored baselines and thresholds from the current run.
   --headful              Run Chromium headed for debugging.
@@ -228,6 +236,11 @@ function largeMarkdown(sectionCount, title) {
     '',
     ...paragraphs,
   ].join('\n')
+}
+
+function longCodeMarkdown(title) {
+  const lines = Array.from({ length: 710 }, (_, index) => `series_${index} = close + open + high + low`)
+  return [`# ${title}`, '', 'Type beside the code here.', '', '```pine', ...lines, '```'].join('\n')
 }
 
 function syntheticEntry({ index = 0, markdown = '', title }) {
@@ -514,8 +527,43 @@ const runListIteration = async ({ baseUrl, browser, scenario }) => {
   }
 }
 
+async function measureCodeTyping(page, startedAt) {
+  await page.locator('.bn-editor [data-content-type="codeBlock"] pre code')
+    .filter({ hasText: 'series_709' }).waitFor({ timeout: 30_000 })
+  const fullAppliedMs = await page.evaluate(start => performance.now() - start, startedAt)
+  const paragraph = page.locator('.bn-editor p').filter({ hasText: 'Type beside the code here.' })
+  await paragraph.click()
+  await page.keyboard.press('End')
+  const samples = []
+  for (let index = 0; index < 55; index += 1) {
+    await page.evaluate(() => {
+      window.metisCodeTypingSample = new Promise((resolveSample) => {
+        window.addEventListener('keydown', (event) => {
+          const handled = performance.now()
+          requestAnimationFrame(() => {
+            const first = performance.now()
+            requestAnimationFrame(() => {
+              const second = performance.now()
+              resolveSample({ duration: second - event.timeStamp, gaps: [handled - event.timeStamp, first - handled, second - first] })
+            })
+          })
+        }, { capture: true, once: true })
+      })
+    })
+    await page.keyboard.press('x')
+    samples.push(await page.evaluate(() => window.metisCodeTypingSample))
+  }
+  await paragraph.filter({ hasText: 'x'.repeat(55) }).waitFor({ timeout: 5_000 })
+  const measured = samples.slice(5)
+  return {
+    editFrameMs: measured.map((sample) => sample.duration),
+    fullAppliedMs,
+    longTasks: measured.flatMap((sample) => sample.gaps).filter((gap) => gap > 50).length,
+  }
+}
+
 const runNoteIteration = async ({ baseUrl, browser, scenario }) => {
-  const markdown = largeMarkdown(scenario.sectionCount, scenario.title)
+  const markdown = scenario.kind === 'code' ? longCodeMarkdown(scenario.title) : largeMarkdown(scenario.sectionCount, scenario.title)
   const entry = syntheticEntry({
     index: scenario.entryCount + 1,
     markdown,
@@ -538,6 +586,7 @@ const runNoteIteration = async ({ baseUrl, browser, scenario }) => {
 
     await fixture.page.locator('.editor__blocknote-container').waitFor({ state: 'visible', timeout: 30_000 })
     await fixture.page.locator('.bn-editor').waitFor({ state: 'visible', timeout: 30_000 })
+    if (scenario.kind === 'code') return await measureCodeTyping(fixture.page, startedAt)
     const editorVisibleAt = await fixture.page.evaluate(() => performance.now())
     await waitForEditorSection(fixture.page, 1)
     const firstContentAt = await fixture.page.evaluate(() => performance.now())
@@ -597,9 +646,12 @@ function summarizeScenario(scenarioName, scenario, runs) {
     round(values.p90),
   ]))
 
+  const p95s = Object.fromEntries(Object.entries(aggregates).map(([name, values]) => [name, round(values.p95)]))
   return {
     fixtureLabel: scenario.fixtureLabel,
     medians,
+    p95s,
+    reportOnly: Boolean(scenario.reportOnly),
     p90s,
     runs: runs.map(roundRun),
     scenario: scenarioName,
@@ -622,6 +674,7 @@ function runMetricSummary(scenario, run) {
         : Reflect.get(run, metricName)
       return `${metricName}=${round(value)}ms`
     })
+    .concat(run.longTasks === undefined ? [] : [`longTasks=${run.longTasks}`])
     .join(' ')
 }
 
@@ -670,16 +723,17 @@ const startedBaseUrl = await startDevServer()
 try {
   const summaries = await runBenchmarks(startedBaseUrl)
   const thresholds = await readThresholds(thresholdsPath)
-  const activeThresholds = options.update ? updateThresholds(thresholds, summaries) : thresholds
+  const gatedSummaries = Object.fromEntries(Object.entries(summaries).filter(([, summary]) => !summary.reportOnly))
+  const activeThresholds = options.update ? updateThresholds(thresholds, gatedSummaries) : thresholds
 
   printSummary({ metricLabels, summaries, thresholds: activeThresholds })
 
-  if (options.update) {
+  if (options.update && Object.keys(gatedSummaries).length > 0) {
     await writeThresholds(thresholdsPath, activeThresholds)
     process.stdout.write(`\nUpdated ${thresholdsPath}\n`)
   }
 
-  const failures = thresholdFailures(activeThresholds, summaries)
+  const failures = thresholdFailures(activeThresholds, gatedSummaries)
   let exitCode = 0
   if (failures.length > 0) {
     printThresholdFailures({ failures, metricLabels })
