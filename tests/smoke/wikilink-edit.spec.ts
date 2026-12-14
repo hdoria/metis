@@ -59,11 +59,10 @@ test.describe("editing an existing wikilink in the rich editor", () => {
 		await expect(editButton).toBeVisible();
 		await editButton.click();
 
-		await expect(page.locator(".bn-editor")).toContainText(`[[${OLD_TARGET}`);
-		for (let index = 0; index < OLD_TARGET.length; index += 1) {
-			await page.keyboard.press("Backspace");
-		}
-		await page.keyboard.type("Write Client");
+		const query = page.getByRole("textbox", { name: EDIT_LINK });
+		await expect(query).toHaveValue(OLD_TARGET);
+		await expect(linkTo(page, OLD_TARGET)).toHaveText("Manage Deadlines");
+		await query.fill("Write Client");
 		await pickFirstSuggestion(page, "Write Client Briefings");
 
 		const editedLink = linkTo(page, NEW_TARGET);
@@ -79,20 +78,20 @@ test.describe("editing an existing wikilink in the rich editor", () => {
 		);
 	});
 
-	test("puts the original link back when an edited query is cancelled", async ({
+	test("leaves the original link in place when the picker is cancelled", async ({
 		page,
 	}) => {
 		await openFirstNote(page);
 		await insertLinkAndPutCursorAtItsEnd(page);
 
 		await page.getByRole("button", { name: EDIT_LINK }).click();
-		await expect(page.locator(".wikilink-menu")).toBeVisible();
-		// Changing the query before cancelling must still bring the link back.
-		await page.keyboard.press("Backspace");
-		await page.keyboard.type("x");
-		await page.keyboard.press("Escape");
+		const query = page.getByRole("textbox", { name: EDIT_LINK });
+		await expect(query).toBeVisible();
+		await query.fill("different text");
+		await expect(linkTo(page, OLD_TARGET)).toHaveText("Manage Deadlines");
+		await query.press("Escape");
 
-		await expect(page.locator(".wikilink-menu")).toHaveCount(0);
+		await expect(query).toHaveCount(0);
 		await expect(linkTo(page, OLD_TARGET)).toHaveText("Manage Deadlines");
 		await expect(page.locator(".bn-editor")).not.toContainText(
 			`[[${OLD_TARGET}`,

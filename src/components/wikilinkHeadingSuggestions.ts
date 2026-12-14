@@ -112,9 +112,9 @@ export async function headingSuggestionItems(
 export function useHeadingSuggestionItems(context: HeadingSuggestionContext) {
 	const { entries, insertHeadingLink, sourceEntry, vaultPath } = context;
 	return useCallback(
-		(query: SuggestionQuery) =>
+		(query: SuggestionQuery, choose?: (target: string) => void) =>
 			headingSuggestionItems(
-				{ entries, insertHeadingLink, sourceEntry, vaultPath },
+				{ entries, insertHeadingLink: choose ?? insertHeadingLink, sourceEntry, vaultPath },
 				query,
 			).catch(() => []),
 		[entries, insertHeadingLink, sourceEntry, vaultPath],

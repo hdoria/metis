@@ -66,10 +66,11 @@ function MetisLinkToolbarController({
 
 function EditorToolbarControllers({
   editor,
+  getWikilinkRetargetItems,
   locale,
   onToolbarMouseDown,
   vaultPath,
-}: Pick<EditorInteractionControllersProps, 'editor' | 'locale' | 'onToolbarMouseDown' | 'vaultPath'>) {
+}: Pick<EditorInteractionControllersProps, 'editor' | 'getWikilinkRetargetItems' | 'locale' | 'onToolbarMouseDown' | 'vaultPath'>) {
   const sideMenu = useCallback((props: SideMenuProps) => <MetisSideMenu {...props} locale={locale} />, [locale])
   const formattingToolbar = useCallback(
     (props: FormattingToolbarProps) => (
@@ -98,7 +99,7 @@ function EditorToolbarControllers({
         linkToolbar={linkToolbar}
         floatingUIOptions={floatingUIOptions}
       />
-      <WikilinkEditController locale={locale} />
+      <WikilinkEditController locale={locale} getItems={getWikilinkRetargetItems} />
       <MetisFilePanelController />
       <MetisTableHandlesController locale={locale} />
     </>

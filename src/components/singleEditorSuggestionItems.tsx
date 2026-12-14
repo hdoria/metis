@@ -22,6 +22,7 @@ import {
   hasMultipleSuggestionWorkspaces,
 } from '../utils/suggestionEnrichment'
 import type { VaultEntry } from '../types'
+import type { ChooseWikilinkTarget } from './WikilinkEditController'
 import type { WikilinkSuggestionItem } from './WikilinkSuggestionMenu'
 import { getMetisSlashMenuItems } from './metisEditorFormattingConfig'
 import { useHeadingSuggestionItems } from './wikilinkHeadingSuggestions'
@@ -203,13 +204,13 @@ function useWikilinkSuggestionItems(
     vaultPath,
   } = options
   return useCallback(
-    (query: string, triggerCharacter: WikilinkAutocompleteTrigger) => {
+    (query: string, triggerCharacter: WikilinkAutocompleteTrigger, choose?: ChooseWikilinkTarget) => {
       const normalizedQuery = query.startsWith(triggerCharacter)
         ? query.slice(triggerCharacter.length)
         : query
       const matchedItems = matchedWikilinkItems({
         baseItems,
-        insertWikilink,
+        insertWikilink: choose ?? insertWikilink,
         runEditorAction,
         sourceEntry,
         typeEntryMap,
@@ -229,7 +230,8 @@ function useWikilinkSuggestionItems(
           normalizedQuery,
           createNoteLabel(normalizedQuery),
           () => {
-            insertWikilink(normalizedQuery, triggerCharacter)
+            if (choose && !choose(normalizedQuery)) return
+            if (!choose) insertWikilink(normalizedQuery, triggerCharacter)
             onNavigateWikilink(normalizedQuery)
           },
         ),
@@ -337,6 +339,9 @@ export function useSuggestionMenuItems(options: SuggestionMenuItemsOptions) {
       (await buildHeadingItems(query)) ?? buildItems(query, '[[') ?? [],
     [buildHeadingItems, buildItems],
   )
+  const getWikilinkRetargetItems = useCallback(async (query: string, choose: ChooseWikilinkTarget) =>
+    (await buildHeadingItems(query, choose)) ?? buildItems(query, '[[', choose) ?? [],
+  [buildHeadingItems, buildItems])
   const getAtWikilinkItems = useCallback(
     async (query: string): Promise<WikilinkSuggestionItem[]> => buildItems(query, '@') ?? [],
     [buildItems],
@@ -349,5 +354,6 @@ export function useSuggestionMenuItems(options: SuggestionMenuItemsOptions) {
     getEmojiItems,
     getSlashMenuItems,
     getWikilinkItems,
+    getWikilinkRetargetItems,
   }
 }
