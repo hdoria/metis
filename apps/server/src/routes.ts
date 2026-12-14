@@ -386,13 +386,10 @@ async function aiCapabilities({ access }: ApiRequest, { ai }: Services): Promise
 const activeAiTurns = new WeakSet<AiConfig>()
 const MAX_AI_CHAT_BODY_BYTES = 1_210_000
 
-async function aiChat(request: ApiRequest, { ai, aiFetch, aiLog }: Services): Promise<Reply> {
-  if (request.access !== Access.OWNER || !ai) throw new VaultError(404, 'not_found', 'AI chat is unavailable')
-  const response = request.response
-  if (!response) throw new VaultError(500, 'internal', 'SSE response not available')
+async function readAiTurn(request: ApiRequest, ai: AiConfig): Promise<AiChatRequest> {
   const body = jsonObject(await request.body(MAX_AI_CHAT_BODY_BYTES))
   if (body.provider !== ai.provider || body.model !== ai.model) {
-    throw new VaultError(409, 'conflict', 'AI model configuration changed')
+    throw new VaultError(412, 'precondition_failed', 'AI model configuration changed')
   }
   const turn: AiChatRequest = {
     provider: ai.provider,
@@ -401,32 +398,49 @@ async function aiChat(request: ApiRequest, { ai, aiFetch, aiLog }: Services): Pr
     systemPrompt: optionalString(body.systemPrompt, 'systemPrompt'),
   }
   validateAiChatRequest(turn, DEFAULT_AI_CHAT_LIMITS)
-  if (activeAiTurns.has(ai)) throw new VaultError(429, 'rate_limited', 'another AI turn is in progress')
+  return turn
+}
 
+async function aiChat(request: ApiRequest, services: Services): Promise<Reply> {
+  const { ai, aiFetch, aiLog } = services
+  if (request.access !== Access.OWNER || !ai) throw new VaultError(404, 'not_found', 'AI chat is unavailable')
+  if (!request.response) throw new VaultError(500, 'internal', 'SSE response not available')
+  const turn = await readAiTurn(request, ai)
+  if (activeAiTurns.has(ai)) throw new VaultError(429, 'rate_limited', 'another AI turn is in progress')
   activeAiTurns.add(ai)
-  const controller = new AbortController()
-  const onClose = () => controller.abort()
-  response.once('close', onClose)
   try {
-    if (!response.destroyed) {
-      response.writeHead(200, {
-        [PROTOCOL_HEADER]: PROTOCOL_VERSION,
-        'content-type': 'text/event-stream; charset=utf-8',
-        'cache-control': 'no-store, no-transform',
-        'x-content-type-options': 'nosniff',
-        'x-accel-buffering': 'no',
-      })
-      response.flushHeaders()
-      await streamAiChat(ai, turn, (event) => {
-        if (!response.destroyed) response.write(`data: ${JSON.stringify(event)}\n\n`)
-      }, { fetchImpl: aiFetch }, controller.signal, aiLog)
-    }
+    await writeAiStream(request.response, { config: ai, turn, fetchImpl: aiFetch, log: aiLog })
   } finally {
     activeAiTurns.delete(ai)
-    response.off('close', onClose)
-    if (!response.destroyed) response.end()
   }
   return { status: 200, sse: true }
+}
+
+async function writeAiStream(response: ServerResponse, options: Omit<Parameters<typeof streamAiChat>[0], 'onEvent' | 'signal'>): Promise<void> {
+  if (response.destroyed) return
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  response.once('close', abort)
+  try {
+    response.writeHead(200, {
+      [PROTOCOL_HEADER]: PROTOCOL_VERSION,
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-store, no-transform',
+      'x-content-type-options': 'nosniff',
+      'x-accel-buffering': 'no',
+    })
+    response.flushHeaders()
+    await streamAiChat({
+      ...options,
+      signal: controller.signal,
+      onEvent: (event) => {
+        if (!response.destroyed) response.write(`data: ${JSON.stringify(event)}\n\n`)
+      },
+    })
+  } finally {
+    response.off('close', abort)
+    if (!response.destroyed) response.end()
+  }
 }
 
 const FILE_METHODS: Methods = new Map([

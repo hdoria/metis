@@ -144,14 +144,17 @@ function collabSettings(env: Env): ServerConfig['collab'] {
  * offers AI chat only when the operator supplied a complete, server-only model (TOL-423 adapted;
  * ADR 0020). There is no partial or per-request configuration and no browser-supplied key.
  */
+const AI_ENV_KEYS = ['METIS_AI_PROVIDER', 'METIS_AI_MODEL', 'METIS_AI_API_KEY'] as const
+
+function requiredAiSetting(env: Env, name: string): string {
+  const value = setting(env, name)
+  if (!value) throw new Error(`${AI_ENV_KEYS.join(', ')} must all be set, or none of them`)
+  return value
+}
+
 function aiSettings(env: Env): AiConfig | null {
-  const provider = setting(env, 'METIS_AI_PROVIDER')
-  const model = setting(env, 'METIS_AI_MODEL')
-  const apiKey = setting(env, 'METIS_AI_API_KEY')
-  if (!provider && !model && !apiKey) return null
-  if (!provider || !model || !apiKey) {
-    throw new Error('METIS_AI_PROVIDER, METIS_AI_MODEL and METIS_AI_API_KEY must all be set, or none of them')
-  }
+  if (!AI_ENV_KEYS.some((key) => setting(env, key))) return null
+  const [provider, model, apiKey] = AI_ENV_KEYS.map((key) => requiredAiSetting(env, key))
   if (!(AI_PROVIDER_KINDS as readonly string[]).includes(provider)) {
     throw new Error(`METIS_AI_PROVIDER must be one of ${AI_PROVIDER_KINDS.join(', ')}`)
   }

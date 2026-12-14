@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ROUTES } from '../../../packages/protocol/src/index.ts'
+import { streamAiChat } from '../src/ai.ts'
 import { ChangeEmitter } from '../src/changeEmitter.ts'
 import { loadConfig } from '../src/config.ts'
 import { closeVaultServer, createVaultServer } from '../src/server.ts'
@@ -79,7 +80,7 @@ it('streams text using only the configured provider and server credentials', asy
 })
 
 it('rejects a large request before calling the provider and reports incomplete and empty replies', async () => {
-  expect((await chat(TOKEN, { model: 'older-model', message: 'Hello' })).status).toBe(409)
+  expect((await chat(TOKEN, { model: 'older-model', message: 'Hello' })).status).toBe(412)
   expect((await chat(TOKEN, { message: 'x'.repeat(120_001) })).status).toBe(400)
   expect(providerFetch).not.toHaveBeenCalled()
   providerFetch.mockResolvedValueOnce(new Response('data: {"choices":[{"delta":{"content":"Partial"}}]}\n\n'))
@@ -96,4 +97,21 @@ it('leaves AI disabled unless the operator set all three values', () => {
   expect(loadConfig(env).ai).toBeNull()
   expect(() => loadConfig({ ...env, METIS_AI_PROVIDER: 'open_ai' })).toThrow(/must all be set/)
   expect(loadConfig({ ...env, METIS_AI_PROVIDER: model.provider, METIS_AI_MODEL: model.model, METIS_AI_API_KEY: model.apiKey }).ai).toEqual(model)
+})
+
+it('relays Anthropic text and cancels cleanly before contacting a provider if already aborted', async () => {
+  const turn = { provider: 'anthropic', model: 'fixture-model', message: 'Question' } as const
+  const config = { ...model, provider: turn.provider }
+  const onEvent = vi.fn()
+  const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response([
+    'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Answer"}}',
+    'data: {"type":"message_stop"}',
+    '',
+  ].join('\n\n')))
+  await streamAiChat({ config, turn, onEvent, signal: AbortSignal.abort(), fetchImpl })
+  expect(fetchImpl).not.toHaveBeenCalled()
+  onEvent.mockClear()
+  await streamAiChat({ config, turn, onEvent, fetchImpl })
+  expect(fetchImpl.mock.calls[0][0]).toBe('https://api.anthropic.com/v1/messages')
+  expect(onEvent.mock.calls.flat()).toEqual([{ kind: 'TextDelta', text: 'Answer' }, { kind: 'Done' }])
 })

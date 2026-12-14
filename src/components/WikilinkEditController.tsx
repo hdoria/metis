@@ -22,14 +22,9 @@ function keepEditorFocus(event: { preventDefault: () => void }) {
   event.preventDefault()
 }
 
-function WikilinkRetargetPicker({ initialTarget, label, getItems, choose }: {
-  initialTarget: string
-  label: string
-  getItems: GetRetargetItems
-  choose: ChooseWikilinkTarget
-}) {
-  const [query, setQuery] = useState(initialTarget.split('|', 1).at(0) ?? '')
-  const [selectedIndex, setSelectedIndex] = useState(0)
+type Editor = ReturnType<typeof useBlockNoteEditor>
+
+function useRetargetSearch(query: string, getItems: GetRetargetItems, choose: ChooseWikilinkTarget) {
   const [result, setResult] = useState<{ query: string; items: WikilinkSuggestionItem[] } | null>(null)
   useEffect(() => {
     let active = true
@@ -38,53 +33,64 @@ function WikilinkRetargetPicker({ initialTarget, label, getItems, choose }: {
     })
     return () => { active = false }
   }, [choose, getItems, query])
-  const items = result?.query === query ? result.items : []
+  return result?.query === query ? result.items : null
+}
 
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (items.length === 0 || event.nativeEvent.isComposing) return
-    if (event.key === 'Enter') {
-      event.preventDefault()
-      items.at(selectedIndex)?.onItemClick()
-    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault()
-      const step = event.key === 'ArrowDown' ? 1 : -1
-      setSelectedIndex((index) => (index + step + items.length) % items.length)
-    }
+const RESULT_MOVEMENT = new Map([['ArrowDown', 1], ['ArrowUp', -1]])
+
+function moveOrPickResult(event: KeyboardEvent<HTMLInputElement>, items: WikilinkSuggestionItem[], index: number, move: (index: number) => void) {
+  if (items.length === 0 || event.nativeEvent.isComposing) return
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    items.at(index)?.onItemClick()
+    return
   }
+  const step = RESULT_MOVEMENT.get(event.key)
+  if (step === undefined) return
+  event.preventDefault()
+  move((index + step + items.length) % items.length)
+}
+
+function WikilinkRetargetPicker({ initialTarget, label, getItems, choose }: {
+  initialTarget: string
+  label: string
+  getItems: GetRetargetItems
+  choose: ChooseWikilinkTarget
+}) {
+  const [query, setQuery] = useState(initialTarget.split('|', 1).at(0) ?? '')
+  const [selectedIndex, setSelectedIndex] = useState(0)
+  const items = useRetargetSearch(query, getItems, choose)
 
   return (
     <PopoverContent align="start" className="w-80 p-1">
-      <Input aria-label={label} value={query} onKeyDown={onKeyDown} onChange={(event) => {
+      <Input aria-label={label} value={query} onKeyDown={(event) => moveOrPickResult(event, items ?? [], selectedIndex, setSelectedIndex)} onChange={(event) => {
         setSelectedIndex(0)
         setQuery(event.target.value)
       }} />
-      {result?.query === query && <WikilinkSuggestionMenu items={items} loadingState="loaded" selectedIndex={selectedIndex} />}
+      {items && <WikilinkSuggestionMenu items={items} loadingState="loaded" selectedIndex={selectedIndex} />}
     </PopoverContent>
   )
 }
 
-export function WikilinkEditController({ locale, getItems }: { locale: AppLocale; getItems: GetRetargetItems }) {
-  const editor = useBlockNoteEditor()
-  const Components = useComponentsContext()
-  const label = createTranslator(locale)('editor.linkAction.edit')
-  const [session, setSession] = useState<WikilinkEditSession | null>(null)
-  const menuShown = useExtensionState(SuggestionMenu, { selector: (state) => Boolean(state?.show) })
-  const link = useEditorState({
-    editor,
-    selector: ({ editor }) => editor.isEditable && editor.isFocused()
-      ? findWikilinkBeforeCursor(editor.prosemirrorState)
-      : null,
-  })
+function focusedWikilink(editor: Editor) {
+  if (!editor.isEditable || !editor.isFocused()) return null
+  return findWikilinkBeforeCursor(editor.prosemirrorState)
+}
 
+function useWikilinkEditSession(editor: Editor) {
+  const [session, setSession] = useState<WikilinkEditSession | null>(null)
+  const liveSession = useEditorState({
+    editor,
+    selector: ({ editor }) => editor.prosemirrorState.doc === session?.document ? session : null,
+  })
   const onOpenChange = (open: boolean) => {
     const next = open ? startWikilinkEdit(editor.prosemirrorState) : null
     setSession(next)
     if (next) trackEvent('wikilink_edit_started', { link_kind: next.target.includes('#') ? 'heading' : 'note' })
   }
-
   const choose = useCallback<ChooseWikilinkTarget>((target) => {
     const view = editor.prosemirrorView
-    if (!session || !view) return false
+    if (!session || !view || !editor.isEditable) return false
     const entries = _wikilinkEntriesRef.current
     const formatted = wikilinkTargetInOriginalForm({
       entries,
@@ -97,6 +103,16 @@ export function WikilinkEditController({ locale, getItems }: { locale: AppLocale
     if (transaction && formatted !== session.target) view.dispatch(transaction)
     return transaction !== null
   }, [editor, session])
+  return { session: liveSession, onOpenChange, choose }
+}
+
+export function WikilinkEditController({ locale, getItems }: { locale: AppLocale; getItems: GetRetargetItems }) {
+  const editor = useBlockNoteEditor()
+  const Components = useComponentsContext()
+  const label = createTranslator(locale)('editor.linkAction.edit')
+  const { session, onOpenChange, choose } = useWikilinkEditSession(editor)
+  const menuShown = useExtensionState(SuggestionMenu, { selector: (state) => Boolean(state?.show) })
+  const link = useEditorState({ editor, selector: ({ editor }) => focusedWikilink(editor) })
 
   const anchor = session ?? (menuShown ? null : link)
   if (!Components) return null

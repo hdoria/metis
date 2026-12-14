@@ -24,6 +24,7 @@ module.exports = ({ config }) => withSentry({
 
 // Android store profiles (eas.json) build Android only, so they keep the iOS config unchanged.
 const ANDROID_RELEASE_PROFILES = ['android-preview', 'android-production']
+const DEFAULT_IOS_PROFILES = ['development', ...ANDROID_RELEASE_PROFILES]
 
 // Plugin options are part of every platform's runtime fingerprint, so Android-only options stay on the
 // Android store profiles; otherwise they would change the iOS runtime without any iOS native change.
@@ -35,8 +36,8 @@ function buildProperties() {
 }
 
 function iosBuildConfiguration(ios) {
-  const profile = process.env.METIS_BUILD_PROFILE
-  if (profile === undefined || profile === 'development' || ANDROID_RELEASE_PROFILES.includes(profile)) return ios
+  const profile = process.env.METIS_BUILD_PROFILE ?? 'development'
+  if (DEFAULT_IOS_PROFILES.includes(profile)) return ios
   if (profile === 'ota-validation') return { ...ios, bundleIdentifier: 'io.github.hdoria.metis.mobile.ota-validation' }
   const distribution = { testflight: 'testflight', production: 'store' }[profile]
   if (!distribution) {

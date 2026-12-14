@@ -345,7 +345,7 @@ A rename pulled from git carries the open document along with its `docId` and it
 
 `GET /v1/ai/capabilities` returns `{ "available": true, "provider": "…", "model": "…" }` only to the server bearer credential when the operator enabled AI. Other authenticated sessions see `{ "available": false }`.
 
-`POST /v1/ai/chat` accepts `message`, the displayed `provider` and `model`, and optional `systemPrompt`. The same server bearer is required. A provider or model change returns `409` before the server shares any content. The response is `text/event-stream` with one JSON `data:` event per frame (`TextDelta`, `Done`, or `Error`). A failed or incomplete provider response does not count as a completed turn. The server accepts one in-flight turn, bounds the body, and cancels the upstream request if the browser disconnects. Neither the key nor a raw provider error is sent back. See [ADR 0020](../adr/0020-web-ai-uses-the-vault-server.md).
+`POST /v1/ai/chat` accepts `message`, the displayed `provider` and `model`, and optional `systemPrompt`. The same server bearer is required. A provider or model change returns `412` before the server shares any content. The response is `text/event-stream` with one JSON `data:` event per frame (`TextDelta`, `Done`, or `Error`). A failed or incomplete provider response does not count as a completed turn. The server accepts one in-flight turn, bounds the body, and cancels the upstream request if the browser disconnects. Neither the key nor a raw provider error is sent back. See [ADR 0020](../adr/0020-web-ai-uses-the-vault-server.md).
 
 ## Version history
 

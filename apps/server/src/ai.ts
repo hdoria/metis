@@ -1,4 +1,6 @@
 import type { AiChatRequest, AiChatStreamEvent, AiProviderKind } from '../../../packages/protocol/src/index.ts'
+import { readSseData, SseLimitError } from '../../../packages/protocol/src/sse.ts'
+import { aiProviderEvent } from './aiProviderEvents.ts'
 import type { AiConfig } from './config.ts'
 import { VaultError } from './errors.ts'
 
@@ -31,29 +33,18 @@ export const DEFAULT_AI_CHAT_LIMITS: AiChatLimits = {
   maxSystemPromptChars: 80_000,
 }
 
-export interface AiChatOptions {
-  limits?: Partial<AiChatLimits>
-  /** Test-only seam: the production path always uses the global `fetch`. */
-  fetchImpl?: typeof fetch
-}
-
 function invalidRequest(message: string): VaultError {
   return new VaultError(400, 'invalid_request', message)
 }
 
-/** Refuses an oversized or empty turn before any provider is called or any SSE header is sent. */
-export function validateAiChatRequest(request: AiChatRequest, limits: AiChatLimits): void {
-  if (typeof request.message !== 'string' || request.message.trim() === '') {
-    throw invalidRequest('message is required')
-  }
-  if (request.message.length > limits.maxMessageChars) {
+/** The route has checked the JSON field types before these limits are evaluated. */
+export function validateAiChatRequest(turn: AiChatRequest, limits: AiChatLimits): void {
+  if (turn.message.trim() === '') throw invalidRequest('message is required')
+  if (turn.message.length > limits.maxMessageChars) {
     throw invalidRequest(`message must be at most ${limits.maxMessageChars} characters`)
   }
-  if (request.systemPrompt !== undefined) {
-    if (typeof request.systemPrompt !== 'string') throw invalidRequest('systemPrompt must be a string')
-    if (request.systemPrompt.length > limits.maxSystemPromptChars) {
-      throw invalidRequest(`systemPrompt must be at most ${limits.maxSystemPromptChars} characters`)
-    }
+  if ((turn.systemPrompt?.length ?? 0) > limits.maxSystemPromptChars) {
+    throw invalidRequest(`systemPrompt must be at most ${limits.maxSystemPromptChars} characters`)
   }
 }
 
@@ -107,162 +98,82 @@ function providerCall(config: AiConfig, request: AiChatRequest, url: string): Pr
   return config.provider === 'anthropic' ? anthropicCall(config, request, url) : openAiCompatibleCall(config, request, url)
 }
 
-/** One SSE event's `data:` lines, joined as the spec requires, decoded as JSON; a non-JSON or `[DONE]` payload is null. */
-function parsedEventData(block: string): Record<string, unknown> | null {
-  const lines = block.split('\n').filter((line) => line.startsWith('data:'))
-  if (lines.length === 0) return null
-  const data = lines.map((line) => line.slice(5).trimStart()).join('\n')
-  if (data === '[DONE]') return null
-  try {
-    const parsed: unknown = JSON.parse(data)
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null
-  } catch {
-    return null
-  }
+type EmitAiEvent = (event: AiChatStreamEvent) => void
+
+interface AiChatStreamOptions {
+  config: AiConfig
+  turn: AiChatRequest
+  onEvent: EmitAiEvent
+  signal?: AbortSignal
+  fetchImpl?: typeof fetch
+  log?: (message: string) => void
 }
 
-/** Thrown by `sseEvents` when the provider's raw bytes, framing included, pass `maxBytes` before any event closes. */
-export class StreamTooLarge extends Error {}
-
-/**
- * Splits a decoded SSE byte stream into events on a blank line, carrying the remainder to the
- * next chunk. `\r\n` is normalized to `\n` first, so a provider that frames with CRLF (as the
- * SSE spec allows) still delimits correctly. Every byte read counts against `maxBytes`, not only
- * the bytes of an eventual text delta, so a provider cannot exhaust memory before producing one.
- */
-async function* sseEvents(body: AsyncIterable<Uint8Array>, maxBytes: number): AsyncGenerator<Record<string, unknown>> {
-  const decoder = new TextDecoder()
-  let buffer = ''
-  let total = 0
-  for await (const chunk of body) {
-    total += chunk.byteLength
-    if (total > maxBytes) throw new StreamTooLarge()
-    buffer += decoder.decode(chunk, { stream: true }).replaceAll('\r\n', '\n')
-    let boundary = buffer.indexOf('\n\n')
-    while (boundary !== -1) {
-      const data = parsedEventData(buffer.slice(0, boundary))
-      if (data) yield data
-      buffer = buffer.slice(boundary + 2)
-      boundary = buffer.indexOf('\n\n')
-    }
-  }
-}
-
-/** Anthropic's `content_block_delta`/`message_stop`/`error` events, or an OpenAI-shaped `choices[0].delta.content`. */
-function textDeltaOf(event: Record<string, unknown>): string | null {
-  const anthropicDelta = event.delta as Record<string, unknown> | undefined
-  if (event.type === 'content_block_delta' && anthropicDelta?.type === 'text_delta' && typeof anthropicDelta.text === 'string') {
-    return anthropicDelta.text
-  }
-  const choices = event.choices as Array<Record<string, unknown>> | undefined
-  const openAiDelta = choices?.[0]?.delta as Record<string, unknown> | undefined
-  if (typeof openAiDelta?.content === 'string') return openAiDelta.content
-  return null
-}
-
-function isDone(event: Record<string, unknown>): boolean {
-  if (event.type === 'message_stop') return true
-  const choices = event.choices as Array<Record<string, unknown>> | undefined
-  return typeof choices?.[0]?.finish_reason === 'string'
-}
-
-function isProviderError(event: Record<string, unknown>): boolean {
-  return event.type === 'error'
-}
-
-function tooLarge(): AiChatStreamEvent {
-  return { kind: 'Error', message: 'the reply was too long and was cut off' }
-}
-
-function sanitizedProviderError(status: number): AiChatStreamEvent {
-  if (status === 401 || status === 403) return { kind: 'Error', message: 'the configured provider credentials were refused' }
-  if (status === 429) return { kind: 'Error', message: 'the configured provider is rate-limiting this server' }
-  return { kind: 'Error', message: 'the configured provider is unavailable' }
-}
-
-function networkError(aborted: boolean): AiChatStreamEvent {
-  return { kind: 'Error', message: aborted ? 'the provider took too long to answer' : 'the configured provider could not be reached' }
-}
-
-/**
- * Streams one chat turn. Never throws: a request or provider failure is reported as an `Error`
- * event, so the caller (already answering with SSE headers) can simply end the response after.
- * `log`, when given, is told only the provider kind and an HTTP status or generic failure kind —
- * never the message, the prompt or the key.
- */
 function incomplete(): AiChatStreamEvent {
-  return { kind: 'Error', message: 'the configured provider closed the connection early' }
+  return { kind: 'Error', message: 'the configured provider did not complete a reply' }
 }
 
-export async function streamAiChat(
-  config: AiConfig,
-  request: AiChatRequest,
-  onEvent: (event: AiChatStreamEvent) => void,
-  options: AiChatOptions = {},
-  externalSignal?: AbortSignal,
-  log?: (message: string) => void,
-): Promise<void> {
-  // An already-aborted signal never fires its 'abort' event again, so it must be checked up
-  // front: the turn was cancelled (or the connection already gone) before this ever started.
-  if (externalSignal?.aborted) {
-    onEvent(networkError(true))
+const RESPONSE_ERRORS = new Map([
+  [401, 'the configured provider credentials were refused'],
+  [403, 'the configured provider credentials were refused'],
+  [429, 'the configured provider is rate-limiting this server'],
+])
+
+async function forwardReply(body: ReadableStream<Uint8Array>, emit: EmitAiEvent): Promise<void> {
+  let answered = false
+  for await (const data of readSseData(body, DEFAULT_AI_CHAT_LIMITS.maxResponseBytes)) {
+    const event = aiProviderEvent(data)
+    if (!event) continue
+    if (event.kind === 'TextDelta') {
+      answered ||= event.text.trim().length > 0
+      emit(event)
+      continue
+    }
+    emit(event.kind === 'Done' && !answered ? incomplete() : event)
     return
   }
+  emit(incomplete())
+}
 
-  const limits = { ...DEFAULT_AI_CHAT_LIMITS, ...options.limits }
-  const fetchImpl = options.fetchImpl ?? fetch
-  const url = OFFICIAL_ENDPOINTS[config.provider]
-  const call = providerCall(config, request, url)
+function turnSignal(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(DEFAULT_AI_CHAT_LIMITS.timeoutMs)
+  return signal ? AbortSignal.any([signal, timeout]) : timeout
+}
 
-  const controller = new AbortController()
-  const forwardAbort = () => controller.abort()
-  externalSignal?.addEventListener('abort', forwardAbort, { once: true })
-  const timeout = setTimeout(forwardAbort, limits.timeoutMs)
+function streamFailure(error: unknown, signal: AbortSignal): AiChatStreamEvent {
+  if (error instanceof SseLimitError) return { kind: 'Error', message: 'the provider reply exceeded the response limit' }
+  if (signal.aborted) return { kind: 'Error', message: 'the provider took too long to answer' }
+  return { kind: 'Error', message: 'the configured provider could not be reached' }
+}
 
-  let sawDone = false
-  let sawText = false
+async function providerResponse(options: AiChatStreamOptions, signal: AbortSignal): Promise<Response> {
+  const { config, turn, fetchImpl = fetch } = options
+  const call = providerCall(config, turn, OFFICIAL_ENDPOINTS[config.provider])
+  return fetchImpl(call.url, {
+    method: 'POST',
+    headers: call.headers,
+    body: JSON.stringify(call.body),
+    signal,
+    redirect: 'error',
+  })
+}
+
+async function rejectProviderResponse(response: Response, options: AiChatStreamOptions): Promise<void> {
+  await response.body?.cancel().catch(() => undefined)
+  options.log?.(`ai chat: ${options.config.provider} answered ${response.status}`)
+  options.onEvent({ kind: 'Error', message: RESPONSE_ERRORS.get(response.status) ?? 'the configured provider is unavailable' })
+}
+
+export async function streamAiChat(options: AiChatStreamOptions): Promise<void> {
+  const signal = turnSignal(options.signal)
   try {
-    const response = await fetchImpl(call.url, {
-      method: 'POST',
-      headers: call.headers,
-      body: JSON.stringify(call.body),
-      signal: controller.signal,
-      // Never follow a redirect: the destination is fixed (ADR 0020's four providers), and a
-      // redirected request would carry the key to wherever the response pointed it.
-      redirect: 'error',
-    })
-    if (!response.ok || !response.body) {
-      await response.body?.cancel().catch(() => undefined)
-      log?.(`ai chat: ${config.provider} answered ${response.status}`)
-      onEvent(sanitizedProviderError(response.status))
-      return
-    }
-    for await (const event of sseEvents(response.body as unknown as AsyncIterable<Uint8Array>, limits.maxResponseBytes)) {
-      if (isProviderError(event)) {
-        log?.(`ai chat: ${config.provider} sent a stream error`)
-        onEvent({ kind: 'Error', message: 'the configured provider reported an error' })
-        return
-      }
-      const text = textDeltaOf(event)
-      if (text) {
-        sawText ||= text.trim().length > 0
-        onEvent({ kind: 'TextDelta', text })
-      }
-      if (isDone(event)) {
-        sawDone = true
-        break
-      }
-    }
-    onEvent(sawDone && sawText ? { kind: 'Done' } : incomplete())
+    signal.throwIfAborted()
+    const response = await providerResponse(options, signal)
+    if (!response.ok) return await rejectProviderResponse(response, options)
+    if (!response.body) return options.onEvent(incomplete())
+    await forwardReply(response.body, options.onEvent)
   } catch (error) {
-    if (error instanceof StreamTooLarge) {
-      onEvent(tooLarge())
-    } else {
-      log?.(`ai chat: ${config.provider} request failed`)
-      onEvent(networkError(controller.signal.aborted && error instanceof Error && error.name === 'AbortError'))
-    }
-  } finally {
-    clearTimeout(timeout)
-    externalSignal?.removeEventListener('abort', forwardAbort)
+    options.log?.(`ai chat: ${options.config.provider} request failed`)
+    options.onEvent(streamFailure(error, signal))
   }
 }

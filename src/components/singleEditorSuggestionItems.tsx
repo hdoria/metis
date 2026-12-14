@@ -189,6 +189,10 @@ function matchedWikilinkItems(
   )
 }
 
+function canOfferNoteCreation(query: string, trigger: WikilinkAutocompleteTrigger): boolean {
+  return query !== '' && trigger === '[['
+}
+
 function useWikilinkSuggestionItems(
   options: SuggestionMenuItemsOptions,
   createNoteLabel: (title: string) => string,
@@ -217,12 +221,8 @@ function useWikilinkSuggestionItems(
         vaultPath,
       }, normalizedQuery, triggerCharacter)
       if (!matchedItems) return null
-      if (
-        !normalizedQuery
-        || !sourceEntry
-        || triggerCharacter !== '[['
-        || resolveEntry(entries, normalizedQuery, sourceEntry)
-      ) return matchedItems
+      if (!canOfferNoteCreation(normalizedQuery, triggerCharacter)) return matchedItems
+      if (!sourceEntry || resolveEntry(entries, normalizedQuery, sourceEntry)) return matchedItems
 
       return [
         ...matchedItems.slice(0, WIKILINK_AUTOCOMPLETE_RESULT_LIMIT - 1),
@@ -230,9 +230,11 @@ function useWikilinkSuggestionItems(
           normalizedQuery,
           createNoteLabel(normalizedQuery),
           () => {
-            if (choose && !choose(normalizedQuery)) return
-            if (!choose) insertWikilink(normalizedQuery, triggerCharacter)
-            onNavigateWikilink(normalizedQuery)
+            const selected = choose ?? ((target: string) => {
+              insertWikilink(target, triggerCharacter)
+              return true
+            })
+            if (selected(normalizedQuery)) onNavigateWikilink(normalizedQuery)
           },
         ),
       ]
