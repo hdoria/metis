@@ -6,7 +6,7 @@ import SiteFooter from './SiteFooter'
 const asset = (path: string) => `${import.meta.env.BASE_URL}${path}`
 const home = import.meta.env.BASE_URL
 
-export const PRIVACY_UPDATED = '22 de novembro de 2026'
+export const PRIVACY_UPDATED = '14 de dezembro de 2026'
 export const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
   'https://www.googleapis.com/auth/calendar.events.readonly',
@@ -36,7 +36,7 @@ export default function PrivacyPage() {
       <main id="main" className="legal-page page-width">
         <p className="eyebrow">Atualizada em {PRIVACY_UPDATED}</p>
         <h1>Privacidade</h1>
-        <p className="legal-intro">O Métis guarda suas notas numa pasta do seu computador. Eu não tenho servidor com as suas notas, e o app não tem conta de usuário. Esta página lista o que pode sair do seu aparelho, quando isso acontece e pra onde vai.</p>
+        <p className="legal-intro">O Métis guarda suas notas numa pasta do seu aparelho. No navegador, suas notas ficam no servidor que você escolheu. Eu não hospedo seus acervos, e o app não tem conta de usuário. Esta página lista o que pode sair do seu aparelho, quando isso acontece e pra onde vai.</p>
 
         <Section id="responsavel" title="Quem responde pelos seus dados">
           <p>O Métis é mantido por mim, Hugo Dória, pessoa física. Sou o controlador dos dados descritos aqui, nos termos da Lei Geral de Proteção de Dados (Lei 13.709/2018).</p>
@@ -48,7 +48,7 @@ export default function PrivacyPage() {
             <li>Suas notas, anexos e o histórico do Git ficam na pasta que você escolheu.</li>
             <li>As configurações ficam em <code>~/.config/io.github.hdoria.metis</code>. Um cache com o caminho, o título, as propriedades e um trecho inicial de cada nota fica em <code>~/.metis/cache</code>.</li>
             <li>Se você salvar no app uma chave de provedor de IA, ela vai pra um arquivo dessa pasta de configurações. No macOS e no Linux, só o seu usuário do sistema consegue ler esse arquivo.</li>
-            <li>No celular, o acesso ao GitHub fica no cofre seguro do sistema (o Keychain, no iPhone).</li>
+            <li>No celular, o acesso ao GitHub fica no cofre seguro do iPhone ou do Android.</li>
           </ul>
         </Section>
 
@@ -62,6 +62,7 @@ export default function PrivacyPage() {
           <h3>Inteligência artificial</h3>
           <p>A IA vem ligada no app. Nada sai do seu aparelho até você escolher um modelo e mandar uma mensagem.</p>
           <p>Com Ollama ou LM Studio, tudo roda no seu computador. Com OpenAI, Anthropic, Google Gemini, OpenRouter ou um endereço que você configurar, o pedido vai direto do seu aparelho pro provedor, com a sua chave. Vão junto a nota aberta, as abas abertas, a lista de notas, um resumo do acervo e as notas que você citar na conversa. A política de privacidade do provedor vale pra esse conteúdo.</p>
+          <p>No navegador, quem administra o servidor do acervo escolhe o modelo e guarda a chave. Quando você manda uma mensagem, esse servidor envia a conversa, a nota aberta e as notas que você citou pro provedor. A tela avisa qual provedor recebe esse conteúdo.</p>
           <p>Agentes de terminal, como Claude Code e Codex, rodam com a sua própria conta, dentro da pasta do acervo. Se você ligar as mensagens de commit feitas por IA, as mudanças dos arquivos vão pro modelo escolhido.</p>
 
           <h3>Sincronização com Git</h3>
