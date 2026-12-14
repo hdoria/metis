@@ -40,6 +40,14 @@ it('enables the supported scene lifecycle for native builds', () => {
   }])
 })
 
+it.each(['android-preview', 'android-production'])('keeps Android-only build options on the %s profile', (profile) => {
+  vi.stubEnv('METIS_BUILD_PROFILE', profile)
+  expect(configuredApp().plugins).toContainEqual(['expo-build-properties', {
+    ios: { enableSceneSupport: true },
+    android: { enablePngCrunchInReleaseBuilds: false },
+  }])
+})
+
 it('preserves other config plugins when enabling scene support', () => {
   const config = { ...structuredClone(manifest.expo), plugins: ['expo-asset'] }
   expect(configure({ config }).plugins).toContain('expo-asset')
@@ -144,4 +152,55 @@ it('keeps JavaScript-only validation markers out of the native fingerprint confi
   vi.stubEnv('EXPO_PUBLIC_OTA_VALIDATION_MARKER', 'update-b')
   expect(JSON.stringify(configuredApp())).toBe(JSON.stringify(embedded))
   expect(embedded.extra?.otaValidationMarker).toBeUndefined()
+})
+
+function androidRelease(profile: 'android-preview' | 'android-production') {
+  vi.stubEnv('METIS_BUILD_PROFILE', profile)
+  return configuredApp()
+}
+
+it('uses the permanent Android application ID only for Android release profiles', () => {
+  expect(configuredApp().android?.package).toBe('io.github.hdoria.metis.mobile.dev')
+  for (const profile of ['android-preview', 'android-production'] as const) {
+    const app = androidRelease(profile)
+    expect(app.android?.package).toBe('io.github.hdoria.metis.mobile')
+    expect(app.android?.blockedPermissions).toContain('android.permission.SYSTEM_ALERT_WINDOW')
+    expect(app.android?.versionCode).toBeUndefined()
+    expect(app.ios?.bundleIdentifier).toBe('io.github.hdoria.metis.mobile.dev')
+    expect(app.updates).toEqual({ enabled: false })
+  }
+})
+
+it('keeps the development Android build free of release-only changes', () => {
+  vi.stubEnv('METIS_BUILD_PROFILE', 'development')
+  const app = configuredApp()
+  expect(app.android?.package).toBe('io.github.hdoria.metis.mobile.dev')
+  expect(app.android?.blockedPermissions).toBeUndefined()
+})
+
+it('uses safe Android adaptive icon layers on the brand background', () => {
+  expect(manifest.expo.android?.adaptiveIcon).toEqual({
+    foregroundImage: './assets/android-foreground.png',
+    monochromeImage: './assets/android-monochrome.png',
+    backgroundColor: '#17463F',
+  })
+})
+
+it('keeps the TestFlight bundle ID and build number rule', () => {
+  const app = testFlight('42')
+  expect(app.ios?.bundleIdentifier).toBe('io.github.hdoria.metis.mobile')
+  expect(app.ios?.buildNumber).toBe('42')
+  expect(app.android?.package).toBe('io.github.hdoria.metis.mobile.dev')
+})
+
+it('defines EAS Android profiles with a remote auto-incremented versionCode', () => {
+  const eas = require('../../eas.json')
+  expect(eas.cli.appVersionSource).toBe('remote')
+  expect(eas.build.preview.android.buildType).toBe('apk')
+  expect(eas.build.preview.autoIncrement).toBe(true)
+  expect(eas.build.preview.env.METIS_BUILD_PROFILE).toBe('android-preview')
+  expect(eas.build.production.android.buildType).toBe('app-bundle')
+  expect(eas.build.production.autoIncrement).toBe(true)
+  expect(eas.build.production.env.METIS_BUILD_PROFILE).toBe('android-production')
+  expect(eas.build.development.env.METIS_BUILD_PROFILE).toBe('development')
 })

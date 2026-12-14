@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
 
-const { fileHookTransform, sourceSkips } = createRequire(import.meta.url)('../fingerprint.config.js')
+const { fileHookTransform, ignorePaths, sourceSkips } = createRequire(import.meta.url)('../fingerprint.config.js')
 const source = { type: 'contents', id: 'expoConfig' }
 function configuration(channel) {
   return { ios: { bundleIdentifier: 'io.github.hdoria.metis.mobile', infoPlist: { UIFileSharingEnabled: true } },
@@ -21,6 +21,10 @@ test('Alpha and Stable routing share compatibility without changing app configur
 
 test('build versions use Expo’s supported skip while preserving its default script skip', () => {
   assert.deepEqual(sourceSkips, ['ExpoConfigVersions', 'PackageJsonAndroidAndIosScriptsIfNotContainRun'])
+})
+
+test('ignores only the EAS cloud build file, which iOS binaries are not built from', () => {
+  assert.deepEqual(ignorePaths, ['eas.json'])
 })
 
 for (const channel of ['ota-validation', 'development', 'unknown']) {
@@ -52,6 +56,15 @@ for (const change of [
     assert.notEqual(transformed(config), before)
   })
 }
+
+test('the Android launcher icon does not change the shared runtime configuration', () => {
+  const config = { ...configuration('alpha'), android: { package: 'io.github.hdoria.metis.mobile' } }
+  const before = transformed(config)
+  const original = structuredClone(config)
+  config.android.adaptiveIcon = { foregroundImage: './assets/android-foreground.png', backgroundColor: '#17463F' }
+  assert.equal(transformed(config), before)
+  assert.notEqual(transformed({ ...original, android: { package: 'different.app' } }), before)
+})
 
 test('does not normalize other source contents or file buffers', () => {
   const chunk = Buffer.from('native source')

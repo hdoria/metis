@@ -20,7 +20,12 @@
       }
     },
     "android": {
-      "package": "io.github.hdoria.metis.mobile.dev"
+      "package": "io.github.hdoria.metis.mobile.dev",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/android-foreground.png",
+        "monochromeImage": "./assets/android-monochrome.png",
+        "backgroundColor": "#17463F"
+      }
     },
     "web": {
       "bundler": "metro"
