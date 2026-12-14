@@ -58,16 +58,16 @@ export const expoWorkspaceFileSystem: ExpoWorkspaceFileSystem = {
 	createDirectory: (rootUri, relativePath) => {
 		const normalizedPath = requireWorkspaceWritePath(relativePath);
 
-		workspaceDirectory(expoFileSystem(), rootUri, normalizedPath).create({
+		return workspaceDirectory(expoFileSystem(), rootUri, normalizedPath).create({
 			idempotent: true,
 			intermediates: true,
 		});
 	},
 	deleteDirectory: (rootUri, relativePath) => {
-		deleteWorkspaceEntry(rootUri, relativePath, true);
+		return deleteWorkspaceEntry(rootUri, relativePath, true);
 	},
 	deleteTextFile: (rootUri, relativePath) => {
-		deleteWorkspaceEntry(rootUri, relativePath, false);
+		return deleteWorkspaceEntry(rootUri, relativePath, false);
 	},
 	moveDirectory: (rootUri, fromRelativePath, toRelativePath) => {
 		return moveWorkspaceEntry(rootUri, fromRelativePath, toRelativePath, true);
@@ -213,7 +213,7 @@ function deleteWorkspaceEntry(
 	const entry = directory
 		? workspaceDirectory(module, rootUri, normalizedPath)
 		: workspaceFile(module, rootUri, normalizedPath);
-	if (entry.exists) entry.delete();
+	if (entry.exists) return entry.delete();
 }
 
 function readDirectoryFiles(

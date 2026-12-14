@@ -1,5 +1,12 @@
 import { expect, it, vi } from "vitest";
 
+const nativeEntryChange = vi.hoisted(() => vi.fn());
+
+vi.mock("./workspaceEntryRecovery", () => ({
+	changeNativeWorkspaceEntry: nativeEntryChange,
+	nativeWorkspaceViewDeleter: () => undefined,
+}));
+
 const recovery = vi.hoisted(() => vi.fn(() => false));
 
 vi.mock("./workspaceTextRecovery", () => ({
@@ -22,10 +29,23 @@ vi.mock("./mobileVaultConfig", () => ({
 }));
 
 import {
+	expoWorkspaceFileSystem,
 	localVaultFile,
 	readWorkspaceFileIndex,
 	readWorkspaceTextFileAsync,
 } from "./expoWorkspaceFileSystem";
+
+it("returns native delete completion to the workspace write queue", async () => {
+	const completion = Promise.resolve();
+	nativeEntryChange.mockReturnValue(completion);
+	const root = "file:///vault";
+
+	expect(expoWorkspaceFileSystem.deleteTextFile(root, "note.md")).toBe(completion);
+	expect(expoWorkspaceFileSystem.deleteDirectory(root, "folder")).toBe(completion);
+	expect(nativeEntryChange).toHaveBeenNthCalledWith(1, root, { path: "note.md", directory: false });
+	expect(nativeEntryChange).toHaveBeenNthCalledWith(2, root, { path: "folder", directory: true });
+	await completion;
+});
 
 it("retains the UTF-8 BOM of a saved View for the write precondition", () => {
 	const source = "\uFEFFname: Projects\n";
