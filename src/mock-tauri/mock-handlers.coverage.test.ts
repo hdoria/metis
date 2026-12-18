@@ -24,6 +24,12 @@ const EXPECTED_SAVED_MOCK_SETTINGS = {
   automatic_update_checks_enabled: null,
   theme_mode: null,
   date_display_format: null,
+  first_day_of_week: null,
+  editor_font_family: null,
+  editor_font_size: null,
+  code_block_font_family: null,
+  code_block_font_size: null,
+  editor_tab_indent_width: null,
   always_show_scrollbars: null,
   note_width_mode: null,
   sidebar_type_pluralization_enabled: null,
@@ -44,6 +50,7 @@ const EXPECTED_SAVED_MOCK_SETTINGS = {
 describe('mockHandlers coverage', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
+    localStorage.removeItem('metis:browser-editor-preferences')
   })
 
   it('renames a note, updates its frontmatter title, and rewrites backlinks', async () => {
@@ -194,6 +201,22 @@ describe('mockHandlers coverage', () => {
     })
 
     expect(mockHandlers.get_settings()).toEqual(EXPECTED_SAVED_MOCK_SETTINGS)
+  })
+
+  it('restores browser editor preferences after reloading the app', async () => {
+    const { mockHandlers } = await loadHandlers()
+    const preferences = {
+      first_day_of_week: 'monday' as const,
+      editor_font_family: 'Georgia',
+      editor_font_size: 18,
+      code_block_font_family: 'Monaco',
+      code_block_font_size: 14,
+      editor_tab_indent_width: 4,
+    }
+    mockHandlers.save_settings({ settings: { ...mockHandlers.get_settings(), ...preferences } })
+
+    const reloaded = await loadHandlers()
+    expect(reloaded.mockHandlers.get_settings()).toMatchObject(preferences)
   })
 
   it('keeps saved vault lists isolated from caller mutations', async () => {
