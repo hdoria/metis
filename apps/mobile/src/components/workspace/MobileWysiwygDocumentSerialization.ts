@@ -78,8 +78,7 @@ function shouldSkipUnchangedInitialSerialization({
 
 	const normalizedMarkdown = normalizeInitialBodySpacing(markdown);
 	if (
-		initialSerializedMarkdown !== null &&
-		initialSerializedMarkdown !== undefined &&
+		typeof initialSerializedMarkdown === "string" &&
 		normalizeInitialBodySpacing(initialSerializedMarkdown) === normalizedMarkdown
 	) {
 		return true;

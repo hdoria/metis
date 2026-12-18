@@ -28,6 +28,11 @@ import type { ActiveVault } from "./useManagedVaultCatalog";
 export type VaultTask = () => Promise<
 	ActiveVault | null | "cancelled" | "unchanged"
 >;
+function isActiveCatalogVault(active: ActiveVault, id: string) {
+  const { git, selection } = active;
+  return [git?.id, selection?.catalogVaultId, selection?.vaultAlias].includes(id);
+}
+
 type CatalogActionsContext<Result> = {
 	active: ActiveVault;
 	catalog: { vaults: readonly ManagedGitVault[]; reload: () => Promise<void> };
@@ -63,23 +68,20 @@ export function createMobileVaultCatalogActions<Result>(
 			});
 			return { selection: await prepareNativeWorkspace(selection), git: null };
 		});
-	const forget = (id: string, confirmed: ManagedForgetImpact, onChanged: (impact: ManagedForgetImpact) => void) =>
+	const forget = (id: string, confirmed: ManagedForgetImpact, onResult: (impact: ManagedForgetImpact | null) => void) =>
 		perform(async () => {
 			const kind = catalog.vaults.some((vault) => vault.id === id)
 				? "git"
 				: "local";
-			const isActive =
-				active.git?.id === id ||
-				active.selection?.catalogVaultId === id ||
-				active.selection?.vaultAlias === id;
-			const changed = await forgetManagedVault(id, confirmed);
+      const changed = await forgetManagedVault(id, confirmed);
       if (changed) {
-        onChanged(changed);
+        onResult(changed);
         return "cancelled";
       }
 			await catalog.reload();
 			capture({ name: "mobile_vault_catalog_used", action: "forget", kind });
-			return isActive ? { selection: null, git: null } : "unchanged";
+			onResult(null);
+      return isActiveCatalogVault(active, id) ? { selection: null, git: null } : "unchanged";
 		});
 	const clone = async (url: string) => {
 		await perform(() =>

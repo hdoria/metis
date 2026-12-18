@@ -26,6 +26,7 @@ async function clonedVault() {
   await mkdir(seed)
   await git.init({ fs, dir: seed, defaultBranch: 'main' })
   await writeFile(join(seed, 'note.md'), '# Initial\n')
+  await writeFile(join(seed, '.gitignore'), 'local-only/\n')
   await createGitVault({ fs, dir: seed }).checkpoint(author)
   execFileSync('git', ['-C', seed, 'push', remote, 'main'], gitProcessOptions)
   const server = await startGitTestServer(root)
@@ -49,6 +50,13 @@ it('reports edits that are on disk but not committed, and new files', async () =
   await writeFile(join(phone.dir, 'note.md'), '# Initial\n')
   expect(await gitVaultHasPendingChanges(phone)).toBe(false)
   await writeFile(join(phone.dir, 'new.md'), '# New\n')
+  expect(await gitVaultHasPendingChanges(phone)).toBe(true)
+})
+
+it('warns about ignored files stored only inside the app copy', async () => {
+  const { phone } = await clonedVault()
+  await mkdir(join(phone.dir, 'local-only'))
+  await writeFile(join(phone.dir, 'local-only', 'draft.md'), '# Local draft\n')
   expect(await gitVaultHasPendingChanges(phone)).toBe(true)
 })
 

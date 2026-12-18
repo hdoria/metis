@@ -13,7 +13,7 @@ The mobile app keeps two kinds of vault copies in its own sandbox: Git clones un
 
 Cloning a repository that the catalog already holds, with its `.git` still present, reopens that copy instead of cloning again. Removing a Git vault or an app-made imported copy deletes the copy along with the catalog entry. The app never deletes a linked folder or any directory outside `Git Vaults/` and `Local Vaults/local-<id>`.
 
-Before the confirmation, the app reads what removal would lose. A Git copy counts as having pending work when it has uncommitted edits, commits missing from the last known `origin` tip, a detached HEAD, or history it cannot read. An imported copy always counts as pending because it has no remote. Pending copies get wording that names the loss and a "Delete changes and remove vault" button. The check is local and trusts the remote refs left by the last fetch or push. The app checks again under the workspace lock before deleting and asks for a new confirmation if pending work appeared in the meantime.
+Before the confirmation, the app reads what removal would lose. A Git copy counts as having pending work when it has uncommitted edits, ignored files stored only on the device, commits missing from the last known `origin` tip, a detached HEAD, or history it cannot read. An imported copy always counts as pending because it has no remote. Pending copies get wording that names the loss and a "Delete changes and remove vault" button. The check is local and trusts the remote refs left by the last fetch or push. The app checks again under the workspace lock before deleting and asks for a new confirmation if pending work appeared in the meantime.
 
 ## Consequences
 

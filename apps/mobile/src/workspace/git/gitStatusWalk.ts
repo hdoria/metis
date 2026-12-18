@@ -13,6 +13,7 @@ export type GitStatusEntry = {
 
 type GitStatusOptions = {
 	refresh?: boolean;
+	includeIgnored?: boolean;
 	stopIf: () => boolean;
 	visit: (entry: GitStatusEntry) => Promise<void> | void;
 };
@@ -24,7 +25,7 @@ type GitWalkRecord = {
 
 export async function walkGitStatus(
 	context: GitVaultContext,
-	{ refresh = false, stopIf, visit }: GitStatusOptions,
+	{ refresh = false, includeIgnored = false, stopIf, visit }: GitStatusOptions,
 ) {
 	const unicodeEntries: GitWalkRecord[] = [];
 	await git.walk({
@@ -32,8 +33,9 @@ export async function walkGitStatus(
 		trees: [git.TREE({ ref: "HEAD" }), git.WORKDIR({ refresh }), git.STAGE()],
 		iterate: serially(stopIf),
 		map: async (filepath, entries) => {
+			if (filepath === ".git") return null;
 			const record = await toGitStatusEntry(filepath, entries);
-			if (await isIgnoredUntracked(context, record)) return null;
+			if (!includeIgnored && await isIgnoredUntracked(context, record)) return null;
 			if (containsUnicode(filepath)) {
 				unicodeEntries.push({ filepath, entries });
 				return record.gitlink ? null : undefined;

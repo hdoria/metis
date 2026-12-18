@@ -5,17 +5,18 @@ import type { GitVaultContext } from "./gitVault";
 type GitWorkingTreeChange = { filepath: string; deleted: boolean };
 
 /** Read-only guard; the library still owns stat/OID/ignore semantics. */
-export async function hasGitWorkingTreeChanges(context: GitVaultContext) {
-	return (await scanChanges(context, true)).length > 0;
+export async function hasGitWorkingTreeChanges(context: GitVaultContext, options: { includeIgnored?: boolean } = {}) {
+	return (await scanChanges(context, { firstOnly: true, includeIgnored: options.includeIgnored })).length > 0;
 }
 
 export function readGitWorkingTreeChanges(context: GitVaultContext) {
-	return scanChanges(context, false);
+	return scanChanges(context, { firstOnly: false });
 }
 
-async function scanChanges(context: GitVaultContext, firstOnly: boolean) {
+async function scanChanges(context: GitVaultContext, { firstOnly, includeIgnored }: { firstOnly: boolean; includeIgnored?: boolean }) {
 	const changes: GitWorkingTreeChange[] = [];
 	await walkGitStatus(context, {
+		includeIgnored,
 		stopIf: () => firstOnly && changes.length > 0,
 		visit: async (entry) => {
 			const change = await readChange(entry);

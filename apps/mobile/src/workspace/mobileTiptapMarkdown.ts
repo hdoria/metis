@@ -6,7 +6,7 @@ import { mobileMarkdownTableSource, type MobileMarkdownTableAlignment } from './
 import { normalizeUnsupportedHtmlBlockMarkdown } from './mobileUnsupportedHtmlMarkdown'
 import type { MarkdownBody, LinkLabel, MarkdownLine, MarkdownLines, CodeFenceSourceMode, PlainText, UrlText, MarkdownNormalizer, TiptapMarkdownOptions, SerializeInlineOptions, TiptapJsonMark, TiptapJsonNode, ListKind } from './mobileDocumentContent.types'
 import { readListSourceLines } from './mobileMarkdownHtmlBlocks'
-import { isIntrawordUnderscoreRun } from './mobileMarkdownHtmlInline'
+import { isIntrawordUnderscoreRun } from './mobileMarkdownUnderscores'
 import { isIndentedListSourceLine, isOrderedParenListSourceLine, isIrregularOrderedDotListSource, isIndentedTextSourceLine, hasLeadingWhitespace, isMarkdownTableDivider, prefixLines, indentLines } from './mobileMarkdownSourceLines'
 
 export const WIKILINK_HREF_PREFIX = 'metis://wikilink/'
@@ -378,7 +378,7 @@ export function escapePlainInlineMarkdown(text: PlainText): PlainText {
 
 function escapeNonIntrawordUnderscores(text: PlainText): PlainText {
   return text.replace(/_+/gu, (run, offset: number, source: string) => (
-    isIntrawordUnderscoreRun(source, offset, run.length)
+    isIntrawordUnderscoreRun({ text: source, offset, length: run.length })
       ? run
       : run.replaceAll('_', '\\_')
   ))

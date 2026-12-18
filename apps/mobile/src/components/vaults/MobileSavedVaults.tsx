@@ -40,8 +40,7 @@ export function MobileSavedVaults({ manager }: { manager: SavedVaultsManager }) 
     ...manager.catalog.vaults.map(vault => ({ ...vault, kind: 'git' as const, select: () => manager.select(vault) })),
   ]
   const confirmRemoval = (selection: Removing) => {
-    void manager.forget(selection.id, selection.impact, impact => setRemoving({ ...selection, impact }))
-      .then(() => setRemoving(current => current === selection ? null : current))
+    void manager.forget(selection.id, selection.impact, impact => setRemoving(impact ? { ...selection, impact } : null))
   }
   return <View style={styles.section} testID="saved-vaults">
     <Text style={styles.label}>{mobileText('status.vault.availableHeader')}</Text>

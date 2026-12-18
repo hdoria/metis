@@ -9,7 +9,7 @@ import type { GitVaultContext } from './gitVault'
  */
 export async function gitVaultHasPendingChanges(context: GitVaultContext): Promise<boolean> {
   try {
-    if (await hasGitWorkingTreeChanges(context)) return true
+    if (await hasGitWorkingTreeChanges(context, { includeIgnored: true })) return true
     const branch = await git.currentBranch(context)
     if (!branch) return true
     const head = await git.resolveRef({ ...context, ref: 'HEAD' })
