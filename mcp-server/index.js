@@ -170,7 +170,7 @@ const TOOLS = [
   },
   {
     name: 'clone_vault',
-    description: 'Clone a Git repository with the system Git configuration, then register the resulting folder as a mounted Metis vault. Only https and ssh remotes on public hosts are accepted. The destination must be inside a root the user allows in Metis Settings (the Documents folder when none are set). Existing destinations are rejected.',
+    description: 'Clone a Git repository, then register the resulting folder as a mounted Metis vault. Only https and ssh remotes on public hosts are accepted. For SSH, the tool pins the verified host and uses the system OpenSSH executable. The destination must be inside a root the user allows in Metis Settings (the Documents folder when none are set). Existing destinations are rejected.',
     annotations: LOCAL_OPEN_WORLD_CREATE_TOOL_ANNOTATIONS,
     inputSchema: {
       type: 'object',

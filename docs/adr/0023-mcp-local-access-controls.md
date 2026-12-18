@@ -30,3 +30,5 @@ This narrows the bridge access described in ADR 0007; the rest of ADR 0007 still
 - Git older than 2.37 cannot honor the https address pin, so MCP refuses https clones of named hosts there and suggests updating Git or using ssh.
 - Running `node mcp-server/ws-bridge.js` by hand now needs `METIS_BRIDGE_TOKEN`.
 - A filesystem race by a same-user process that can already write inside an allowed root is narrowed, not closed; Node has no portable descriptor-relative rename.
+
+MCP uses system OpenSSH for URL-based clones and connects to a verified address. Repositories that require a custom SSH command or a host alias can be cloned outside MCP and added as an existing vault from an allowed folder.

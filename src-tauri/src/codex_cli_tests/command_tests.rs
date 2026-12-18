@@ -158,6 +158,9 @@ fn build_codex_args_uses_resolved_mcp_node_and_ui_bridge_env() {
         "Codex MCP command should be an absolute Node path, got {command_override}"
     );
     assert!(args.iter().any(|arg| arg.contains(r#"WS_UI_PORT="9731""#)));
+    assert!(args
+        .iter()
+        .any(|arg| arg.contains(r#"METIS_APP_CONFIG_NAMESPACE="#)));
 }
 
 #[test]

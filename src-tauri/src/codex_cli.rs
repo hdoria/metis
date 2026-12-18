@@ -385,9 +385,10 @@ fn codex_mcp_env_config(request: &AgentStreamRequest) -> String {
         &request.vault_paths,
     );
     format!(
-        r#"mcp_servers.metis.env={{VAULT_PATH="{}",VAULT_PATHS="{}",WS_UI_PORT="9731"}}"#,
+        r#"mcp_servers.metis.env={{VAULT_PATH="{}",VAULT_PATHS="{}",WS_UI_PORT="9731",METIS_APP_CONFIG_NAMESPACE="{}"}}"#,
         toml_escape(&request.vault_path),
-        toml_escape(&vault_paths)
+        toml_escape(&vault_paths),
+        toml_escape(crate::app_config::active_namespace())
     )
 }
 
