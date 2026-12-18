@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { resolvePlatformCapabilities, type PlatformCapabilities } from '../lib/platformCapabilities'
 import type { Settings } from '../types'
 import { SettingsPanel } from './SettingsPanel'
 
@@ -20,10 +21,10 @@ const baseSettings: Settings = {
   release_channel: null,
 }
 
-function renderPanel(settings: Partial<Settings> = {}) {
+function renderPanel(settings: Partial<Settings> = {}, platformCapabilities?: PlatformCapabilities) {
   const onSave = vi.fn()
   render(
-    <SettingsPanel open settings={{ ...baseSettings, ...settings }} onSave={onSave} onClose={vi.fn()} />,
+    <SettingsPanel open settings={{ ...baseSettings, ...settings }} platformCapabilities={platformCapabilities} onSave={onSave} onClose={vi.fn()} />,
   )
   return { onSave }
 }
@@ -43,6 +44,11 @@ describe('Settings: folders AI clients can use', () => {
 
     expect(screen.getByTestId('settings-mcp-allowed-roots')).toHaveTextContent('Folders AI clients can use')
     expect(screen.getByText('No folders added. AI clients can use only your Documents folder.')).toBeInTheDocument()
+  })
+
+  it('hides local MCP roots in the remote web build', () => {
+    renderPanel({ mcp_allowed_roots: ['/Users/example/Vaults'] }, resolvePlatformCapabilities('remote'))
+    expect(screen.queryByTestId('settings-mcp-allowed-roots')).not.toBeInTheDocument()
   })
 
   it('adds a picked folder and saves it without sending the path to analytics', async () => {
