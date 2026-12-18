@@ -2,7 +2,8 @@ import { BlockNoteEditor } from '@blocknote/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { afterEach, describe, expect, it } from 'vitest'
 import { schema } from './editorSchema'
-import { isInToolbarGap, isWikilinkEditShortcut, wikilinkElementIn, wikilinkForElement, wikilinkForKeyboard } from './wikilinkEditingDom'
+import { isInToolbarGap, wikilinkElementIn, wikilinkForElement } from './wikilinkEditingDom'
+import { isWikilinkEditShortcut, wikilinkForKeyboard } from './wikilinkEditingKeyboard'
 
 const mounted: HTMLElement[] = []
 

@@ -29,6 +29,13 @@ function applySelectedTarget(editor: BlockNoteEditor, session: WikilinkEditSessi
   return true
 }
 
+function createEditSession(editor: BlockNoteEditor, link: WikilinkBeforeCursor | null, seenIn?: EditorDocument) {
+  const state = editor.prosemirrorState
+  if (!editor.isEditable) return null
+  if (seenIn && seenIn !== state.doc) return null
+  return startWikilinkEdit(state, link)
+}
+
 export function useWikilinkEditSession(editor: BlockNoteEditor) {
   const [session, setSession] = useState<WikilinkEditSession | null>(null)
   const liveSession = useEditorState({
@@ -37,9 +44,7 @@ export function useWikilinkEditSession(editor: BlockNoteEditor) {
     equalityFn: (a, b) => a === b,
   })
   const start = useCallback<StartWikilinkEdit>((link, seenIn) => {
-    const state = editor.prosemirrorState
-    if (!editor.isEditable || (seenIn && seenIn !== state.doc)) return false
-    const next = startWikilinkEdit(state, link)
+    const next = createEditSession(editor, link, seenIn)
     if (!next) return false
     setSession(next)
     trackEvent('wikilink_edit_started', { link_kind: next.target.includes('#') ? 'heading' : 'note' })

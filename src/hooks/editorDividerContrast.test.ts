@@ -16,7 +16,7 @@ const sources = [readFileSync("src/styles/palette.css", "utf8"), indexCss];
 const MIN_DIVIDER_CONTRAST = 1.35;
 const VAR_REFERENCE = /^var\((--[\w-]+)\)$/u;
 const DARK_WORKSPACE_EDITOR_SURFACE =
-	/:where\(:root\.dark\) \.app \{\s*--surface-editor: var\((--[\w-]+)\);/u;
+	/:where\(:root\.dark\) :is\(\.app, \.mermaid-diagram__dialog\) \{\s*--surface-editor: var\((--[\w-]+)\);/u;
 
 function tokenName(value: string): string {
 	const name = VAR_REFERENCE.exec(value)?.[1];

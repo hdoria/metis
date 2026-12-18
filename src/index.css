@@ -910,7 +910,7 @@ html[data-always-show-scrollbars] [data-slot="scroll-area-scrollbar"] {
 }
 
 /* Dark workspace panels step from charcoal chrome through browsing to the document. */
-:where(:root.dark) .app {
+:where(:root.dark) :is(.app, .mermaid-diagram__dialog) {
   --surface-editor: var(--gray-800);
 }
 
