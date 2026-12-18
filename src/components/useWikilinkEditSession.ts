@@ -4,10 +4,13 @@ import { useCallback, useState } from 'react'
 import { trackEvent } from '../lib/telemetry'
 import { findByNotePath } from '../utils/notePathIdentity'
 import { wikilinkTargetInOriginalForm } from '../utils/wikilinkTargetForm'
-import { replaceEditedWikilink, startWikilinkEdit, type WikilinkEditSession } from './wikilinkEditing'
+import { replaceEditedWikilink, startWikilinkEdit, type WikilinkBeforeCursor, type WikilinkEditSession } from './wikilinkEditing'
 import { _wikilinkEntriesRef, _wikilinkSourcePathRef } from './wikilinkRenderContext'
 
 export type ChooseWikilinkTarget = (target: string) => boolean
+type EditorDocument = WikilinkEditSession['document']
+/** Opens the picker for `link`; `seenIn` is the note the link was found in, refused once the note moved on. */
+export type StartWikilinkEdit = (link: WikilinkBeforeCursor | null, seenIn?: EditorDocument) => boolean
 
 function applySelectedTarget(editor: BlockNoteEditor, session: WikilinkEditSession, target: string): boolean {
   const view = editor.prosemirrorView
@@ -31,16 +34,22 @@ export function useWikilinkEditSession(editor: BlockNoteEditor) {
   const liveSession = useEditorState({
     editor,
     selector: ({ editor }) => editor.prosemirrorState.doc === session?.document ? session : null,
+    equalityFn: (a, b) => a === b,
   })
-  const onOpenChange = (open: boolean) => {
-    const next = open ? startWikilinkEdit(editor.prosemirrorState) : null
+  const start = useCallback<StartWikilinkEdit>((link, seenIn) => {
+    const state = editor.prosemirrorState
+    if (!editor.isEditable || (seenIn && seenIn !== state.doc)) return false
+    const next = startWikilinkEdit(state, link)
+    if (!next) return false
     setSession(next)
-    if (next) trackEvent('wikilink_edit_started', { link_kind: next.target.includes('#') ? 'heading' : 'note' })
-  }
+    trackEvent('wikilink_edit_started', { link_kind: next.target.includes('#') ? 'heading' : 'note' })
+    return true
+  }, [editor])
+  const close = useCallback(() => setSession(null), [])
   const choose = useCallback<ChooseWikilinkTarget>((target) => {
     setSession(null)
     return session !== null && applySelectedTarget(editor, session, target)
   }, [editor, session])
 
-  return { session: liveSession, onOpenChange, choose }
+  return { session: liveSession, start, close, choose }
 }
