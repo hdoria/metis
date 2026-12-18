@@ -27,6 +27,7 @@ test('a Markdown link appears in the target note’s Backlinks after a browser r
     }, COLLAB_TOKEN)
     await page.goto(`/?note=${encodeURIComponent(target)}`, { waitUntil: 'domcontentloaded' })
     await expect(page.locator('.bn-editor h1').first()).toHaveText(targetTitle, { timeout: 20_000 })
+    await expect(page.getByTestId('breadcrumb-folder-path')).toHaveText('backlink-fixture')
     const open = page.getByRole('button', { name: 'Open the properties panel' })
     if (await open.count()) await open.first().click()
     const backlink = page.getByTestId('backlinks-list').getByRole('button', { name: sourceTitle })

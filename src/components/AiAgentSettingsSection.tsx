@@ -11,6 +11,7 @@ import { isRemoteAiProvider } from '../lib/remoteAi'
 import type { PlatformCapabilities } from '../lib/platformCapabilities'
 import type { Settings } from '../types'
 import { AiAgentIcon } from './AiAgentIcon'
+import { McpAllowedRootsSettings } from './McpAllowedRootsSettings'
 import { AiProviderSettings } from './AiProviderSettings'
 import { SectionHeading, SelectControl, SettingsGroup, SettingsRow, SettingsSwitchRow } from './SettingsControls'
 import type { SettingsBodyProps, Translate } from './settingsPanelModel'
@@ -53,6 +54,8 @@ type AiAgentSettingsSectionProps = Pick<
   | 'aiModelProviders'
   | 'setAiModelProviders'
   | 'onCopyMcpConfig'
+  | 'mcpAllowedRoots'
+  | 'setMcpAllowedRoots'
   | 'platformCapabilities'
 >
 
@@ -115,6 +118,9 @@ export function AiAgentSettingsSection(options: AiAgentSettingsSectionProps) {
         />
       </SettingsGroup>
 
+      {!remote && platformCapabilities?.mcp !== false && (
+        <McpAllowedRootsSettings t={t} roots={options.mcpAllowedRoots} onChange={options.setMcpAllowedRoots} />
+      )}
       {provider && (
         <SettingsGroup>
           <SettingsRow label={provider.name} description={t('ai.serverModel.managed')}>

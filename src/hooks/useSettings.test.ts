@@ -35,6 +35,8 @@ const defaultSettings: Settings = {
 	always_show_scrollbars: null,
 	editor_font_family: null,
 	editor_font_size: null,
+	code_block_font_family: null,
+	code_block_font_size: null,
 	editor_tab_indent_width: 4,
 	note_width_mode: null,
 	sidebar_type_pluralization_enabled: null,
@@ -45,6 +47,7 @@ const defaultSettings: Settings = {
 	ai_workspace_conversations: null,
 	hide_gitignored_files: null,
 	multi_workspace_enabled: null,
+	mcp_allowed_roots: null,
 	all_notes_show_pdfs: null,
 	all_notes_show_images: null,
 	all_notes_show_unsupported: null,
@@ -83,6 +86,7 @@ const savedSettings: Settings = {
 	ai_workspace_conversations: null,
 	hide_gitignored_files: null,
 	multi_workspace_enabled: null,
+	mcp_allowed_roots: null,
 	all_notes_show_pdfs: null,
 	all_notes_show_images: null,
 	all_notes_show_unsupported: null,
@@ -152,6 +156,8 @@ function changedSettings(): Settings {
 		always_show_scrollbars: true,
 		editor_font_family: "Georgia",
 		editor_font_size: 18,
+		code_block_font_family: "Liberation Mono",
+		code_block_font_size: 14,
 		editor_tab_indent_width: 4,
 		note_width_mode: "wide",
 		sidebar_type_pluralization_enabled: false,
@@ -162,6 +168,7 @@ function changedSettings(): Settings {
 		ai_workspace_conversations: null,
 		hide_gitignored_files: false,
 		multi_workspace_enabled: null,
+		mcp_allowed_roots: null,
 		all_notes_show_pdfs: true,
 		all_notes_show_images: false,
 		all_notes_show_unsupported: true,
@@ -256,6 +263,16 @@ describe("useSettings", () => {
 		expect(settings.note_width_mode).toBeNull();
 	});
 
+	it("trims, dedupes and drops blank MCP allowed roots on load", async () => {
+		mockSettingsStore = {
+			...savedSettings,
+			mcp_allowed_roots: [" /Users/luca/Vaults ", "", "/Users/luca/Vaults"],
+		};
+
+		const settings = await renderLoadedSettings();
+		expect(settings.mcp_allowed_roots).toEqual(["/Users/luca/Vaults"]);
+	});
+
 	it("normalizes unsupported date display formats on load", async () => {
 		mockSettingsStore = {
 			...savedSettings,
@@ -276,6 +293,18 @@ describe("useSettings", () => {
 		const settings = await renderLoadedSettings();
 		expect(settings.editor_font_family).toBe("Georgia");
 		expect(settings.editor_font_size).toBeNull();
+	});
+
+	it("normalizes code block typography on load", async () => {
+		mockSettingsStore = {
+			...savedSettings,
+			code_block_font_family: " Liberation Mono ",
+			code_block_font_size: 14,
+		};
+
+		const settings = await renderLoadedSettings();
+		expect(settings.code_block_font_family).toBe("Liberation Mono");
+		expect(settings.code_block_font_size).toBe(14);
 	});
 
 	it("drops malformed AI workspace conversation settings while preserving valid rows", async () => {

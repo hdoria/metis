@@ -12,6 +12,7 @@ vi.mock('@sentry/react', () => sentryMocks)
 import {
   _scrubPathsForTest as scrubPaths,
   initSentry,
+  isAlphaBuild,
   isFeatureEnabled,
   setReleaseChannel,
   teardownSentry,
@@ -477,6 +478,12 @@ describe('isFeatureEnabled', () => {
     expect(isFeatureEnabled('nonexistent_flag')).toBe(true)
   })
 
+  it('keeps Obsidian Bases off by default while allowing the Graph on the alpha channel', () => {
+    setReleaseChannel('alpha')
+    expect(isFeatureEnabled('graph_layout')).toBe(true)
+    expect(isFeatureEnabled('obsidian_bases')).toBe(false)
+  })
+
   it('returns false for stable channel when PostHog is not initialized', () => {
     setReleaseChannel('stable')
     expect(isFeatureEnabled('some_flag')).toBe(false)
@@ -485,5 +492,20 @@ describe('isFeatureEnabled', () => {
   it('returns false for beta channel when PostHog is not initialized', () => {
     setReleaseChannel('beta')
     expect(isFeatureEnabled('some_flag')).toBe(false)
+  })
+})
+
+describe('isAlphaBuild', () => {
+  it('detects Alpha builds from the baked build version', () => {
+    expect(isAlphaBuild('2026.12.15-alpha.3')).toBe(true)
+    expect(isAlphaBuild('metis-desktop@0.7.0+alpha.3.abc123')).toBe(true)
+    expect(isAlphaBuild(' 2026.12.15-alpha.12 ')).toBe(true)
+  })
+
+  it('treats Stable, dev and missing versions as not Alpha', () => {
+    expect(isAlphaBuild('2026.12.15')).toBe(false)
+    expect(isAlphaBuild('0.1.0')).toBe(false)
+    expect(isAlphaBuild('')).toBe(false)
+    expect(isAlphaBuild(undefined)).toBe(false)
   })
 })

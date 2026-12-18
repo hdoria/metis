@@ -139,6 +139,12 @@ let mockSettings: Settings = {
   theme_mode: null,
   ui_language: null,
   date_display_format: null,
+  first_day_of_week: null,
+  editor_font_family: null,
+  editor_font_size: null,
+  code_block_font_family: null,
+  code_block_font_size: null,
+  editor_tab_indent_width: null,
   always_show_scrollbars: null,
   note_width_mode: null,
   sidebar_type_pluralization_enabled: null,
@@ -186,6 +192,37 @@ function normalizeSavedMockSettings(settings: Settings): Settings {
     MOCK_SETTINGS_KEYS.map((key) => [key, savedMockSettingValue(saved, key)]),
   )
   return { ...mockSettings, ...savedValues }
+}
+
+const STORAGE_KEY = 'metis:browser-editor-preferences'
+
+function browserEditorPreferences(settings: Settings) {
+  return {
+    first_day_of_week: settings.first_day_of_week,
+    editor_font_family: settings.editor_font_family,
+    editor_font_size: settings.editor_font_size,
+    code_block_font_family: settings.code_block_font_family,
+    code_block_font_size: settings.code_block_font_size,
+    editor_tab_indent_width: settings.editor_tab_indent_width,
+  }
+}
+
+function readBrowserEditorPreferences() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw) return browserEditorPreferences(JSON.parse(raw))
+  } catch {
+    // The browser may block storage or the saved preferences may be malformed.
+  }
+  return {}
+}
+
+function saveBrowserEditorPreferences(settings: Settings) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(browserEditorPreferences(settings)))
+  } catch {
+    // Keep the preferences in memory if browser storage is blocked.
+  }
 }
 
 const DEFAULT_MOCK_VAULT_PATH = '/Users/mock/demo-vault-v2'
@@ -658,9 +695,11 @@ export const mockHandlers = {
     const filename = new URL(args.url).pathname.split('/').pop() || 'remote-image.png'
     return `${vault}/attachments/${Date.now()}-${filename}`
   },
-  get_settings: () => ({ ...mockSettings }),
+  get_mcp_bridge_token: () => null,
+  get_settings: () => ({ ...mockSettings, ...readBrowserEditorPreferences() }),
   save_settings: (args: { settings: Settings }) => {
     mockSettings = normalizeSavedMockSettings(args.settings)
+    saveBrowserEditorPreferences(mockSettings)
     return null
   },
   load_vault_list: () => ({ ...mockVaultList, vaults: [...mockVaultList.vaults] }),

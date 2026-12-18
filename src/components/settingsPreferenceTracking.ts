@@ -1,6 +1,7 @@
 import { areAiFeaturesEnabled } from "../lib/aiFeatures";
 import { areAutomaticUpdateChecksEnabled } from "../lib/automaticUpdateChecks";
 import {
+	DEFAULT_CODE_BLOCK_FONT_SIZE,
 	type EditorFontChoice,
 	editorFontChoice,
 	normalizeEditorFontFamily,
@@ -17,7 +18,8 @@ import {
 } from "../lib/productAnalytics";
 import { isAlwaysShowScrollbarsEnabled } from "../lib/scrollbarVisibility";
 import { trackEvent } from "../lib/telemetry";
-import type { NoteWidthMode, Settings } from "../types";
+import { isTauri } from "../mock-tauri";
+import type { FirstDayOfWeek, NoteWidthMode, Settings } from "../types";
 import {
 	type DateDisplayFormat,
 	DEFAULT_DATE_DISPLAY_FORMAT,
@@ -35,13 +37,18 @@ export interface SettingsPreferenceDraft {
 	editorFontChoice: EditorFontChoice;
 	editorFontSize: number;
 	editorTabIndentWidth: number;
+	codeBlockFontChoice: EditorFontChoice;
+	codeBlockCustomFont: string;
+	codeBlockFontSize: number;
 	aiFeaturesEnabled: boolean;
 	autoGitAiCommitMessagesEnabled: boolean;
 	automaticUpdateChecksEnabled: boolean;
 	dateDisplayFormat: DateDisplayFormat;
+	firstDayOfWeek: FirstDayOfWeek;
 	defaultNoteWidth: NoteWidthMode;
 	gitFeaturesEnabled: boolean;
 	multiWorkspaceEnabled: boolean;
+	mcpAllowedRoots: string[];
 	sidebarTypePluralizationEnabled: boolean;
 }
 
@@ -83,6 +90,24 @@ function trackEditorTypographyChanges(
 		draft.editorFontSize,
 		(size) => trackEvent("editor_font_size_changed", { size }),
 	);
+	if (isTauri()) {
+		trackPreferenceChange(
+			normalizeEditorFontFamily(settings.code_block_font_family),
+			serializeEditorFontFamily(
+				draft.codeBlockFontChoice,
+				draft.codeBlockCustomFont,
+			),
+			(fontFamily) =>
+				trackEvent("code_block_font_changed", {
+					font: editorFontChoice(fontFamily),
+				}),
+		);
+		trackPreferenceChange(
+			settings.code_block_font_size ?? DEFAULT_CODE_BLOCK_FONT_SIZE,
+			draft.codeBlockFontSize,
+			(size) => trackEvent("code_block_font_size_changed", { size }),
+		);
+	}
 	trackPreferenceChange(
 		settings.editor_tab_indent_width ?? 4,
 		draft.editorTabIndentWidth,
@@ -127,6 +152,22 @@ function trackFeaturePreferenceChanges(
 		draft.multiWorkspaceEnabled,
 		"multi_workspace_mode_changed",
 	);
+	trackMcpAllowedRootsChange(settings, draft);
+}
+
+/** Reports how many roots are set, never the folder paths. */
+function trackMcpAllowedRootsChange(
+	settings: Settings,
+	draft: SettingsPreferenceDraft,
+): void {
+	trackPreferenceChange(
+		(settings.mcp_allowed_roots ?? []).join("\n"),
+		draft.mcpAllowedRoots.join("\n"),
+		() =>
+			trackEvent("mcp_allowed_roots_changed", {
+				root_count: draft.mcpAllowedRoots.length,
+			}),
+	);
 }
 
 export function trackSettingsPreferenceChanges(
@@ -139,6 +180,14 @@ export function trackSettingsPreferenceChanges(
 			DEFAULT_DATE_DISPLAY_FORMAT,
 		draft.dateDisplayFormat,
 		trackDateDisplayFormatChanged,
+	);
+	trackPreferenceChange(
+		settings.first_day_of_week === "monday" ? "monday" : "sunday",
+		draft.firstDayOfWeek,
+		(firstDayOfWeek) =>
+			trackEvent("first_day_of_week_changed", {
+				first_day_of_week: firstDayOfWeek,
+			}),
 	);
 	trackPreferenceChange(
 		normalizeNoteWidthMode(settings.note_width_mode) ?? DEFAULT_NOTE_WIDTH_MODE,

@@ -25,6 +25,8 @@ These are the decisions Métis is built on. Each record says what I chose, why, 
 | [0019](0019-the-repository-and-its-releases-are-public.md) | The repository and its releases are public | accepted |
 | [0020](0020-web-ai-uses-the-vault-server.md) | Web AI uses a model configured on the vault server | accepted |
 | [0021](0021-android-builds-use-metis-release-profiles.md) | Android previews and store bundles use Métis EAS profiles | accepted |
+| [0022](0022-mobile-managed-vault-copies.md) | Remove and reuse app-managed mobile vault copies | accepted |
+| [0023](0023-mcp-local-access-controls.md) | Restrict the local MCP bridges and vault lifecycle | accepted |
 | [0301](0301-note-collection-layouts.md) | Note collections use registered layouts | accepted |
 | [0302](0302-kanban-layout-owns-the-workspace.md) | Non-list layouts own the workspace and declare their header controls | active |
 | [0303](0303-calendar-collection-layout.md) | Calendar collection layout and per-layout renderer bindings | active |
@@ -50,5 +52,8 @@ These are the decisions Métis is built on. Each record says what I chose, why, 
 | [0329](0329-heading-wikilinks-and-settled-heading-rename-rewrites.md) | Heading wikilinks (`[[Note#Heading]]`) and settled heading-rename link rewrites | active |
 | [0330](0330-editor-image-uploads-use-raw-byte-transport.md) | Desktop editor image uploads use raw IPC bytes | active |
 | [0332](0332-live-markdown-note-links-mirror-the-rust-parser.md) | Standard Markdown backlinks are resolved in the native scanner, editor and web index | active |
+| [0334](0334-a-pinned-favorite-scopes-the-sidebar-like-a-pinned-view.md) | A pinned favorite scopes the sidebar like a pinned view | active |
+| [0337](0337-android-phone-back-moves-up-one-screen.md) | Android phone Back moves up one screen | active |
+| [0338](0338-desktop-mermaid-mindmaps-use-the-tidy-tree-layout.md) | Shared Mermaid mindmaps use the tidy-tree layout | active |
 
 Numbers 0001 to 0299 are decisions made for Métis. Numbers from 0301 come from upstream Tolaria and keep its numbering, so later ports line up; Métis never writes a new record in that range.

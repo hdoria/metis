@@ -96,6 +96,8 @@ const EMPTY_SETTINGS: Settings = {
 	always_show_scrollbars: null,
 	editor_font_family: null,
 	editor_font_size: null,
+	code_block_font_family: null,
+	code_block_font_size: null,
 	editor_tab_indent_width: DEFAULT_EDITOR_TAB_INDENT_WIDTH,
 	note_width_mode: null,
 	sidebar_type_pluralization_enabled: null,
@@ -109,6 +111,7 @@ const EMPTY_SETTINGS: Settings = {
 	all_notes_show_images: null,
 	all_notes_show_unsupported: null,
 	multi_workspace_enabled: null,
+	mcp_allowed_roots: null,
 };
 
 function nullableBoolean(value: boolean | null | undefined): boolean | null {
@@ -119,11 +122,57 @@ function nonEmptyArrayOrNull<T>(items: T[]): T[] | null {
 	return items.length > 0 ? items : null;
 }
 
-function normalizeSettings(settings: Settings): Settings {
-	const aiModelProviders = normalizeAiModelProviders(
-		settings.ai_model_providers,
-	);
+function normalizeAllowedRoots(value: unknown): string[] {
+	if (!Array.isArray(value)) return [];
+	const roots = value.map(trimmedString).filter(Boolean);
+	return [...new Set(roots)];
+}
 
+function normalizeEditorTypographySettings(
+	settings: Settings,
+): Pick<
+	Settings,
+	| "editor_font_family"
+	| "editor_font_size"
+	| "code_block_font_family"
+	| "code_block_font_size"
+> {
+	return {
+		editor_font_family: normalizeEditorFontFamily(settings.editor_font_family),
+		editor_font_size: normalizeEditorFontSize(settings.editor_font_size),
+		code_block_font_family: normalizeEditorFontFamily(
+			settings.code_block_font_family,
+		),
+		code_block_font_size: normalizeEditorFontSize(
+			settings.code_block_font_size,
+		),
+	};
+}
+
+function normalizeAiSettings(
+	settings: Settings,
+): Pick<
+	Settings,
+	| "ai_features_enabled"
+	| "default_ai_agent"
+	| "default_ai_target"
+	| "ai_model_providers"
+	| "ai_workspace_conversations"
+> {
+	return {
+		ai_features_enabled: nullableBoolean(settings.ai_features_enabled),
+		default_ai_agent: normalizeStoredAiAgent(settings.default_ai_agent),
+		default_ai_target: settings.default_ai_target?.trim() || null,
+		ai_model_providers: nonEmptyArrayOrNull(
+			normalizeAiModelProviders(settings.ai_model_providers),
+		),
+		ai_workspace_conversations: normalizeAiWorkspaceConversations(
+			settings.ai_workspace_conversations,
+		),
+	};
+}
+
+function normalizeSettings(settings: Settings): Settings {
 	return {
 		...settings,
 		git_enabled: nullableBoolean(settings.git_enabled),
@@ -145,8 +194,7 @@ function normalizeSettings(settings: Settings): Settings {
 			settings.date_display_format,
 		),
 		always_show_scrollbars: nullableBoolean(settings.always_show_scrollbars),
-		editor_font_family: normalizeEditorFontFamily(settings.editor_font_family),
-		editor_font_size: normalizeEditorFontSize(settings.editor_font_size),
+		...normalizeEditorTypographySettings(settings),
 		editor_tab_indent_width: resolveEditorTabIndentWidth(
 			settings.editor_tab_indent_width,
 		),
@@ -154,13 +202,7 @@ function normalizeSettings(settings: Settings): Settings {
 		sidebar_type_pluralization_enabled: nullableBoolean(
 			settings.sidebar_type_pluralization_enabled,
 		),
-		ai_features_enabled: nullableBoolean(settings.ai_features_enabled),
-		default_ai_agent: normalizeStoredAiAgent(settings.default_ai_agent),
-		default_ai_target: settings.default_ai_target?.trim() || null,
-		ai_model_providers: nonEmptyArrayOrNull(aiModelProviders),
-		ai_workspace_conversations: normalizeAiWorkspaceConversations(
-			settings.ai_workspace_conversations,
-		),
+		...normalizeAiSettings(settings),
 		hide_gitignored_files: nullableBoolean(settings.hide_gitignored_files),
 		all_notes_show_pdfs: nullableBoolean(settings.all_notes_show_pdfs),
 		all_notes_show_images: nullableBoolean(settings.all_notes_show_images),
@@ -168,6 +210,9 @@ function normalizeSettings(settings: Settings): Settings {
 			settings.all_notes_show_unsupported,
 		),
 		multi_workspace_enabled: nullableBoolean(settings.multi_workspace_enabled),
+		mcp_allowed_roots: nonEmptyArrayOrNull(
+			normalizeAllowedRoots(settings.mcp_allowed_roots),
+		),
 	};
 }
 

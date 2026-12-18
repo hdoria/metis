@@ -9,8 +9,11 @@ interface UseAutoGitOptions {
   isGitVault: boolean
   hasPendingChanges: boolean
   hasUnsavedChanges: boolean
+  refreshPendingChanges: () => Promise<unknown>
   onCheckpoint: (trigger: AutoGitTrigger) => Promise<boolean>
 }
+
+const PENDING_CHANGE_REFRESH_MS = 5_000
 
 interface TriggerState {
   idle: number | null
@@ -54,11 +57,7 @@ function isCheckpointEligible({
   return enabled && isGitVault && hasPendingChanges && !hasUnsavedChanges
 }
 
-function markTriggerAsHandled(
-  target: TriggerState,
-  trigger: AutoGitTrigger,
-  activityAt: number,
-): void {
+function markTriggerAsHandled(target: TriggerState, trigger: AutoGitTrigger, activityAt: number): void {
   Reflect.set(target, trigger, activityAt)
 }
 
@@ -80,11 +79,7 @@ function shouldTriggerCheckpoint({
   if (!isCheckpointEligible(eligibility)) return false
   if (lastTriggeredAt === lastActivityAt) return false
 
-  const thresholdMs = thresholdMsForTrigger(
-    trigger,
-    idleThresholdSeconds,
-    inactiveThresholdSeconds,
-  )
+  const thresholdMs = thresholdMsForTrigger(trigger, idleThresholdSeconds, inactiveThresholdSeconds)
   return Date.now() - lastActivityAt >= thresholdMs
 }
 
@@ -95,9 +90,11 @@ export function useAutoGit({
   isGitVault,
   hasPendingChanges,
   hasUnsavedChanges,
+  refreshPendingChanges,
   onCheckpoint,
 }: UseAutoGitOptions): AutoGitState {
   const lastActivityAtRef = useRef(0)
+  const hadPendingChangesRef = useRef(hasPendingChanges)
   const lastTriggeredRef = useRef<TriggerState>({ idle: null, inactive: null })
   const appActiveRef = useRef(true)
 
@@ -108,27 +105,27 @@ export function useAutoGit({
 
   const maybeTriggerCheckpoint = useEffectEvent((trigger: AutoGitTrigger) => {
     const lastActivityAt = lastActivityAtRef.current
-    const eligibility = {
-      enabled,
-      isGitVault,
-      hasPendingChanges,
-      hasUnsavedChanges,
-    }
-    if (!shouldTriggerCheckpoint({
-      eligibility,
-      trigger,
-      lastTriggeredAt: Reflect.get(lastTriggeredRef.current, trigger) as number | null,
-      lastActivityAt,
-      idleThresholdSeconds,
-      inactiveThresholdSeconds,
-    })) return
+    const eligibility = { enabled, isGitVault, hasPendingChanges, hasUnsavedChanges }
+    if (
+      !shouldTriggerCheckpoint({
+        eligibility,
+        trigger,
+        lastTriggeredAt: Reflect.get(lastTriggeredRef.current, trigger) as number | null,
+        lastActivityAt,
+        idleThresholdSeconds,
+        inactiveThresholdSeconds,
+      })
+    )
+      return
 
-    void onCheckpoint(trigger).then((didRun) => {
-      if (didRun) markTriggerAsHandled(lastTriggeredRef.current, trigger, lastActivityAt)
-    }).catch((err) => {
-      markTriggerAsHandled(lastTriggeredRef.current, trigger, lastActivityAt)
-      console.warn('[git] Auto-commit failed:', err)
-    })
+    void onCheckpoint(trigger)
+      .then((didRun) => {
+        if (didRun) markTriggerAsHandled(lastTriggeredRef.current, trigger, lastActivityAt)
+      })
+      .catch((err) => {
+        markTriggerAsHandled(lastTriggeredRef.current, trigger, lastActivityAt)
+        console.warn('[git] Auto-commit failed:', err)
+      })
   })
 
   const updateAppActivity = useEffectEvent((active: boolean) => {
@@ -148,9 +145,15 @@ export function useAutoGit({
     lastActivityAtRef.current = Date.now()
     appActiveRef.current = isDocumentActive()
 
-    const handleFocus = () => { updateAppActivity(true) }
-    const handleBlur = () => { updateAppActivity(false) }
-    const handleVisibilityChange = () => { updateAppActivity(isDocumentActive()) }
+    const handleFocus = () => {
+      updateAppActivity(true)
+    }
+    const handleBlur = () => {
+      updateAppActivity(false)
+    }
+    const handleVisibilityChange = () => {
+      updateAppActivity(isDocumentActive())
+    }
 
     window.addEventListener('focus', handleFocus)
     window.addEventListener('blur', handleBlur)
@@ -164,14 +167,27 @@ export function useAutoGit({
   }, [])
 
   useEffect(() => {
+    if (hasPendingChanges && !hadPendingChangesRef.current) {
+      recordActivity()
+    }
+    hadPendingChangesRef.current = hasPendingChanges
+  }, [hasPendingChanges, recordActivity])
+
+  useEffect(() => {
     if (!enabled) return
 
+    const refreshId = window.setInterval(() => {
+      void refreshPendingChanges()
+    }, PENDING_CHANGE_REFRESH_MS)
     const id = window.setInterval(() => {
       maybeTriggerCheckpoint(appActiveRef.current ? 'idle' : 'inactive')
     }, 1000)
 
-    return () => window.clearInterval(id)
-  }, [enabled])
+    return () => {
+      window.clearInterval(refreshId)
+      window.clearInterval(id)
+    }
+  }, [enabled, refreshPendingChanges])
 
   return { recordActivity }
 }

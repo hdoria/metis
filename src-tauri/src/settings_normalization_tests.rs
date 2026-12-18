@@ -39,9 +39,12 @@ fn test_settings_json_roundtrip() {
         theme_mode: Some("dark".to_string()),
         ui_language: Some("zh-Hans".to_string()),
         date_display_format: Some("iso".to_string()),
+        first_day_of_week: Some("monday".to_string()),
         always_show_scrollbars: Some(true),
         editor_font_family: Some("Georgia".to_string()),
         editor_font_size: Some(18),
+        code_block_font_family: Some("Monaco".to_string()),
+        code_block_font_size: Some(14),
         editor_tab_indent_width: Some(2),
         note_width_mode: Some("wide".to_string()),
         sidebar_type_pluralization_enabled: Some(false),
@@ -56,10 +59,36 @@ fn test_settings_json_roundtrip() {
         all_notes_show_pdfs: Some(true),
         all_notes_show_images: Some(true),
         all_notes_show_unsupported: Some(false),
+        mcp_allowed_roots: Some(vec!["/Users/example/Vaults".to_string()]),
     };
     let json = serde_json::to_string(&settings).unwrap();
     let parsed: Settings = serde_json::from_str(&json).unwrap();
     assert_eq!(parsed, settings);
+}
+
+#[test]
+fn test_code_block_typography_and_week_start_persist_independently() {
+    let loaded = save_and_reload(Settings {
+        first_day_of_week: Some(" Monday ".to_string()),
+        editor_font_family: Some("Georgia".to_string()),
+        editor_font_size: Some(18),
+        code_block_font_family: Some(" Monaco ".to_string()),
+        code_block_font_size: Some(14),
+        ..Default::default()
+    });
+    assert_eq!(loaded.first_day_of_week.as_deref(), Some("monday"));
+    assert_eq!(loaded.editor_font_family.as_deref(), Some("Georgia"));
+    assert_eq!(loaded.editor_font_size, Some(18));
+    assert_eq!(loaded.code_block_font_family.as_deref(), Some("Monaco"));
+    assert_eq!(loaded.code_block_font_size, Some(14));
+
+    let invalid = save_and_reload(Settings {
+        first_day_of_week: Some("friday".to_string()),
+        code_block_font_size: Some(40),
+        ..Default::default()
+    });
+    assert_eq!(invalid.first_day_of_week, None);
+    assert_eq!(invalid.code_block_font_size, None);
 }
 
 #[test]
@@ -244,6 +273,33 @@ fn test_save_trims_whitespace() {
     assert_eq!(loaded.date_display_format.as_deref(), Some("iso"));
     assert_eq!(loaded.note_width_mode.as_deref(), Some("wide"));
     assert_eq!(loaded.default_ai_agent.as_deref(), Some("codex"));
+}
+
+#[test]
+fn test_mcp_allowed_roots_survive_restart_and_drop_blank_relative_and_duplicate_paths() {
+    let loaded = save_and_reload(Settings {
+        mcp_allowed_roots: Some(vec![
+            " /Users/example/Vaults ".to_string(),
+            "".to_string(),
+            "relative/folder".to_string(),
+            "/Users/example/Vaults".to_string(),
+            "~/Notes".to_string(),
+        ]),
+        ..Default::default()
+    });
+    assert_eq!(
+        loaded.mcp_allowed_roots,
+        Some(vec![
+            "/Users/example/Vaults".to_string(),
+            "~/Notes".to_string()
+        ])
+    );
+
+    let blank = save_and_reload(Settings {
+        mcp_allowed_roots: Some(vec!["  ".to_string()]),
+        ..Default::default()
+    });
+    assert!(blank.mcp_allowed_roots.is_none());
 }
 
 #[test]

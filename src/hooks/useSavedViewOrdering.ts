@@ -1,6 +1,9 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { type AppLocale, createTranslator } from '../lib/i18n'
 import type { SidebarSelection, ViewFile } from '../types'
-import { createTranslator, type AppLocale } from '../lib/i18n'
+import { isBaseViewFilename } from '../utils/baseViews'
+import { createViewWriteQueue } from '../utils/viewPersistence'
+import { viewMatchesSelection } from '../utils/viewIdentity'
 import {
   canMoveView,
   moveView,
@@ -9,9 +12,6 @@ import {
   type ViewMoveHandler,
   type ViewReorderHandler,
 } from '../utils/viewOrdering'
-import { viewMatchesSelection } from '../utils/viewIdentity'
-import { editSavedView } from '../utils/viewPersistence'
-import { isBaseViewFilename } from '../utils/baseViews'
 
 interface SavedViewOrderingConfig {
   views: ViewFile[]
@@ -24,6 +24,7 @@ interface SavedViewOrderingConfig {
 }
 
 interface SavedViewOrdering {
+  orderedViews: ViewFile[]
   onReorderViews: ViewReorderHandler
   onMoveView: ViewMoveHandler
   selectedViewName?: string
@@ -32,6 +33,66 @@ interface SavedViewOrdering {
   onMoveSelectedViewDown?: () => void
   canMoveSelectedViewUp: boolean
   canMoveSelectedViewDown: boolean
+}
+
+type SaveView = ReturnType<typeof createViewWriteQueue>
+
+async function saveViewUpdates(saveView: SaveView, vaultPath: string, views: ViewFile[]): Promise<boolean> {
+  let succeeded = true
+  for (const [order, view] of views.entries()) {
+    if (isBaseViewFilename(view.filename)) continue
+    try {
+      await saveView(view, vaultPath, { order })
+    } catch {
+      succeeded = false
+    }
+  }
+  return succeeded
+}
+
+interface PersistViewOrderArgs {
+  nextViews: ViewFile[]
+  previousViews: ViewFile[]
+  sourceViews: ViewFile[]
+  setOptimisticOrder: (value: { source: ViewFile[]; ordered: ViewFile[] } | null) => void
+  vaultPath: string
+  onToast: (message: string) => void
+  translateMessage: (key: 'savedViews.reorderFailed' | 'savedViews.reorderRollbackFailed' | 'savedViews.reordered') => string
+  reloadViews: () => Promise<unknown>
+  loadModifiedFiles: () => Promise<void>
+}
+
+async function persistOrderedViews(args: PersistViewOrderArgs): Promise<void> {
+  const saveView = createViewWriteQueue()
+  args.setOptimisticOrder({ source: args.sourceViews, ordered: args.nextViews })
+  try {
+    const saved = await saveViewUpdates(saveView, args.vaultPath, args.nextViews)
+    if (!saved) throw new Error('Could not save reordered views')
+    await args.reloadViews()
+    await args.loadModifiedFiles()
+  } catch {
+    const rolledBack = await saveViewUpdates(saveView, args.vaultPath, args.previousViews)
+    if (rolledBack) {
+      args.setOptimisticOrder({ source: args.sourceViews, ordered: args.previousViews })
+      try {
+        await args.reloadViews()
+      } catch {
+        // Keep the optimistic previous order visible if refresh also fails.
+      }
+      args.onToast(args.translateMessage('savedViews.reorderFailed'))
+      return
+    }
+
+    args.setOptimisticOrder(null)
+    try {
+      await args.reloadViews()
+    } catch {
+      // Keep the rollback failure visible even if refreshing also fails.
+    }
+    args.onToast(args.translateMessage('savedViews.reorderRollbackFailed'))
+    return
+  }
+  args.onToast(args.translateMessage('savedViews.reordered'))
 }
 
 function selectedSavedView(views: ViewFile[], selection: SidebarSelection): ViewFile | null {
@@ -54,12 +115,8 @@ function viewMoveCommand(
   return () => { void onMoveView(filename, direction) }
 }
 
-async function writeViewOrder(orderedViews: ViewFile[], vaultPath: string) {
-  // The native worktree lock is exclusive even for edits of different Views.
-  for (const [order, view] of orderedViews.entries()) {
-    if (view.definition.order === order || isBaseViewFilename(view.filename)) continue
-    await editSavedView(view, vaultPath, { kind: 'edit', patch: { order } })
-  }
+function canMoveSelectedView(views: ViewFile[], filename: string | null, direction: ViewMoveDirection): boolean {
+  return filename !== null && canMoveView(views, filename, direction)
 }
 
 export function useSavedViewOrdering({
@@ -72,34 +129,45 @@ export function useSavedViewOrdering({
   locale = 'en',
 }: SavedViewOrderingConfig): SavedViewOrdering {
   const t = useMemo(() => createTranslator(locale), [locale])
+  const [optimisticOrder, setOptimisticOrder] = useState<{ source: ViewFile[]; ordered: ViewFile[] } | null>({ source: views, ordered: views })
+  const writingOrder = useRef(false)
+  const orderedViews = optimisticOrder?.source === views ? optimisticOrder.ordered : views
 
-  const persistViewOrder = useCallback(async (orderedViews: ViewFile[]) => {
+  const persistViewOrder = useCallback(async (nextViews: ViewFile[]) => {
+    if (writingOrder.current) return
+    writingOrder.current = true
     try {
-      await writeViewOrder(orderedViews, vaultPath)
-      onToast(t('savedViews.reordered'))
-    } catch {
-      onToast(t('viewDialog.saveError'))
+      await persistOrderedViews({
+        nextViews,
+        previousViews: orderedViews,
+        sourceViews: views,
+        setOptimisticOrder,
+        vaultPath,
+        onToast,
+        translateMessage: t,
+        reloadViews,
+        loadModifiedFiles,
+      })
     } finally {
-      await reloadViews()
-      await loadModifiedFiles()
+      writingOrder.current = false
     }
-  }, [loadModifiedFiles, onToast, reloadViews, t, vaultPath])
+  }, [loadModifiedFiles, onToast, orderedViews, reloadViews, t, vaultPath, views])
 
   const onReorderViews = useCallback<ViewReorderHandler>(async (orderedFilenames) => {
-    const orderedViews = orderViewsByFilename(views, orderedFilenames)
-    if (!orderedViews) return
-    await persistViewOrder(orderedViews)
-  }, [persistViewOrder, views])
+    const reorderedViews = orderViewsByFilename(orderedViews, orderedFilenames)
+    if (!reorderedViews) return
+    await persistViewOrder(reorderedViews)
+  }, [orderedViews, persistViewOrder])
 
   const onMoveView = useCallback<ViewMoveHandler>(async (filename, direction) => {
-    const orderedViews = moveView(views, filename, direction)
-    if (!orderedViews) return
-    await persistViewOrder(orderedViews)
-  }, [persistViewOrder, views])
+    const reorderedViews = moveView(orderedViews, filename, direction)
+    if (!reorderedViews) return
+    await persistViewOrder(reorderedViews)
+  }, [orderedViews, persistViewOrder])
 
   const selectedView = useMemo(
-    () => selectedSavedView(views, selection),
-    [selection, views],
+    () => selectedSavedView(orderedViews, selection),
+    [orderedViews, selection],
   )
   const movableSelectedView = movableSavedView(selectedView)
   const selectedViewFilename = movableSelectedView?.filename ?? null
@@ -111,7 +179,8 @@ export function useSavedViewOrdering({
     selectedViewFilename,
     onMoveSelectedViewUp: viewMoveCommand(movableSelectedView, 'up', onMoveView),
     onMoveSelectedViewDown: viewMoveCommand(movableSelectedView, 'down', onMoveView),
-    canMoveSelectedViewUp: selectedViewFilename ? canMoveView(views, selectedViewFilename, 'up') : false,
-    canMoveSelectedViewDown: selectedViewFilename ? canMoveView(views, selectedViewFilename, 'down') : false,
+    orderedViews,
+    canMoveSelectedViewUp: canMoveSelectedView(orderedViews, selectedViewFilename, 'up'),
+    canMoveSelectedViewDown: canMoveSelectedView(orderedViews, selectedViewFilename, 'down'),
   }
 }

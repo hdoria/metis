@@ -15,10 +15,12 @@ import {
 	resolveEditorTabIndentWidth,
 } from "../lib/editorTabIndentWidth";
 import {
+	DEFAULT_CODE_BLOCK_FONT_SIZE,
 	type EditorFontChoice,
 	editorFontChoice,
 	normalizeEditorFontFamily,
 	resolveEditorFontSize,
+	serializeCodeBlockFontSize,
 	serializeEditorFontFamily,
 	serializeEditorFontSize,
 } from "../lib/editorTypography";
@@ -45,7 +47,13 @@ import {
 	type ThemeMode,
 	writeStoredThemeMode,
 } from "../lib/themeMode";
-import type { GitProviderId, NoteWidthMode, Settings } from "../types";
+import { isTauri } from "../mock-tauri";
+import type {
+	FirstDayOfWeek,
+	GitProviderId,
+	NoteWidthMode,
+	Settings,
+} from "../types";
 import {
 	type AllNotesFileVisibility,
 	resolveAllNotesFileVisibility,
@@ -82,10 +90,14 @@ export interface SettingsDraft {
 	themeMode: ThemeMode;
 	uiLanguage: UiLanguagePreference;
 	dateDisplayFormat: DateDisplayFormat;
+	firstDayOfWeek: FirstDayOfWeek;
 	alwaysShowScrollbars: boolean;
 	editorFontChoice: EditorFontChoice;
 	editorCustomFont: string;
 	editorFontSize: number;
+	codeBlockFontChoice: EditorFontChoice;
+	codeBlockCustomFont: string;
+	codeBlockFontSize: number;
 	editorTabIndentWidth: number;
 	defaultNoteWidth: NoteWidthMode;
 	sidebarTypePluralizationEnabled: boolean;
@@ -93,6 +105,7 @@ export interface SettingsDraft {
 	hideGitignoredFiles: boolean;
 	allNotesFileVisibility: AllNotesFileVisibility;
 	multiWorkspaceEnabled: boolean;
+	mcpAllowedRoots: string[];
 	crashReporting: boolean;
 	analytics: boolean;
 	explicitOrganization: boolean;
@@ -188,6 +201,7 @@ function createAgentAndUpdateDraft(settings: Settings) {
 		aiModelProviders: normalizeAiModelProviders(settings.ai_model_providers),
 		releaseChannel: normalizeReleaseChannel(settings.release_channel),
 		automaticUpdateChecksEnabled: areAutomaticUpdateChecksEnabled(settings),
+		mcpAllowedRoots: settings.mcp_allowed_roots ?? [],
 	};
 }
 
@@ -199,8 +213,12 @@ function createEditorTypographyDraft(
 	| "editorCustomFont"
 	| "editorFontSize"
 	| "editorTabIndentWidth"
+	| "codeBlockFontChoice"
+	| "codeBlockCustomFont"
+	| "codeBlockFontSize"
 > {
 	const fontChoice = editorFontChoice(settings.editor_font_family);
+	const codeBlockFontChoice = editorFontChoice(settings.code_block_font_family);
 	return {
 		editorFontChoice: fontChoice,
 		editorCustomFont:
@@ -210,6 +228,14 @@ function createEditorTypographyDraft(
 		editorFontSize: resolveEditorFontSize(settings.editor_font_size),
 		editorTabIndentWidth: resolveEditorTabIndentWidth(
 			settings.editor_tab_indent_width,
+		),
+		codeBlockFontChoice,
+		codeBlockCustomFont:
+			codeBlockFontChoice === "custom"
+				? (normalizeEditorFontFamily(settings.code_block_font_family) ?? "")
+				: "",
+		codeBlockFontSize: resolveEditorFontSize(
+			settings.code_block_font_size ?? DEFAULT_CODE_BLOCK_FONT_SIZE,
 		),
 	};
 }
@@ -221,6 +247,7 @@ function createAppearanceDraft(
 	| "themeMode"
 	| "uiLanguage"
 	| "dateDisplayFormat"
+	| "firstDayOfWeek"
 	| "alwaysShowScrollbars"
 	| "defaultNoteWidth"
 > {
@@ -230,6 +257,8 @@ function createAppearanceDraft(
 		dateDisplayFormat:
 			normalizeDateDisplayFormat(settings.date_display_format) ??
 			DEFAULT_DATE_DISPLAY_FORMAT,
+		firstDayOfWeek:
+			settings.first_day_of_week === "monday" ? "monday" : "sunday",
 		alwaysShowScrollbars: isAlwaysShowScrollbarsEnabled(
 			settings.always_show_scrollbars,
 		),
@@ -321,12 +350,9 @@ export function buildSettingsFromDraft(
 		theme_mode: draft.themeMode,
 		ui_language: serializeUiLanguagePreference(draft.uiLanguage),
 		date_display_format: draft.dateDisplayFormat,
+		first_day_of_week: draft.firstDayOfWeek,
 		always_show_scrollbars: draft.alwaysShowScrollbars,
-		editor_font_family: serializeEditorFontFamily(
-			draft.editorFontChoice,
-			draft.editorCustomFont,
-		),
-		editor_font_size: serializeEditorFontSize(draft.editorFontSize),
+		...buildTypographySettingsFromDraft(draft),
 		editor_tab_indent_width: resolveEditorTabIndentWidth(
 			draft.editorTabIndentWidth ?? DEFAULT_EDITOR_TAB_INDENT_WIDTH,
 		),
@@ -340,11 +366,42 @@ export function buildSettingsFromDraft(
 			draft.aiModelProviders.length > 0 ? draft.aiModelProviders : null,
 		hide_gitignored_files: draft.hideGitignoredFiles,
 		multi_workspace_enabled: draft.multiWorkspaceEnabled,
+		mcp_allowed_roots:
+			draft.mcpAllowedRoots.length > 0 ? draft.mcpAllowedRoots : null,
 	};
 	return settingsWithAllNotesFileVisibility(
 		nextSettings,
 		draft.allNotesFileVisibility,
 	);
+}
+
+function buildTypographySettingsFromDraft(
+	draft: SettingsDraft,
+): Partial<
+	Pick<
+		Settings,
+		| "editor_font_family"
+		| "editor_font_size"
+		| "code_block_font_family"
+		| "code_block_font_size"
+	>
+> {
+	const bodyTypography = {
+		editor_font_family: serializeEditorFontFamily(
+			draft.editorFontChoice,
+			draft.editorCustomFont,
+		),
+		editor_font_size: serializeEditorFontSize(draft.editorFontSize),
+	};
+	if (!isTauri()) return bodyTypography;
+	return {
+		...bodyTypography,
+		code_block_font_family: serializeEditorFontFamily(
+			draft.codeBlockFontChoice,
+			draft.codeBlockCustomFont,
+		),
+		code_block_font_size: serializeCodeBlockFontSize(draft.codeBlockFontSize),
+	};
 }
 
 function normalizeSettingsGitProvider(
