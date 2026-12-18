@@ -326,7 +326,9 @@ async function computedCss(locator: Locator, property: 'background-color' | 'col
 async function switchToResolvedTheme(page: Page, mode: 'dark' | 'light'): Promise<void> {
   const root = page.locator('html')
   if (await root.getAttribute('data-theme') !== mode) {
-    await page.getByTestId('status-theme-mode').click()
+    await page.getByTestId('status-settings').click()
+    await page.getByTestId(`settings-theme-${mode}`).click()
+    await page.getByTestId('settings-save').click()
   }
   await expect(root).toHaveAttribute('data-theme', mode)
 }
