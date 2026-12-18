@@ -28,6 +28,7 @@ vi.mock("./mobileVaultConfig", () => ({
 	serializeMobileVaultConfig: () => "",
 }));
 
+import { parseLocalVaultDocument } from "./localVaultFrontmatter";
 import {
 	expoWorkspaceFileSystem,
 	localVaultFile,
@@ -58,6 +59,18 @@ it("retains the UTF-8 BOM of a saved View for the write precondition", () => {
 	expect(localVaultFile(file as never, "views/projects.yml").content).toBe(source);
 });
 
+it("retains the UTF-8 BOM of a saved View that the native decoder read", () => {
+	const source = "\uFEFFname: Projects\n";
+	const file = {
+		bytesSync: vi.fn(() => new TextEncoder().encode(source)),
+		info: () => ({ size: 20 }),
+		textSync: () => source,
+		uri: "file:///vault/views/projects.yml",
+	};
+	expect(localVaultFile(file as never, "views/projects.yml").content).toBe(source);
+	expect(file.bytesSync).not.toHaveBeenCalled();
+});
+
 it("treats text files with invalid UTF-8 as binary instead of failing the vault read", () => {
 	const bytes = new Uint8Array([0x50, 0x72, 0x61, 0x67, 0x75, 0x65, 0xe1]);
 	const file = {
@@ -77,15 +90,58 @@ it("treats text files with invalid UTF-8 as binary instead of failing the vault 
 	});
 });
 
+it("treats invalid UTF-8 that Android decoded to U+FFFD as binary", () => {
+	const bytes = new Uint8Array([0x50, 0x72, 0x61, 0x67, 0x75, 0x65, 0xe1]);
+	const file = {
+		bytesSync: () => bytes,
+		info: () => ({ creationTime: 1, modificationTime: 2, size: bytes.length }),
+		textSync: () => "Prague\uFFFD",
+		uri: "file:///vault/legacy.txt",
+	} as never;
+
+	expect(localVaultFile(file, "legacy.txt")).toMatchObject({ content: "", fileKind: "binary" });
+});
+
+it("keeps a real U+FFFD in valid UTF-8 text", () => {
+	const file = {
+		bytesSync: () => new TextEncoder().encode("a\uFFFDb"),
+		info: () => ({ creationTime: 1, modificationTime: 2, size: 5 }),
+		textSync: () => "a\uFFFDb",
+		uri: "file:///vault/replacement.md",
+	} as never;
+
+	expect(localVaultFile(file, "replacement.md")).toMatchObject({ content: "a\uFFFDb", fileKind: "text" });
+});
+
+it("drops a leading BOM that the native decoder keeps so frontmatter still parses", () => {
+	const text = "\uFEFF---\ntitle: Bom note\n---\nBody";
+	const file = {
+		bytesSync: vi.fn(() => new TextEncoder().encode(text)),
+		info: () => ({ creationTime: 1, modificationTime: 2, size: 20 }),
+		textSync: () => text,
+		uri: "file:///vault/bom.md",
+	};
+
+	const { content } = localVaultFile(file as never, "bom.md");
+
+	expect(content).toBe("---\ntitle: Bom note\n---\nBody");
+	expect(parseLocalVaultDocument(content).frontmatter).toEqual({ title: "Bom note" });
+	expect(parseLocalVaultDocument(text).frontmatter).toEqual({});
+});
+
 it("preserves valid UTF-8 text and still propagates filesystem read failures", () => {
 	const file = {
-		bytesSync: () => new TextEncoder().encode("Praha áéí"),
+		bytesSync: vi.fn(() => new TextEncoder().encode("Praha áéí")),
 		info: () => ({ creationTime: 1, modificationTime: 2, size: 12 }),
+		textSync: () => "Praha áéí",
 		uri: "file:///vault/valid.txt",
 	};
 	const unreadable = {
 		...file,
 		bytesSync: () => {
+			throw new Error("provider download unavailable");
+		},
+		textSync: () => {
 			throw new Error("provider download unavailable");
 		},
 	};
@@ -94,6 +150,7 @@ it("preserves valid UTF-8 text and still propagates filesystem read failures", (
 		content: "Praha áéí",
 		fileKind: "text",
 	});
+	expect(file.bytesSync).not.toHaveBeenCalled();
 	expect(() => localVaultFile(unreadable as never, "valid.txt")).toThrow(
 		"provider download unavailable",
 	);
@@ -158,6 +215,10 @@ function createFakeVaultFileSystem(
 
 		bytesSync() {
 			return new TextEncoder().encode(files.get(this.uri) ?? "");
+		}
+
+		textSync() {
+			return files.get(this.uri) ?? "";
 		}
 	}
 	return {

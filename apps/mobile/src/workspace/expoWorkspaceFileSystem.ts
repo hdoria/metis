@@ -294,13 +294,9 @@ export function localVaultFile(
 	let fileKind = mobileFileKindForPath(relativePath);
 	let content = "";
 	if (fileKind !== "binary") {
-		const bytes = file.bytesSync();
-		try {
-			content = decodeWorkspaceText(bytes, relativePath);
-		} catch (error) {
-			if (!(error instanceof TypeError)) throw error;
-			fileKind = "binary";
-		}
+		const text = readUtf8Text(file, relativePath);
+		if (text === null) fileKind = "binary";
+		else content = text;
 	}
 
 	return {
@@ -315,6 +311,29 @@ export function localVaultFile(
 		relativePath,
 		size: info.size ?? content.length,
 	};
+}
+
+function readUtf8Text(file: File, path: string): string | null {
+	// textSync() decodes natively; Expo's TextDecoder is a JS polyfill that took ~0.6 s per start on an 11 MB vault.
+	// Android swaps invalid bytes for U+FFFD and iOS throws, so both cases go back to the strict decoder.
+	const keepBom = isMobileSavedViewPath(path);
+	try {
+		const text = file.textSync();
+		// The strict TextDecoder drops a leading BOM; the native decoder keeps it, and "---" must open the frontmatter.
+		// Saved views keep theirs, matching the strict decoder below.
+		if (!text.includes("\uFFFD")) {
+			return !keepBom && text.startsWith("\uFEFF") ? text.slice(1) : text;
+		}
+	} catch {
+		// Fall through: the byte read below reports real read failures.
+	}
+	const bytes = file.bytesSync();
+	try {
+		return decodeWorkspaceText(bytes, path);
+	} catch (error) {
+		if (!(error instanceof TypeError)) throw error;
+		return null;
+	}
 }
 
 function decodeWorkspaceText(bytes: Uint8Array, path: string): string {

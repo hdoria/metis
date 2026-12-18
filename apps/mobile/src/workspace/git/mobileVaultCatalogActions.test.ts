@@ -130,7 +130,7 @@ it("cannot execute catalog mutations when the save barrier fails", async () => {
 	);
 	await expect(h.actions.select(gitVault)).rejects.toThrow("saveFailed");
 	await expect(h.actions.selectLocal(localVault)).rejects.toThrow("saveFailed");
-	await expect(h.actions.forget(localVault.id)).rejects.toThrow("saveFailed");
+	await expect(h.actions.forget(localVault.id, { kind: "local", deletesCopy: true, pending: true }, vi.fn())).rejects.toThrow("saveFailed");
 	expect(pickNativeWorkspaceDirectory).not.toHaveBeenCalled();
 	expect(cloneManagedGitVault).not.toHaveBeenCalled();
 	expect(activateManagedGitVault).not.toHaveBeenCalled();
@@ -208,9 +208,10 @@ it.each([
 	"forgets $kind catalog metadata without changing unrelated selection",
 	async ({ active, id, kind, next }) => {
 		const h = harness(active);
-		expect(await h.actions.forget(id)).toEqual(next);
+		const confirmed = { kind: kind === "git" ? "git" : "local", deletesCopy: true, pending: true } as const;
+    expect(await h.actions.forget(id, confirmed, vi.fn())).toEqual(next);
 		expect(h.perform).toHaveBeenCalledOnce();
-		expect(forgetManagedVault).toHaveBeenCalledExactlyOnceWith(id);
+		expect(forgetManagedVault).toHaveBeenCalledExactlyOnceWith(id, confirmed);
 		expect(h.catalog.reload).toHaveBeenCalledOnce();
 		expect(h.capture).toHaveBeenCalledWith({
 			name: "mobile_vault_catalog_used",

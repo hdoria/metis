@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { ManagedGitVaultCatalog } from './managedGitVaults'
-import { activateManagedGitVault, forgetManagedVault } from './managedGitStorage.native'
+import { activateManagedGitVault, forgetManagedVault, managedVaultForgetImpact } from './managedGitStorage.native'
 import { activateManagedLocalVault, initializeLocalVaultCatalog, managedLocalSelection, rememberLocalVault } from './managedLocalStorage.native'
 
 const disk = vi.hoisted(() => ({
@@ -25,6 +25,7 @@ vi.mock('expo-file-system', () => ({
     }
     get exists() { return disk.directories.has(this.uri) }
     get parentDirectory() { return { create: () => {} } }
+    delete() { disk.directories.delete(this.uri) }
     copy(destination: { uri: string }) { disk.copies.push(destination.uri); disk.directories.add(destination.uri) }
   },
 }))
@@ -39,7 +40,7 @@ it('registers the legacy import in place once and does not resurrect a forgotten
   const migrated = await initializeLocalVaultCatalog()
   expect(migrated.activeLocalId).toBe('local-legacy')
   expect(disk.copies).toEqual([])
-  await forgetManagedVault('local-legacy')
+  await forgetManagedVault('local-legacy', await managedVaultForgetImpact('local-legacy'))
   expect((await initializeLocalVaultCatalog()).localVaults).toEqual([])
   expect(disk.directories.has('file:///documents/Metis Vault')).toBe(true)
 })
@@ -56,7 +57,7 @@ it('remembers independent local copies and switches without overwriting or delet
   expect(disk.catalog.activeLocalId).toBe(legacy.id)
   await activateManagedLocalVault(imported)
   expect(disk.catalog.activeLocalId).toBe(imported.id)
-  await forgetManagedVault(imported.id)
+  await forgetManagedVault(imported.id, await managedVaultForgetImpact(imported.id))
   expect(disk.catalog.activeLocalId).toBeNull()
   expect([...disk.directories]).toEqual(directories)
 })
@@ -72,7 +73,7 @@ it('keeps Git active during migration and clears the other active pointer when s
   expect(disk.catalog.activeId).toBeNull()
   await activateManagedGitVault('git-one')
   expect(disk.catalog.activeLocalId).toBeNull()
-  await forgetManagedVault('git-one')
+  await forgetManagedVault('git-one', await managedVaultForgetImpact('git-one'))
   expect(disk.catalog.activeId).toBeNull()
   expect(disk.catalog.localVaults).toHaveLength(1)
 })
@@ -82,4 +83,21 @@ it('refuses a missing local directory without replacing the active selection', a
   const before = structuredClone(disk.catalog)
   await expect(activateManagedLocalVault({ id: 'missing', label: 'Missing', directory: 'Local Vaults/missing' })).rejects.toThrow('vaultNotFound')
   expect(disk.catalog).toEqual(before)
+})
+
+it('deletes the app-managed copy of a forgotten Git vault or imported local vault, never an in-place import', async () => {
+  disk.catalog = {
+    vaults: [{ id: 'git-one', label: 'Git', repositoryUrl: 'https://github.com/team/notes.git' }], activeId: null,
+    localVaults: [
+      { id: 'local-0a1b-2c3d', label: 'Copy', directory: 'Local Vaults/local-0a1b-2c3d' },
+      { id: 'local-legacy', label: 'Legacy', directory: 'Metis Vault' },
+    ],
+  }
+  disk.directories = new Set(['file:///documents/Git Vaults/git-one', 'file:///documents/Local Vaults/local-0a1b-2c3d', 'file:///documents/Metis Vault'])
+  await forgetManagedVault('git-one', await managedVaultForgetImpact('git-one'))
+  await forgetManagedVault('local-0a1b-2c3d', await managedVaultForgetImpact('local-0a1b-2c3d'))
+  await forgetManagedVault('local-legacy', await managedVaultForgetImpact('local-legacy'))
+  expect([...disk.directories]).toEqual(['file:///documents/Metis Vault'])
+  expect(disk.catalog.vaults).toEqual([])
+  expect(disk.catalog.localVaults).toEqual([])
 })

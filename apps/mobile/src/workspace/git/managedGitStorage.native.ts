@@ -10,6 +10,7 @@ import { isManagedVaultId, type ManagedGitVault, type ManagedGitVaultCatalog } f
 import { readManagedCatalogFile, writeManagedCatalogFile } from './managedCatalogFile.native'
 import { withWorkspaceOperation } from './workspaceOperationQueue'
 import type { GitRemoteOptions } from './gitRemote'
+import { gitVaultHasPendingChanges } from './vaultPendingChanges'
 
 const catalogOperation = 'managed-git-catalog'
 
@@ -23,14 +24,52 @@ export function updateManagedGitCatalog(update: (catalog: ManagedGitVaultCatalog
   })
 }
 
-export function forgetManagedVault(id: string) {
-  return updateManagedGitCatalog(catalog => ({
+export type ManagedForgetImpact = { deletesCopy: boolean; pending: boolean; kind: 'git' | 'local' }
+
+// Only copies the app made itself; a linked folder (any other directory) is never touched.
+function managedCopy(catalog: ManagedGitVaultCatalog, id: string) {
+  const git = catalog.vaults.find(vault => vault.id === id)
+  if (git) return { kind: 'git' as const, directory: managedDirectory(git), git }
+  const local = catalog.localVaults?.find(vault => vault.id === id)
+  const owned = local && /^Local Vaults\/local-[0-9a-f-]+$/u.test(local.directory)
+  return { kind: 'local' as const, directory: owned ? new Directory(Paths.document, local.directory) : null, git: null }
+}
+
+async function forgetImpact({ kind, directory, git }: ReturnType<typeof managedCopy>): Promise<ManagedForgetImpact> {
+  if (!directory?.exists) return { kind, deletesCopy: false, pending: false }
+  const pending = !git || await gitVaultHasPendingChanges(managedGitConnection(git))
+  return { kind, deletesCopy: true, pending }
+}
+
+export async function managedVaultForgetImpact(id: string): Promise<ManagedForgetImpact> {
+  return forgetImpact(managedCopy(await readManagedGitCatalog(), id))
+}
+
+function catalogWithoutVault(catalog: ManagedGitVaultCatalog, id: string): ManagedGitVaultCatalog {
+  return {
     ...catalog,
     vaults: catalog.vaults.filter(vault => vault.id !== id),
     localVaults: catalog.localVaults?.filter(vault => vault.id !== id),
     activeId: catalog.activeId === id ? null : catalog.activeId,
     activeLocalId: catalog.activeLocalId === id ? null : catalog.activeLocalId,
-  }))
+  }
+}
+
+/** A changed impact is returned to the caller for confirmation before any deletion. */
+export function forgetManagedVault(id: string, confirmed: ManagedForgetImpact): Promise<ManagedForgetImpact | null> {
+  return withWorkspaceOperation(catalogOperation, async () => {
+    const catalog = await readManagedGitCatalog()
+    const copy = managedCopy(catalog, id)
+    const remove = async () => {
+      const current = await forgetImpact(copy)
+      if (current.deletesCopy && !confirmed.deletesCopy) return current
+      if (current.pending && !confirmed.pending) return current
+      if (copy.directory?.exists) await copy.directory.delete()
+      await writeManagedCatalogFile(catalogWithoutVault(catalog, id))
+      return null
+    }
+    return copy.directory ? withWorkspaceOperation(copy.directory.uri, remove) : remove()
+  })
 }
 
 export function activateManagedGitVault(id: string | null) {
@@ -43,6 +82,10 @@ export function activateManagedGitVault(id: string | null) {
 export async function cloneManagedGitVault(repositoryUrl: string, http: HttpClient, token?: string,
   control: Pick<GitRemoteOptions, 'signal' | 'onProgress'> & { onPublish?: () => void } = {}): Promise<ManagedGitVault> {
   const url = githubRepositoryUrl(repositoryUrl)
+  // Reopen the copy we already hold instead of cloning the same repository again (each retry used to add a full duplicate).
+  const existing = (await readManagedGitCatalog()).vaults.find(candidate => candidate.repositoryUrl.toLowerCase() === url.toLowerCase()
+    && new Directory(managedDirectory(candidate), '.git').exists)
+  if (existing) return existing
   const vault = { id: `vault-${randomUUID()}`, repositoryUrl: url, label: (url.split('/').at(-1) ?? 'GitHub').replace(/\.git$/u, '') }
   const directory = managedDirectory(vault)
   directory.parentDirectory.create({ intermediates: true, idempotent: true })

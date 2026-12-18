@@ -9,6 +9,7 @@ import {
 	cloneManagedGitVault,
 	forgetManagedVault,
 	managedGitSelection,
+	type ManagedForgetImpact,
 } from "./managedGitStorage";
 import type { ManagedGitVault } from "./managedGitVaults";
 import {
@@ -62,7 +63,7 @@ export function createMobileVaultCatalogActions<Result>(
 			});
 			return { selection: await prepareNativeWorkspace(selection), git: null };
 		});
-	const forget = (id: string) =>
+	const forget = (id: string, confirmed: ManagedForgetImpact, onChanged: (impact: ManagedForgetImpact) => void) =>
 		perform(async () => {
 			const kind = catalog.vaults.some((vault) => vault.id === id)
 				? "git"
@@ -71,7 +72,11 @@ export function createMobileVaultCatalogActions<Result>(
 				active.git?.id === id ||
 				active.selection?.catalogVaultId === id ||
 				active.selection?.vaultAlias === id;
-			await forgetManagedVault(id);
+			const changed = await forgetManagedVault(id, confirmed);
+      if (changed) {
+        onChanged(changed);
+        return "cancelled";
+      }
 			await catalog.reload();
 			capture({ name: "mobile_vault_catalog_used", action: "forget", kind });
 			return isActive ? { selection: null, git: null } : "unchanged";
