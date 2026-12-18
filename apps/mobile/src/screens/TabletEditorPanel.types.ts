@@ -29,7 +29,7 @@ export type PhoneEditorHeader = {
 };
 export type EditorFileMode = "binary" | "markdown" | "text";
 type NavigateWikilink = (target: string) => void;
-type UpdateNoteContent = (noteId: string, content: string) => void;
+type UpdateNoteContent = (noteId: MobileNote["id"], content: string) => void;
 
 export type TabletEditorPanelProps = {
 	blocks: MobileEditorBlock[];
@@ -117,10 +117,7 @@ export type EditorContentProps = {
 	onTableOfContentsScrollProof?: (proof: NativeTableOfContentsProof) => void;
 	onUpdateContent: UpdateNoteContent;
 	onEditorBodyReady?: () => void;
-	onTableOfContentsTargetLayout: (
-		targetId: string,
-		event: LayoutChangeEvent,
-	) => void;
+	onTableOfContentsTargetLayout: TableOfContentsScroll["onTargetLayout"];
 	sourceIdleSave: boolean;
 	sourceSelectionProbe?: boolean;
 	tableOfContentsTarget?: MobileTableOfContentsTarget | null;

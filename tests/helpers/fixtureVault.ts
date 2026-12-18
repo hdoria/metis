@@ -10,11 +10,6 @@ const FIXTURE_VAULT_REMOVE_RETRIES = 10
 const FIXTURE_VAULT_REMOVE_RETRY_DELAY_MS = 100
 const CLAUDE_CODE_ONBOARDING_DISMISSED_KEY = 'metis:claude-code-onboarding-dismissed'
 type FixtureCommandArgs = Record<string, unknown> | undefined
-/** A Tauri command argument name, e.g. `path` or `vaultPath`. */
-type FixtureCommandKey = string
-/** A frontmatter property name as written or as the app sends it, e.g. `Status` or `is_a`. */
-type FrontmatterKey = string
-
 interface FixtureVaultPageArgs {
   page: Page
   vaultPath: string
@@ -215,21 +210,21 @@ async function installFixtureVaultInitScript({ page, vaultPath, isGitRepo, folde
       }
     }
 
-    const normalizeFrontmatterKey = (key: FrontmatterKey) => key
+    const normalizeFrontmatterKey = (key: string) => key
       .trim()
       .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
       .toLowerCase()
       .replace(/\s+/g, '_')
 
-    const canonicalFrontmatterKey = (key: FrontmatterKey) =>
+    const canonicalFrontmatterKey = (key: string) =>
       canonicalFrontmatterAliases.get(normalizeFrontmatterKey(key)) ?? normalizeFrontmatterKey(key)
 
-    const canonicalFrontmatterWriteKey = (key: FrontmatterKey) => {
+    const canonicalFrontmatterWriteKey = (key: string) => {
       const canonicalKey = canonicalFrontmatterKey(key)
       return canonicalWriteKeys.has(canonicalKey) ? canonicalKey : key
     }
 
-    const frontmatterKeysMatch = (left: FrontmatterKey, right: FrontmatterKey) =>
+    const frontmatterKeysMatch = (left: string, right: string) =>
       canonicalFrontmatterKey(left) === canonicalFrontmatterKey(right)
 
     const serializeFrontmatterValue = (value: unknown): string[] => {
@@ -322,14 +317,14 @@ async function installFixtureVaultInitScript({ page, vaultPath, isGitRepo, folde
         : null
     }
 
-    const readCommandValue = (commandArgs: FixtureCommandArgs, key: FixtureCommandKey, fallback?: unknown) => {
+    const readCommandValue = (commandArgs: FixtureCommandArgs, key: string, fallback?: unknown) => {
       const directValue = commandArgs?.[key]
       if (directValue !== undefined) return directValue
       const nestedValue = readNestedCommandArgs(commandArgs)?.[key]
       return nestedValue ?? fallback
     }
 
-    const readCommandString = (commandArgs: FixtureCommandArgs, key: FixtureCommandKey, fallback = '') =>
+    const readCommandString = (commandArgs: FixtureCommandArgs, key: string, fallback = '') =>
       String(readCommandValue(commandArgs, key, fallback))
 
     const buildFixtureStateHandlers = () => ({
