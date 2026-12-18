@@ -33,9 +33,8 @@ export async function walkGitStatus(
 		trees: [git.TREE({ ref: "HEAD" }), git.WORKDIR({ refresh }), git.STAGE()],
 		iterate: serially(stopIf),
 		map: async (filepath, entries) => {
-			if (filepath === ".git") return null;
 			const record = await toGitStatusEntry(filepath, entries);
-			if (!includeIgnored && await isIgnoredUntracked(context, record)) return null;
+			if (await excludeGitStatusEntry(context, record, includeIgnored)) return null;
 			if (containsUnicode(filepath)) {
 				unicodeEntries.push({ filepath, entries });
 				return record.gitlink ? null : undefined;
@@ -108,6 +107,11 @@ async function toGitStatusEntry(
 		types,
 		gitlink: types[0] === "commit" || types[2] === "commit",
 	};
+}
+
+async function excludeGitStatusEntry(context: GitVaultContext, record: GitStatusEntry, includeIgnored: boolean) {
+	if (record.filepath === ".git") return true;
+	return !includeIgnored && isIgnoredUntracked(context, record);
 }
 
 async function isIgnoredUntracked(
