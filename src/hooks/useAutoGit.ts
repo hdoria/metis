@@ -94,6 +94,7 @@ export function useAutoGit({
   onCheckpoint,
 }: UseAutoGitOptions): AutoGitState {
   const lastActivityAtRef = useRef(0)
+  const refreshInProgress = useRef(false)
   const hadPendingChangesRef = useRef(hasPendingChanges)
   const lastTriggeredRef = useRef<TriggerState>({ idle: null, inactive: null })
   const appActiveRef = useRef(true)
@@ -177,7 +178,11 @@ export function useAutoGit({
     if (!enabled) return
 
     const refreshId = window.setInterval(() => {
-      void refreshPendingChanges()
+      if (refreshInProgress.current) return
+      refreshInProgress.current = true
+      void refreshPendingChanges().catch(() => undefined).finally(() => {
+        refreshInProgress.current = false
+      })
     }, PENDING_CHANGE_REFRESH_MS)
     const id = window.setInterval(() => {
       maybeTriggerCheckpoint(appActiveRef.current ? 'idle' : 'inactive')

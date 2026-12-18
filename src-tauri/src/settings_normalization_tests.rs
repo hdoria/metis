@@ -77,10 +77,20 @@ fn test_code_block_typography_and_week_start_persist_independently() {
         ..Default::default()
     });
     assert_eq!(loaded.first_day_of_week.as_deref(), Some("monday"));
-    assert_eq!(loaded.editor_font_family.as_deref(), Some("Georgia"));
-    assert_eq!(loaded.editor_font_size, Some(18));
-    assert_eq!(loaded.code_block_font_family.as_deref(), Some("Monaco"));
-    assert_eq!(loaded.code_block_font_size, Some(14));
+    assert_eq!(
+        (
+            loaded.editor_font_family.as_deref(),
+            loaded.editor_font_size
+        ),
+        (Some("Georgia"), Some(18))
+    );
+    assert_eq!(
+        (
+            loaded.code_block_font_family.as_deref(),
+            loaded.code_block_font_size
+        ),
+        (Some("Monaco"), Some(14))
+    );
 
     let invalid = save_and_reload(Settings {
         first_day_of_week: Some("friday".to_string()),

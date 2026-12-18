@@ -93,6 +93,25 @@ describe('useSavedViewOrdering', () => {
     })
   })
 
+  it('rolls back only successful native edits with their new revisions', async () => {
+    nativeTransport = true
+    mockInvokeFn
+      .mockResolvedValueOnce({ content: '', revision: 'gamma-after-write' })
+      .mockRejectedValueOnce(new Error('stale revision'))
+      .mockResolvedValueOnce({ content: '', revision: 'gamma-after-restore' })
+    const { result, onToast } = renderOrdering()
+
+    await act(async () => { await result.current.onMoveView('beta.yml', 'down') })
+
+    expect(mockInvokeFn).toHaveBeenCalledTimes(3)
+    expect(mockInvokeFn).toHaveBeenLastCalledWith('save_view_cmd', {
+      vaultPath: '/vault',
+      filename: 'gamma.yml',
+      mutation: { kind: 'edit', expectedRevision: 'gamma-after-write', patch: { order: 2 } },
+    })
+    expect(onToast).toHaveBeenCalledWith('Failed to reorder saved views — rolled back')
+  })
+
   it('shows the new order within 100ms while saved-view writes are pending', async () => {
     mockInvokeFn.mockImplementation(() => new Promise<void>((resolve) => { setTimeout(resolve, 150) }))
     const { result } = renderOrdering()
@@ -120,7 +139,7 @@ describe('useSavedViewOrdering', () => {
     expect(result.current.orderedViews.map(({ filename }) => filename)).toEqual([
       'alpha.yml', 'beta.yml', 'gamma.yml',
     ])
-    expect(mockInvokeFn).toHaveBeenCalledTimes(6)
+    expect(mockInvokeFn).toHaveBeenCalledTimes(1)
     expect(onToast).toHaveBeenCalledWith('Failed to reorder saved views — rolled back')
   })
 
@@ -182,7 +201,7 @@ describe('useSavedViewOrdering', () => {
 
       await act(async () => { await hook.result.current.onMoveView('beta.yml', 'down') })
 
-      expect(mockInvokeFn).toHaveBeenCalledTimes(6)
+      expect(mockInvokeFn).toHaveBeenCalledTimes(4)
       expect(reloadViews).toHaveBeenCalledTimes(2)
       expect(hook.result.current.orderedViews.map(({ filename }) => filename)).toEqual([
         'alpha.yml', 'beta.yml', 'gamma.yml',
@@ -205,12 +224,9 @@ describe('useSavedViewOrdering', () => {
     const reloadViews = vi.fn().mockResolvedValue(persistedViews)
     const onToast = vi.fn()
     mockInvokeFn
+      .mockResolvedValueOnce(null)
       .mockRejectedValueOnce(new Error('initial write failed'))
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
       .mockRejectedValueOnce(new Error('rollback write failed'))
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
     const hook = renderHook(({ views }) => useSavedViewOrdering({
       views,
       selection: { kind: 'view', filename: 'beta.yml' },

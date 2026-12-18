@@ -140,7 +140,7 @@ describe("useAiWorkspacePublishedContext", () => {
 		const request = () =>
 			window.dispatchEvent(
 				new StorageEvent("storage", {
-					key: "tolaria-ai-workspace-context-signals",
+					key: "metis-ai-workspace-context-signals",
 					newValue: "request",
 				}),
 			);

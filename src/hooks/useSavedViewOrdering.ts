@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { type AppLocale, createTranslator } from '../lib/i18n'
 import type { SidebarSelection, ViewFile } from '../types'
 import { isBaseViewFilename } from '../utils/baseViews'
-import { createViewWriteQueue } from '../utils/viewPersistence'
+import { editSavedView } from '../utils/viewPersistence'
 import { viewMatchesSelection } from '../utils/viewIdentity'
 import {
   canMoveView,
@@ -35,19 +35,34 @@ interface SavedViewOrdering {
   canMoveSelectedViewDown: boolean
 }
 
-type SaveView = ReturnType<typeof createViewWriteQueue>
+interface ViewOrderWrite {
+  original: ViewFile
+  current: ViewFile
+}
 
-async function saveViewUpdates(saveView: SaveView, vaultPath: string, views: ViewFile[]): Promise<boolean> {
-  let succeeded = true
-  for (const [order, view] of views.entries()) {
-    if (isBaseViewFilename(view.filename)) continue
+async function saveViewOrder(view: ViewFile, vaultPath: string, order: ViewFile['definition']['order']): Promise<ViewFile> {
+  const receipt = await editSavedView(view, vaultPath, { kind: 'edit', patch: { order } })
+  return { ...view, revision: receipt?.revision ?? view.revision, definition: { ...view.definition, order } }
+}
+
+async function writeViewOrders(args: PersistViewOrderArgs, written: ViewOrderWrite[]) {
+  for (const [order, view] of args.nextViews.entries()) {
+    if (view.definition.order === order || isBaseViewFilename(view.filename)) continue
+    const current = await saveViewOrder(view, args.vaultPath, order)
+    written.push({ original: view, current })
+  }
+}
+
+async function restoreViewOrders(written: ViewOrderWrite[], vaultPath: string) {
+  const restored = new Map<ViewFile, ViewFile>()
+  for (const { original, current } of written) {
     try {
-      await saveView(view, vaultPath, { order })
+      restored.set(original, await saveViewOrder(current, vaultPath, original.definition.order))
     } catch {
-      succeeded = false
+      // Continue restoring the remaining edits if a file changed outside this operation.
     }
   }
-  return succeeded
+  return restored
 }
 
 interface PersistViewOrderArgs {
@@ -62,34 +77,26 @@ interface PersistViewOrderArgs {
   loadModifiedFiles: () => Promise<void>
 }
 
+async function rollbackViewOrder(args: PersistViewOrderArgs, written: ViewOrderWrite[]) {
+  const restored = await restoreViewOrders(written, args.vaultPath)
+  const complete = restored.size === written.length
+  args.setOptimisticOrder(complete ? {
+    source: args.sourceViews,
+    ordered: args.previousViews.map(view => restored.get(view) ?? view),
+  } : null)
+  await args.reloadViews().catch(() => undefined)
+  args.onToast(args.translateMessage(complete ? 'savedViews.reorderFailed' : 'savedViews.reorderRollbackFailed'))
+}
+
 async function persistOrderedViews(args: PersistViewOrderArgs): Promise<void> {
-  const saveView = createViewWriteQueue()
+  const written: ViewOrderWrite[] = []
   args.setOptimisticOrder({ source: args.sourceViews, ordered: args.nextViews })
   try {
-    const saved = await saveViewUpdates(saveView, args.vaultPath, args.nextViews)
-    if (!saved) throw new Error('Could not save reordered views')
+    await writeViewOrders(args, written)
     await args.reloadViews()
     await args.loadModifiedFiles()
   } catch {
-    const rolledBack = await saveViewUpdates(saveView, args.vaultPath, args.previousViews)
-    if (rolledBack) {
-      args.setOptimisticOrder({ source: args.sourceViews, ordered: args.previousViews })
-      try {
-        await args.reloadViews()
-      } catch {
-        // Keep the optimistic previous order visible if refresh also fails.
-      }
-      args.onToast(args.translateMessage('savedViews.reorderFailed'))
-      return
-    }
-
-    args.setOptimisticOrder(null)
-    try {
-      await args.reloadViews()
-    } catch {
-      // Keep the rollback failure visible even if refreshing also fails.
-    }
-    args.onToast(args.translateMessage('savedViews.reorderRollbackFailed'))
+    await rollbackViewOrder(args, written)
     return
   }
   args.onToast(args.translateMessage('savedViews.reordered'))
