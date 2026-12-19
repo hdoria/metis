@@ -109,7 +109,7 @@ pub fn record_startup_milestone(
     if std::env::var("METIS_STARTUP_TRACE").as_deref() == Ok("1") {
         let json = serde_json::to_string(&milestone)
             .map_err(|error| format!("Failed to serialize startup milestone: {error}"))?;
-        eprintln!("METIS_STARTUP_TRACE {json}");
+        log::info!("METIS_STARTUP_TRACE {json}");
     }
     Ok(milestone)
 }

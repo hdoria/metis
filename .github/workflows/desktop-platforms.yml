@@ -1,0 +1,198 @@
+name: Linux and Windows desktop
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/desktop-platforms.yml'
+      - 'src/**'
+      - 'src-tauri/**'
+      - 'packages/**'
+      - 'public/**'
+      - 'mcp-server/**'
+      - 'demo-vault-v2/**'
+      - 'scripts/**'
+      - '.linux-render-perf-budgets.json'
+      - '*config*.ts'
+      - 'index.html'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+  workflow_dispatch:
+    inputs:
+      alpha:
+        description: Enable Alpha features in the installer builds
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_OPTIONS: --max-old-space-size=4096
+  RUST_VERSION: '1.100.0'
+
+jobs:
+  linux:
+    name: Linux x86-64 installers and render gate
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          run_install: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '26'
+          package-manager-cache: false
+
+      - name: Install Tauri, packaging and WebKitGTK test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev libfuse2 patchelf cpio rpm \
+            fcitx5-frontend-gtk3 xclip wl-clipboard \
+            dbus-x11 desktop-file-utils xdg-utils xdotool xvfb webkit2gtk-driver
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup override set "$RUST_VERSION"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build AppImage, deb and RPM
+        env:
+          ALPHA_BUILD: ${{ inputs.alpha }}
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          build_id="${GITHUB_SHA:0:12}"
+          if [[ "$ALPHA_BUILD" == true ]]; then build_id="alpha.$GITHUB_RUN_NUMBER.$build_id"; fi
+          export VITE_SENTRY_RELEASE="metis-desktop@$version+$build_id"
+          export LINUXDEPLOY_EXCLUDED_LIBRARIES
+          LINUXDEPLOY_EXCLUDED_LIBRARIES=$(node scripts/appimage-launcher-tools.mjs print-linuxdeploy-exclusions)
+          pnpm tauri build --target x86_64-unknown-linux-gnu --bundles appimage,deb,rpm
+
+      - name: Validate installers and bundled resources
+        run: bash scripts/verify-linux-installers.sh src-tauri/target/x86_64-unknown-linux-gnu/release/bundle
+
+      - name: Restore passing render baseline
+        if: inputs.alpha != true
+        uses: actions/cache/restore@9255dc7a253b0ccc959486e2bca901246202afeb # v5.0.1
+        with:
+          path: ${{ runner.temp }}/metis-render-baselines
+          key: metis-linux-render-ubuntu22-x64-v1-${{ github.sha }}
+          restore-keys: metis-linux-render-ubuntu22-x64-v1-
+
+      - name: Run the WebKitGTK renderer against a disposable vault
+        env:
+          RECORD_BASELINE: ${{ github.ref == 'refs/heads/main' && inputs.alpha != true }}
+        run: |
+          cargo install tauri-driver --locked --version 2.0.6
+          options=()
+          if [[ "$RECORD_BASELINE" == true ]]; then options+=(--record); fi
+          node scripts/linux-render-perf.mjs \
+            --binary src-tauri/target/x86_64-unknown-linux-gnu/release/metis \
+            --baseline-dir "$RUNNER_TEMP/metis-render-baselines" --baseline-ref origin/main "${options[@]}"
+
+      - name: Save passing main render baseline
+        if: github.ref == 'refs/heads/main' && inputs.alpha != true
+        uses: actions/cache/save@9255dc7a253b0ccc959486e2bca901246202afeb # v5.0.1
+        with:
+          path: ${{ runner.temp }}/metis-render-baselines
+          key: metis-linux-render-ubuntu22-x64-v1-${{ github.sha }}
+
+      - name: Upload native test report
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: linux-render-report
+          path: test-results/linux-render-perf
+          retention-days: 7
+
+      - name: Upload Linux installers
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: linux-x64-installers
+          path: |
+            src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage
+            src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
+            src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/rpm/*.rpm
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: Windows x86-64 installer
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          run_install: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '26'
+          package-manager-cache: false
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build NSIS installer
+        env:
+          ALPHA_BUILD: ${{ inputs.alpha }}
+        run: |
+          rustup toolchain install $env:RUST_VERSION --profile minimal
+          rustup override set $env:RUST_VERSION
+          $version = node -p 'require("./package.json").version'
+          $buildId = $env:GITHUB_SHA.Substring(0, 12)
+          if ($env:ALPHA_BUILD -eq 'true') { $buildId = "alpha.$env:GITHUB_RUN_NUMBER.$buildId" }
+          $env:VITE_SENTRY_RELEASE = "metis-desktop@${version}+${buildId}"
+          pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis
+
+      - name: Verify the installer executable
+        run: |
+          $installers = @(Get-ChildItem src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis -Filter "*-setup.exe" -File)
+          if ($installers.Count -ne 1) { throw 'Expected one NSIS installer' }
+          $stream = $installers[0].OpenRead()
+          try {
+            if ($stream.ReadByte() -ne 0x4d -or $stream.ReadByte() -ne 0x5a) {
+              throw 'The NSIS installer is not a Windows executable'
+            }
+          } finally {
+            $stream.Dispose()
+          }
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: windows-x64-installer
+          path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  loaded-smoke:
+    name: Browser smokes under CPU load
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          run_install: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: node --test scripts/playwright-load-smoke.test.mjs
+      - run: pnpm test:smoke-load 2

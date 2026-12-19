@@ -27,6 +27,8 @@ These are the decisions Métis is built on. Each record says what I chose, why, 
 | [0021](0021-android-builds-use-metis-release-profiles.md) | Android previews and store bundles use Métis EAS profiles | accepted |
 | [0022](0022-mobile-managed-vault-copies.md) | Remove and reuse app-managed mobile vault copies | accepted |
 | [0023](0023-mcp-local-access-controls.md) | Restrict the local MCP bridges and vault lifecycle | accepted |
+| [0024](0024-alpha-builds-turn-on-graph-and-base-views.md) | Alpha builds turn on the Graph and `.base` Views | accepted |
+| [0025](0025-linux-and-windows-compatibility-builds.md) | Linux and Windows compatibility builds run in GitHub Actions | accepted |
 | [0301](0301-note-collection-layouts.md) | Note collections use registered layouts | accepted |
 | [0302](0302-kanban-layout-owns-the-workspace.md) | Non-list layouts own the workspace and declare their header controls | active |
 | [0303](0303-calendar-collection-layout.md) | Calendar collection layout and per-layout renderer bindings | active |
@@ -41,7 +43,7 @@ These are the decisions Métis is built on. Each record says what I chose, why, 
 | [0313](0313-desktop-panel-altitude.md) | Three levels of desktop workspace panels | active |
 | [0314](0314-desktop-workspace-motion.md) | Fast, local motion for the desktop workspace | proposed |
 | [0315](0315-web-offline-edits-outbox.md) | Web offline edits: a device outbox replayed through the server's stale-write rule | active |
-| [0319](0319-obsidian-bases-as-the-saved-view-format.md) | Obsidian Bases files become the saved View format | active |
+| [0319](0319-obsidian-bases-as-the-saved-view-format.md) | Obsidian Bases files become the saved View format | active; its Feature flag section is superseded by 0024 |
 | [0320](0320-desktop-pdf-paper-size-control.md) | Selected paper size reaches the desktop PDF print operation | accepted |
 | [0320](0320-mobile-kanban-read-projection.md) | Mobile Kanban is a read-only projection of shared collection layouts | accepted |
 | [0321](0321-shared-kanban-layout-rules.md) | Share Kanban layout rules across desktop and mobile | accepted |

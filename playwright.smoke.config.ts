@@ -1,10 +1,11 @@
+import { createHash } from 'node:crypto'
 import { defineConfig } from '@playwright/test'
 
-const baseURL = process.env.BASE_URL ?? 'http://127.0.0.1:41741'
-const port = new URL(baseURL).port || '41741'
-const reuseExistingServer = process.env.PLAYWRIGHT_REUSE_SERVER
-  ? process.env.PLAYWRIGHT_REUSE_SERVER === '1'
-  : process.env.CI !== 'true'
+const checkoutHash = createHash('sha256').update(process.cwd()).digest().readUInt16BE(0)
+const defaultPort = 42000 + checkoutHash % 12000
+const baseURL = process.env.BASE_URL ?? `http://127.0.0.1:${defaultPort}`
+const port = new URL(baseURL).port || String(defaultPort)
+const reuseExistingServer = process.env.PLAYWRIGHT_REUSE_SERVER === '1'
 const claudeCodeOnboardingStorageState = {
   cookies: [],
   origins: [

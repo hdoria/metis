@@ -478,10 +478,39 @@ describe('isFeatureEnabled', () => {
     expect(isFeatureEnabled('nonexistent_flag')).toBe(true)
   })
 
-  it('keeps Obsidian Bases off by default while allowing the Graph on the alpha channel', () => {
+  it('keeps Obsidian Bases off outside Alpha builds, even on the alpha channel', () => {
+    for (const version of ['metis-desktop@0.7.0+abc123def012', '2026.12.15', 'metis-web@abc123', '0.1.0', undefined]) {
+      vi.stubEnv('VITE_SENTRY_RELEASE', version)
+      for (const channel of ['alpha', 'stable', 'beta'] as const) {
+        setReleaseChannel(channel)
+        expect(isFeatureEnabled('obsidian_bases')).toBe(false)
+      }
+    }
+  })
+
+  it('keeps the Graph on the alpha channel and off on stable outside Alpha builds', () => {
+    vi.stubEnv('VITE_SENTRY_RELEASE', 'metis-desktop@0.7.0+abc123def012')
     setReleaseChannel('alpha')
     expect(isFeatureEnabled('graph_layout')).toBe(true)
-    expect(isFeatureEnabled('obsidian_bases')).toBe(false)
+    setReleaseChannel('stable')
+    expect(isFeatureEnabled('graph_layout')).toBe(false)
+  })
+
+  it('turns the Graph and Obsidian Bases on in Alpha builds, whatever the channel', () => {
+    for (const version of ['metis-desktop@0.7.0+alpha.3.abc123def012', '2026.12.15-alpha.3']) {
+      vi.stubEnv('VITE_SENTRY_RELEASE', version)
+      for (const channel of ['alpha', 'stable', 'beta'] as const) {
+        setReleaseChannel(channel)
+        expect(isFeatureEnabled('graph_layout')).toBe(true)
+        expect(isFeatureEnabled('obsidian_bases')).toBe(true)
+      }
+    }
+  })
+
+  it('leaves other flags to the channel and PostHog in Alpha builds', () => {
+    vi.stubEnv('VITE_SENTRY_RELEASE', 'metis-desktop@0.7.0+alpha.3.abc123def012')
+    setReleaseChannel('stable')
+    expect(isFeatureEnabled('example_flag')).toBe(false)
   })
 
   it('returns false for stable channel when PostHog is not initialized', () => {
@@ -507,5 +536,12 @@ describe('isAlphaBuild', () => {
     expect(isAlphaBuild('0.1.0')).toBe(false)
     expect(isAlphaBuild('')).toBe(false)
     expect(isAlphaBuild(undefined)).toBe(false)
+  })
+
+  it('treats beta, web and lookalike versions as not Alpha', () => {
+    expect(isAlphaBuild('metis-desktop@0.7.0+beta.1.abc123')).toBe(false)
+    expect(isAlphaBuild('metis-desktop@0.7.0+abc123def012')).toBe(false)
+    expect(isAlphaBuild('metis-web@abc123')).toBe(false)
+    expect(isAlphaBuild('0.7.0-alphabet.1')).toBe(false)
   })
 })

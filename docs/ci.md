@@ -26,6 +26,10 @@ The hook tests use a fake CLI and disposable Git repositories; they need no Code
 
 Only the frontend build sets `NODE_OPTIONS=--max-old-space-size=4096`, matching the existing macOS release build. In [run 43991762341](https://github.com/hdoria/metis/actions/runs/43991762341), tests passed but Vite exhausted Node's default heap near 2 GiB and exited with code 134. The explicit 4 GiB limit leaves room for other processes on the private runner and does not increase the heap of concurrent test workers. See [Node's heap option](https://nodejs.org/api/cli.html#--max-old-space-sizesize-in-mib).
 
+## Native desktop builds
+
+The separate [desktop compatibility workflow](../.github/workflows/desktop-platforms.yml) builds and verifies Linux and Windows installers, checks native Linux render latency and runs browser smokes under CPU load. See [Linux and Windows desktop builds](linux-desktop.md).
+
 ## Secret scan
 
 A second `ubuntu-24.04` job, `Secret scan`, runs gitleaks 8.30.1 (archive checksum pinned in the workflow) on the commits of each push to `main` (`before..sha`) or pull request (`base..head`). Any finding fails the run. It follows the Popcode coding standard's decision to block secrets from the first day, without the parts that need a pull-request flow. `--ignore-gitleaks-allow` means an inline `gitleaks:allow` comment does not exempt a line. A false positive is recorded by fingerprint in `.gitleaksignore` with a reason; a real secret is revoked and removed, never ignored.

@@ -4,7 +4,8 @@
  * Flags are resolved in order:
  *   1. localStorage override (`ff_<name>`) — for dev/QA testing
  *   2. PostHog feature flags (evaluated by release channel)
- *   3. The release channel default, with the Métis rollout rules applied.
+ *   3. The build and release channel default: Alpha builds turn on `graph_layout` and
+ *      `obsidian_bases`; `obsidian_bases` stays off in every other build (ADR 0024).
  */
 
 import { useSyncExternalStore } from 'react'

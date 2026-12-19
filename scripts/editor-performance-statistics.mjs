@@ -2,7 +2,7 @@ function numericSamples(values) {
   return values.filter(value => typeof value === 'number' && Number.isFinite(value))
 }
 
-function percentile(sortedValues, quantile) {
+export function percentile(sortedValues, quantile) {
   if (sortedValues.length === 0) return null
   if (sortedValues.length === 1) return sortedValues[0]
 

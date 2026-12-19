@@ -160,7 +160,7 @@ pnpm tauri dev      # desktop app, named "Métis Dev", with its own settings
 pnpm dev            # same UI in a browser on localhost:5202, against the sample vault
 ```
 
-Windows, Linux and Intel Macs build from source but get no signed installer and no automatic updates. The repository also has a web build (`pnpm build:web`), a vault server in `apps/server/` and an Expo app for iPhone and iPad in `apps/mobile/`. Neither the web nor the mobile app has a public release yet.
+Unsigned Linux and Windows x86-64 installers are available in passing [desktop workflow runs](https://github.com/hdoria/metis/actions/workflows/desktop-platforms.yml). Linux, Windows and Intel Macs also build from source. See [desktop compatibility builds](docs/linux-desktop.md) for supported formats and test instructions. The repository also has a web build (`pnpm build:web`), a vault server in `apps/server/` and an Expo app for iPhone and iPad in `apps/mobile/`. Neither the web nor the mobile app has a public release yet.
 
 ### Connect an agent
 

@@ -32,6 +32,7 @@ function chrome(listBaseViews = vi.fn().mockResolvedValue([rawProjects, rawBroke
 }
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   localStorage.removeItem('ff_obsidian_bases')
 })
 
@@ -52,6 +53,24 @@ describe('withBaseViews', () => {
     expect(views[0]).toBe(inbox)
     expect(views[1]).toMatchObject({ source: 'base', warnings: [], definition: { name: 'projects' } })
     expect(views[2].warnings).toEqual([{ kind: 'unsupported_filter', expression: 'file.inFolder("Projects")' }])
+  })
+
+  it('reads .base Views by default in an Alpha build', async () => {
+    vi.stubEnv('VITE_SENTRY_RELEASE', 'metis-desktop@0.7.0+alpha.3.abc123def012')
+    const ops = chrome()
+
+    const views = await withBaseViews(ops, [inbox])
+
+    expect(ops.listBaseViews).toHaveBeenCalledOnce()
+    expect(views.map((view) => view.filename)).toEqual(['inbox.yml', 'projects.base', 'Bases/broken.base'])
+  })
+
+  it('reads no .base file in a Stable build without an override', async () => {
+    vi.stubEnv('VITE_SENTRY_RELEASE', 'metis-desktop@0.7.0+abc123def012')
+    const ops = chrome()
+
+    await expect(withBaseViews(ops, [inbox])).resolves.toEqual([inbox])
+    expect(ops.listBaseViews).not.toHaveBeenCalled()
   })
 
   it('keeps the YAML Views when reading .base files fails', async () => {

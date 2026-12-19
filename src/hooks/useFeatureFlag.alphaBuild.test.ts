@@ -9,9 +9,9 @@ afterEach(() => {
 })
 
 describe('early flags per build', () => {
-  it('keeps Obsidian Bases off by default on Alpha builds', () => {
-    vi.stubEnv('VITE_SENTRY_RELEASE', 'metis-desktop@0.7.0+alpha.3.abc123')
-    expect(readFeatureFlag('obsidian_bases')).toBe(false)
+  it('turns graph_layout and obsidian_bases on in Métis Alpha builds', () => {
+    vi.stubEnv('VITE_SENTRY_RELEASE', 'metis-desktop@0.7.0+alpha.3.abc123def012')
+    for (const flag of FLAGS) expect(readFeatureFlag(flag)).toBe(true)
   })
 
   it('keeps graph_layout and obsidian_bases off in Stable builds', () => {

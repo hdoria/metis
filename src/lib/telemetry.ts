@@ -351,15 +351,16 @@ export function setReleaseChannel(channel: ReleaseChannel): void {
   currentReleaseChannel = channel
 }
 
-/**
- * Flags disabled until this project enables their rollout.
- * `ff_<name>` in localStorage still overrides both.
- */
-const DISABLED_FEATURE_FLAGS = new Set<FeatureFlagKey>(['obsidian_bases'])
+/** Early features on by default in genuine Alpha builds (ADR 0024). `ff_<name>` in localStorage still wins. */
+const ALPHA_BUILD_FEATURE_FLAGS = new Set<FeatureFlagKey>(['graph_layout', 'obsidian_bases'])
+
+/** Flags off outside Alpha builds whatever the release channel or PostHog says. */
+const ALPHA_BUILD_ONLY_FEATURE_FLAGS = new Set<FeatureFlagKey>(['obsidian_bases'])
 
 /**
- * Release builds bake their version into `VITE_SENTRY_RELEASE`
- * (Alpha: `2026.12.15-alpha.3`, Stable: `2026.12.15`). Dev builds leave it unset.
+ * Release builds bake their version into `VITE_SENTRY_RELEASE`. Métis desktop Alpha builds come from a
+ * `vX.Y.Z-alpha.N` tag (`metis-desktop@0.7.0+alpha.3.<sha>`); upstream-style `2026.12.15-alpha.3` also counts.
+ * Stable, beta, web (`metis-web@<sha>`) and dev builds are not Alpha.
  */
 export function isAlphaBuild(
   buildVersion: string | undefined = (import.meta.env as { VITE_SENTRY_RELEASE?: string }).VITE_SENTRY_RELEASE,
@@ -368,7 +369,8 @@ export function isAlphaBuild(
 }
 
 export function isFeatureEnabled(flagKey: FeatureFlagKey): boolean {
-  if (DISABLED_FEATURE_FLAGS.has(flagKey)) return false
+  if (ALPHA_BUILD_FEATURE_FLAGS.has(flagKey) && isAlphaBuild()) return true
+  if (ALPHA_BUILD_ONLY_FEATURE_FLAGS.has(flagKey)) return false
   if (currentReleaseChannel === 'alpha') return true
   return posthogInstance?.isFeatureEnabled(flagKey) ?? (Reflect.get(FEATURE_DEFAULTS, flagKey) as boolean | undefined) ?? false
 }
