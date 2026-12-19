@@ -56,6 +56,19 @@ async function readPersistedSource(
 	}, notePath);
 }
 
+// The workbook keeps the clicked cell selected (TOL-599), so click A1 itself
+// rather than the middle of the grid.
+async function selectFirstSheetCell(page: Page): Promise<void> {
+	const columnA = page
+		.getByTestId("sheet-editor")
+		.locator(".column-header")
+		.filter({ hasText: /^A$/ });
+	const box = await columnA.boundingBox();
+	if (!box) throw new Error("Expected the sheet's column A header");
+	await page.mouse.click(box.x + box.width / 2, box.y + box.height * 1.5);
+	await expect(page.getByTestId("sheet-editor")).toContainText("A1");
+}
+
 async function seedNote(
 	page: Page,
 	notePath: string,
@@ -134,7 +147,7 @@ test("sheet save keeps an appended row separate after switching notes @smoke", a
 		timeout: 5_000,
 	});
 
-	await page.getByTestId("sheet-editor").click();
+	await selectFirstSheetCell(page);
 	await page.keyboard.press("ArrowDown");
 	await page.keyboard.press("Enter");
 	await page.keyboard.type("=SUM(2,3)");
