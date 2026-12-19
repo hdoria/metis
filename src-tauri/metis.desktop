@@ -1,0 +1,10 @@
+[Desktop Entry]
+Categories={{categories}}
+Comment={{comment}}
+Exec={{exec}}
+StartupWMClass=metis
+Icon={{icon}}
+Name=Métis
+Terminal=false
+Type=Application
+MimeType=x-scheme-handler/metis;

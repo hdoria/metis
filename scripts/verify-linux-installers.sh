@@ -29,6 +29,7 @@ validate_contents() {
   test -x "$binary"
   file -b "$binary" | grep -F 'ELF'
   desktop-file-validate "$desktop"
+  grep -Fx 'Name=Métis' "$desktop"
   grep -E '^Categories=.*Utility(;|$)' "$desktop"
   cmp "$legal" "$repo_dir/site/landing/public/creditos.html"
   cmp "$resource_root/legal/LICENSE.txt" "$repo_dir/LICENSE"
@@ -41,9 +42,20 @@ node "$repo_dir/scripts/appimage-launcher-tools.mjs" validate-appimage-libraries
 (cd "$scratch" && "${appimages[0]}" --appimage-extract >/dev/null)
 validate_contents "$scratch/squashfs-root"
 
+deb_name="$(dpkg-deb --field "${debs[0]}" Package)"
+if [[ "$deb_name" != metis ]]; then
+  echo "Expected Debian package name metis, got $deb_name" >&2
+  exit 1
+fi
 dpkg-deb --extract "${debs[0]}" "$scratch/deb"
 validate_contents "$scratch/deb"
 
+rpm_name="$(rpm --query --package --queryformat '%{NAME}' "${rpms[0]}")"
+if [[ "$rpm_name" != metis ]]; then
+  echo "Expected RPM package name metis, got $rpm_name" >&2
+  exit 1
+fi
 mkdir "$scratch/rpm"
-rpm2cpio "${rpms[0]}" | (cd "$scratch/rpm" && cpio -id --quiet --no-absolute-filenames)
+rpm2archive --nocompression - < "${rpms[0]}" |
+  tar --warning=no-unknown-keyword -xf - -C "$scratch/rpm"
 validate_contents "$scratch/rpm"

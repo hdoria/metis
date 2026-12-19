@@ -1,0 +1,14 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Metis",
+  "bundle": {
+    "linux": {
+      "deb": {
+        "desktopTemplate": "metis.desktop"
+      },
+      "rpm": {
+        "desktopTemplate": "metis.desktop"
+      }
+    }
+  }
+}
