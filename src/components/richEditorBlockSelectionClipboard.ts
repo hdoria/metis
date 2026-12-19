@@ -1,4 +1,5 @@
 import DOMPurify from 'dompurify'
+import { withPortableClipboardImages } from './editorClipboardImages'
 import { selectedDocumentBlocks } from './richEditorBlockSelectionDocument'
 import {
   documentBlock,
@@ -46,7 +47,7 @@ export function writeSelectedBlocksToClipboard(
     ? sanitizeMarkup(editor.blocksToFullHTML(blocks))
     : ''
   const externalMarkup = editor.blocksToHTMLLossy
-    ? sanitizeMarkup(editor.blocksToHTMLLossy(blocks))
+    ? sanitizeMarkup(withPortableClipboardImages(editor.blocksToHTMLLossy(blocks)))
     : fullMarkup
   const markdown = blocksToMarkdown(editor, blocks)
 

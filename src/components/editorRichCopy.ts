@@ -1,5 +1,6 @@
 import { selectedFragmentToHTML } from '@blocknote/core'
 import type { useCreateBlockNote } from '@blocknote/react'
+import { withPortableClipboardImages } from './editorClipboardImages'
 
 export const CODE_BLOCK_SELECTOR = '[data-content-type="codeBlock"]'
 const CLIPBOARD_INLINE_FORMAT_SELECTOR = 'a, b, code, em, i, s, span, strong, u'
@@ -62,7 +63,7 @@ export function writeRichEditorClipboardPayload(
   }
 
   clipboardData.setData('blocknote/html', clipboardPayloadMarkup(payload, 'blocknoteHtml'))
-  clipboardData.setData('text/html', clipboardPayloadMarkup(payload, 'html'))
+  clipboardData.setData('text/html', withPortableClipboardImages(clipboardPayloadMarkup(payload, 'html')))
 }
 
 function clipboardPayloadMarkup(

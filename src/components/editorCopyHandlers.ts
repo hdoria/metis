@@ -1,5 +1,6 @@
 import type { ClipboardEvent } from 'react'
 import type { useCreateBlockNote } from '@blocknote/react'
+import { installClipboardImagePriming, withPortableClipboardImages } from './editorClipboardImages'
 import {
   richEditorClipboardPayload,
   selectedCodeBlockText,
@@ -8,6 +9,8 @@ import {
   selectedEditorRange,
   writeRichEditorClipboardPayload,
 } from './editorRichCopy'
+
+installClipboardImagePriming()
 
 function handleCodeBlockCopy(event: ClipboardEvent<HTMLDivElement>): boolean {
   const codeText = selectedCodeBlockText({
@@ -39,7 +42,7 @@ function handleSelectedEditorCopy(
     writeRichEditorClipboardPayload(event.clipboardData, richPayload)
   } else {
     const markup = selectedEditorDomHtml(range)
-    if (markup.length > 0) event.clipboardData.setData('text/html', markup)
+    if (markup.length > 0) event.clipboardData.setData('text/html', withPortableClipboardImages(markup))
   }
 
   event.preventDefault()

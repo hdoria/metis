@@ -3,6 +3,7 @@ import type { MarkType, Node as ProsemirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, Selection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { editorBlockElement, type MetisBlockNoteEditor } from './metisBlockNoteDom'
+import { primeClipboardImagesInBlocks } from './editorClipboardImages'
 import {
   type CollapsibleBlock,
   isCollapsibleSectionBlockForEditor,
@@ -392,6 +393,7 @@ function dispatchBlockSelection(view: EditorView, blockIds: readonly string[]): 
     nextBlockIds[0],
   )
   view.dispatch(transaction)
+  primeClipboardImagesInBlocks(view.dom, nextBlockIds)
   return true
 }
 
