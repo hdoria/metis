@@ -79,7 +79,7 @@ jobs:
           export VITE_SENTRY_RELEASE="metis-desktop@$version+$build_id"
           export LINUXDEPLOY_EXCLUDED_LIBRARIES
           LINUXDEPLOY_EXCLUDED_LIBRARIES=$(node scripts/appimage-launcher-tools.mjs print-linuxdeploy-exclusions)
-          pnpm tauri build --target x86_64-unknown-linux-gnu --bundles appimage,deb,rpm
+          pnpm tauri build --no-sign --target x86_64-unknown-linux-gnu --bundles appimage,deb,rpm
 
       - name: Validate installers and bundled resources
         run: bash scripts/verify-linux-installers.sh src-tauri/target/x86_64-unknown-linux-gnu/release/bundle
@@ -157,7 +157,7 @@ jobs:
           $buildId = $env:GITHUB_SHA.Substring(0, 12)
           if ($env:ALPHA_BUILD -eq 'true') { $buildId = "alpha.$env:GITHUB_RUN_NUMBER.$buildId" }
           $env:VITE_SENTRY_RELEASE = "metis-desktop@${version}+${buildId}"
-          pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis
+          pnpm tauri build --no-sign --target x86_64-pc-windows-msvc --bundles nsis
 
       - name: Verify the installer executable
         run: |
