@@ -4,10 +4,10 @@ import type { MobileTelemetryContext } from './mobileTelemetryContext'
 import { createMobileSentryTransport } from './mobileSentryTransport'
 
 type Sdk = Pick<typeof SentrySdk, 'init' | 'captureException' | 'close'>
-type Context = { metadata: MobileTelemetryContext; dsn: string }
+type Context = { metadata: MobileTelemetryContext; dsn: string; fetcher?: Parameters<typeof createMobileSentryTransport>[0] }
 
 export function createMobileSentryDriver(context: Context, load: () => Promise<Sdk>): MobileCrashDriver {
-  const transport = createMobileSentryTransport()
+  const transport = createMobileSentryTransport(context.fetcher)
   let sdk: Sdk | null = null
   let generation = 0
   return {

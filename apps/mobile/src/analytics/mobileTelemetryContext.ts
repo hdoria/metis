@@ -11,7 +11,7 @@ export function mobileTelemetryContext(input: Input) {
     app_version: version(input.version),
     build_number: version(input.build),
     release_channel: choice(input.updates?.channel ?? undefined, ['alpha', 'stable'], choice(input.channel, ['alpha', 'stable'], 'alpha')),
-    distribution: choice(input.distribution, ['internal', 'testflight', 'store'], 'internal'),
+    distribution: choice(input.distribution, ['internal', 'testflight', 'store', 'android-preview', 'play'], 'internal'),
     ...(input.updates ? mobileUpdateMetadata(input.updates) : {}),
   }
 }

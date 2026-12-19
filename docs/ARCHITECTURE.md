@@ -221,6 +221,8 @@ Desktop and mobile share the collection key, layout filename, presentation parsi
 
 Mobile OTA updates and analytics are off by default. They stay off until Métis-owned configuration is supplied (`updates.config.js`, `app.config.js`).
 
+Android release builds use the same consent-bound PostHog and Sentry setup as iOS (ADR 0011). The EAS `preview` and `production` profiles name their EAS environment, and only that Métis-owned environment can supply the public `EXPO_PUBLIC_POSTHOG_*` and `EXPO_PUBLIC_SENTRY_DSN` values; a build without them keeps both Privacy switches inert. Once a user opts in, events and reports carry `distribution=play` or `android-preview`. Native crash capture stays off on Android, because the `MetisCrashReporting` module is Apple-only.
+
 ## Settings and config locations
 
 Métis keeps its own configuration in one namespace directory, `io.github.hdoria.metis`. The location follows `mcp-server/app-config-policy.json` and `src-tauri/src/app_config.rs`:

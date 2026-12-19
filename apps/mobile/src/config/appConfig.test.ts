@@ -204,3 +204,24 @@ it('defines EAS Android profiles with a remote auto-incremented versionCode', ()
   expect(eas.build.production.env.METIS_BUILD_PROFILE).toBe('android-production')
   expect(eas.build.development.env.METIS_BUILD_PROFILE).toBe('development')
 })
+
+it('reads the Android telemetry keys from the matching EAS environment', () => {
+  const eas = require('../../eas.json')
+  expect(eas.build.preview.environment).toBe('preview')
+  expect(eas.build.production.environment).toBe('production')
+  expect(eas.build.preview.env.EXPO_PUBLIC_DISTRIBUTION).toBe('android-preview')
+  expect(eas.build.production.env.EXPO_PUBLIC_DISTRIBUTION).toBe('play')
+  vi.stubEnv('EXPO_PUBLIC_POSTHOG_KEY', 'phc_test')
+  vi.stubEnv('EXPO_PUBLIC_POSTHOG_HOST', 'https://capture.test')
+  vi.stubEnv('EXPO_PUBLIC_SENTRY_DSN', 'https://public@capture.test/1')
+  expect(androidRelease('android-production').extra?.telemetry).toEqual({
+    posthogKey: 'phc_test', posthogHost: 'https://capture.test', sentryDsn: 'https://public@capture.test/1',
+  })
+})
+
+it('ships Android release builds with empty telemetry keys when no Métis configuration is supplied', () => {
+  for (const key of ['EXPO_PUBLIC_POSTHOG_KEY', 'VITE_POSTHOG_KEY', 'EXPO_PUBLIC_SENTRY_DSN', 'VITE_SENTRY_DSN']) vi.stubEnv(key, undefined)
+  for (const profile of ['android-preview', 'android-production'] as const) {
+    expect(androidRelease(profile).extra?.telemetry).toMatchObject({ posthogKey: '', sentryDsn: '' })
+  }
+})
