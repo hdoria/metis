@@ -1,5 +1,6 @@
 export const LINKS = {
   downloadMac: '/download/macos',
+  desktopBuilds: 'https://github.com/hdoria/metis/actions/workflows/desktop-platforms.yml?branch=main',
   github: 'https://github.com/hdoria/metis',
   docs: 'https://github.com/hdoria/metis/blob/main/site/docs.md',
   start: 'https://github.com/hdoria/metis#run-the-desktop-app',
