@@ -14,15 +14,7 @@ const MAX_CACHED_DATA_URL_LENGTH = 32 * 1024 * 1024
 const cachedDataUrls = new Map<string, string>()
 const pendingSources = new Set<string>()
 
-export function isPortableClipboardImageSource(source: string): boolean {
-  return SAFE_IMAGE_DATA_URL_RE.test(source)
-}
-
-function isLocalImageSource(source: string): boolean {
-  return LOCAL_IMAGE_SOURCE_RE.test(source)
-}
-
-function rememberDataUrl(source: string, dataUrl: string) {
+function rememberDataUrl({ source, dataUrl }: { source: string; dataUrl: string }) {
   cachedDataUrls.delete(source)
   cachedDataUrls.set(source, dataUrl)
   let cachedLength = 0
@@ -52,28 +44,24 @@ async function readImageDataUrl(source: string): Promise<string | null> {
   const blob = await response.blob()
   if (blob.size === 0 || blob.size > MAX_IMAGE_BYTES) return null
   const dataUrl = await blobDataUrl(blob)
-  return isPortableClipboardImageSource(dataUrl) ? dataUrl : null
+  return SAFE_IMAGE_DATA_URL_RE.test(dataUrl) ? dataUrl : null
 }
 
 /** Reads a local editor image into the cache; safe to call repeatedly. */
-export async function primeClipboardImage(source: string | null): Promise<void> {
-  if (!source || !isLocalImageSource(source)) return
+export async function primeClipboardImage(image: HTMLImageElement): Promise<void> {
+  const source = image.getAttribute('src')
+  if (!source || !LOCAL_IMAGE_SOURCE_RE.test(source)) return
   if (cachedDataUrls.has(source) || pendingSources.has(source)) return
 
   pendingSources.add(source)
   try {
     const dataUrl = await readImageDataUrl(source)
-    if (dataUrl) rememberDataUrl(source, dataUrl)
+    if (dataUrl) rememberDataUrl({ source, dataUrl })
   } catch {
     // The copied HTML keeps the original URL, as it did before images were embedded.
   } finally {
     pendingSources.delete(source)
   }
-}
-
-export function cachedClipboardImageDataUrl(source: string): string | null {
-  if (isPortableClipboardImageSource(source)) return source
-  return cachedDataUrls.get(source) ?? null
 }
 
 function selectedEditorImages(selection: Selection): HTMLImageElement[] {
@@ -91,7 +79,7 @@ function selectedEditorImages(selection: Selection): HTMLImageElement[] {
 export function primeSelectedClipboardImages(selection: Selection | null) {
   if (!selection) return
   for (const image of selectedEditorImages(selection)) {
-    void primeClipboardImage(image.getAttribute('src'))
+    void primeClipboardImage(image)
   }
 }
 
@@ -102,7 +90,7 @@ export function primeClipboardImagesInBlocks(root: ParentNode, blockIds: readonl
   root.querySelectorAll<HTMLElement>('[data-id]').forEach(block => {
     if (!selectedIds.has(block.getAttribute('data-id') ?? '')) return
     block.querySelectorAll('img').forEach(image => {
-      void primeClipboardImage(image.getAttribute('src'))
+      void primeClipboardImage(image)
     })
   })
 }
@@ -118,7 +106,7 @@ export function withPortableClipboardImages(markup: string): string {
   let replaced = false
   for (const image of Array.from(parsed.body.querySelectorAll('img'))) {
     const source = image.getAttribute('src')
-    const dataUrl = source && isLocalImageSource(source) ? cachedClipboardImageDataUrl(source) : null
+    const dataUrl = source ? cachedDataUrls.get(source) : undefined
     if (!dataUrl) continue
 
     image.setAttribute('src', dataUrl)

@@ -1,7 +1,6 @@
 import { BlockNoteEditor } from '@blocknote/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  cachedClipboardImageDataUrl,
   primeClipboardImage,
   primeClipboardImagesInBlocks,
   primeSelectedClipboardImages,
@@ -24,9 +23,19 @@ function stubImageFetch(blob: Blob = new Blob([PNG_BYTES], { type: 'image/png' }
   return fetchMock
 }
 
+function imageElement(source: string) {
+  const image = document.createElement('img')
+  image.setAttribute('src', source)
+  return image
+}
+
+function imageMarkup(source: string) {
+  return `<img src="${source}">`
+}
+
 async function primeAssetImage() {
   stubImageFetch()
-  await primeClipboardImage(ASSET_SOURCE)
+  await primeClipboardImage(imageElement(ASSET_SOURCE))
 }
 
 afterEach(() => {
@@ -40,10 +49,10 @@ describe('clipboard image cache', () => {
   it('reads local editor images into data URLs', async () => {
     const fetchMock = stubImageFetch()
 
-    await primeClipboardImage(ASSET_SOURCE)
-    await primeClipboardImage(ASSET_SOURCE)
+    await primeClipboardImage(imageElement(ASSET_SOURCE))
+    await primeClipboardImage(imageElement(ASSET_SOURCE))
 
-    expect(cachedClipboardImageDataUrl(ASSET_SOURCE)).toBe(PNG_DATA_URL)
+    expect(withPortableClipboardImages(imageMarkup(ASSET_SOURCE))).toBe(imageMarkup(PNG_DATA_URL))
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
@@ -53,10 +62,10 @@ describe('clipboard image cache', () => {
   ])('leaves %s alone', async (_name, source) => {
     const fetchMock = stubImageFetch()
 
-    await primeClipboardImage(source)
+    await primeClipboardImage(imageElement(source))
 
     expect(fetchMock).not.toHaveBeenCalled()
-    expect(cachedClipboardImageDataUrl(source)).toBeNull()
+    expect(withPortableClipboardImages(imageMarkup(source))).toBe(imageMarkup(source))
   })
 
   it.each([
@@ -66,15 +75,15 @@ describe('clipboard image cache', () => {
   ])('refuses to embed %s', async (_name, blob) => {
     stubImageFetch(blob)
 
-    await primeClipboardImage(ASSET_SOURCE)
+    await primeClipboardImage(imageElement(ASSET_SOURCE))
 
-    expect(cachedClipboardImageDataUrl(ASSET_SOURCE)).toBeNull()
+    expect(withPortableClipboardImages(imageMarkup(ASSET_SOURCE))).toBe(imageMarkup(ASSET_SOURCE))
   })
 
   it('keeps the original URL when the image cannot be read', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
 
-    await primeClipboardImage(ASSET_SOURCE)
+    await primeClipboardImage(imageElement(ASSET_SOURCE))
 
     expect(withPortableClipboardImages(`<img src="${ASSET_SOURCE}">`)).toBe(`<img src="${ASSET_SOURCE}">`)
   })
@@ -118,7 +127,7 @@ describe('priming selected images', () => {
 
     primeSelectedClipboardImages(window.getSelection())
 
-    await vi.waitFor(() => expect(cachedClipboardImageDataUrl(ASSET_SOURCE)).toBe(PNG_DATA_URL))
+    await vi.waitFor(() => expect(withPortableClipboardImages(imageMarkup(ASSET_SOURCE))).toBe(imageMarkup(PNG_DATA_URL)))
     expect(fetchMock).toHaveBeenCalledWith(ASSET_SOURCE)
   })
 
@@ -156,7 +165,7 @@ describe('priming selected images', () => {
 
     primeClipboardImagesInBlocks(document.body, ['image-block'])
 
-    await vi.waitFor(() => expect(cachedClipboardImageDataUrl(ASSET_SOURCE)).toBe(PNG_DATA_URL))
+    await vi.waitFor(() => expect(withPortableClipboardImages(imageMarkup(ASSET_SOURCE))).toBe(imageMarkup(PNG_DATA_URL)))
   })
 })
 
