@@ -112,7 +112,7 @@ start_server() {
     sleep 1
   done
   [[ "$warm" == "1" ]] || return 0
-  # Same warm-up as the shared smoke server in .chunk/run-playwright-shards.sh.
+  # Wait for the shared smoke server to load the app before starting the lanes.
   timeout 300 node -e '
     const { chromium } = require("@playwright/test")
     chromium.launch().then(async (browser) => {

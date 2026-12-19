@@ -1,6 +1,6 @@
 # Linux and Windows desktop builds
 
-The [desktop compatibility workflow](../.github/workflows/desktop-platforms.yml) builds the x86-64 AppImage, Debian package and RPM on Ubuntu 22.04, and the x86-64 Windows installer on Windows Server 2025. Linux validation checks package contents, desktop entries and the AppImage host-library exclusions. Windows validation checks the installer executable. Download the installers from the successful workflow run's artifacts while signed in to GitHub.
+The [desktop compatibility workflow](../.github/workflows/desktop-platforms.yml) builds the x86-64 AppImage, Debian package and RPM on Ubuntu 22.04, and the x86-64 Windows installer on Windows Server 2025. Linux validation checks package contents, desktop entries and the AppImage host-library exclusions. Windows validation checks the installer executable. Download the installers from a successful workflow run's artifacts while signed in to GitHub. Installer artifacts are kept for up to 90 days. If a run's artifacts have expired, build from source or start a new workflow run.
 
 The workflow uploads unsigned test builds and does not create a GitHub release or change the macOS update feed. Use **Run workflow → Enable Alpha features** to build an Alpha edition. The Alpha marker is compiled into the build identifier independently of the release channel picked in Settings.
 

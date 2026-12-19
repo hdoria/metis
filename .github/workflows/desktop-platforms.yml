@@ -11,9 +11,12 @@ on:
       - 'public/**'
       - 'mcp-server/**'
       - 'demo-vault-v2/**'
+      - 'site/**'
+      - 'LICENSE'
       - 'scripts/**'
       - '.linux-render-perf-budgets.json'
       - '*config*.ts'
+      - 'tsconfig*.json'
       - 'index.html'
       - 'package.json'
       - 'pnpm-lock.yaml'
@@ -124,7 +127,7 @@ jobs:
             src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
             src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/rpm/*.rpm
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 90
 
   windows:
     name: Windows x86-64 installer
@@ -175,7 +178,7 @@ jobs:
           name: windows-x64-installer
           path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 90
 
   loaded-smoke:
     name: Browser smokes under CPU load
